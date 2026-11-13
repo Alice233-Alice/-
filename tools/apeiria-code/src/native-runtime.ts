@@ -71,6 +71,7 @@ export async function buildNativeInvocation(descriptor:NativeDescriptor,args:str
     'model_providers.apeiria.wire_api':'responses','model_providers.apeiria.requires_openai_auth':false,
     'model_providers.apeiria.supports_websockets':false,
     'model_providers.apeiria.request_max_retries':0,'model_providers.apeiria.stream_max_retries':0,
+    'model_providers.apeiria.stream_idle_timeout_ms':600000,
     'skills.config':await isolatedSkillOverrides(source,descriptor.home),
     // This core otherwise syncs its hard-coded curated GitHub/export fallback
     // even without an account. Independent MCP servers and skills stay enabled.

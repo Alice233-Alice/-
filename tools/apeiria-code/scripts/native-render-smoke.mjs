@@ -373,6 +373,7 @@ async function sendFixture(document, prompt = 'Apeiria native UI smoke test') {
   }.toString()})()`, document.contextId);
   check('fixture prompt is entered through the real native composer', entered.includes(prompt));
   report.fixturePrompt = prompt;
+  const submittedAt=Date.now();
   const send = await evaluate(sessionOf(document), `(${function () {
     const elements = [...document.querySelectorAll('button,[role="button"]')].filter(element => element.getBoundingClientRect().width && element.getBoundingClientRect().height && !element.disabled && element.getAttribute('aria-disabled') !== 'true');
     const describe = element => [element.getAttribute('aria-label'), element.getAttribute('title'), element.getAttribute('data-testid'), element.textContent].filter(Boolean).join(' ');
@@ -394,6 +395,8 @@ async function sendFixture(document, prompt = 'Apeiria native UI smoke test') {
       if (requests.length <= requestsBefore) { await delay(350); continue; }
       report.fixtureConversation = current;
       report.fixtureUpstreamRequest = requests.slice(requestsBefore).findLast(request=>request.model==='fixture-native-b'&&!request.simulatedStatus);
+      const firstRequest=requests.slice(requestsBefore).find(request=>request.model==='fixture-native-b');
+      report.sendTimings={localSendMs:firstRequest.receivedAt-submittedAt,visibleReplyMs:Date.now()-submittedAt};
       check('native send reaches the local fixture with the selected model B', report.fixtureUpstreamRequest?.model === 'fixture-native-b');
       check('no account authorization reaches the local fixture upstream', report.fixtureUpstreamRequest?.authorizationPresent === false);
       check('native conversation visibly renders the local fixture reply', true);

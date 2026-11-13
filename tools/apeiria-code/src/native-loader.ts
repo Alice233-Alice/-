@@ -55,16 +55,30 @@ function overlay<T extends object>(target:T,overrides:Any):T {
     getOwnPropertyDescriptor(_unused,key){const descriptor=Reflect.getOwnPropertyDescriptor(target,key);if(typeof key==='string'&&key in overrides)return {value:overrides[key],enumerable:descriptor?.enumerable??true,writable:true,configurable:true};return descriptor?{...descriptor,configurable:true}:undefined;},
   });
 }
-function ownEnvironment(context:Any):NodeJS.ProcessEnv {
-  const env={...process.env};
+/** Windows environment lookups retain their case-insensitive Node semantics. */
+export function privateEnvironment(source:NodeJS.ProcessEnv,windows=process.platform==='win32'):NodeJS.ProcessEnv {
+  if(!windows)return {...source};
+  const values:NodeJS.ProcessEnv={},keys=new Map<string,string>();
+  const resolve=(key:string)=>keys.get(key.toUpperCase())??key;
+  const result=new Proxy(values,{
+    get(target,key){return Reflect.get(target,typeof key==='string'?resolve(key):key);},
+    set(target,key,value){if(typeof key!=='string')return Reflect.set(target,key,value);const name=resolve(key);keys.set(key.toUpperCase(),name);return Reflect.set(target,name,value);},
+    deleteProperty(target,key){if(typeof key!=='string')return Reflect.deleteProperty(target,key);const name=resolve(key);keys.delete(key.toUpperCase());return Reflect.deleteProperty(target,name);},
+    has(target,key){return Reflect.has(target,typeof key==='string'?resolve(key):key);},
+    getOwnPropertyDescriptor(target,key){return Reflect.getOwnPropertyDescriptor(target,typeof key==='string'?resolve(key):key);},
+  });
+  Object.assign(result,source);return result;
+}
+function ownEnvironment(context:Any,source:NodeJS.ProcessEnv=process.env):NodeJS.ProcessEnv {
+  const env={...source};
   for(const key of Object.keys(env))if(/^(CODEX|OPENAI|CHATGPT|APEIRIA)_/i.test(key)||/^(ACCESS_TOKEN|ID_TOKEN|REFRESH_TOKEN|GOOGLE_APPLICATION_CREDENTIALS|GEMINI_API_KEY|VERTEX_API_KEY|NODE_OPTIONS|NODE_PATH)$/i.test(key))delete env[key];
   const home=path.join(context.globalStorageUri.fsPath,'engine-home');
-  return {...env,CODEX_HOME:home,CODEX_SQLITE_HOME:path.join(home,'sqlite'),CODEX_LOG_DIR:path.join(home,'logs')};
+  return privateEnvironment({...env,CODEX_HOME:home,CODEX_SQLITE_HOME:path.join(home,'sqlite'),CODEX_LOG_DIR:path.join(home,'logs')});
 }
 
 /** The original bundle gets a private process object; even its direct env writes stay private. */
-export function nativeProcess(context:Any):NodeJS.Process {
-  const env=ownEnvironment(context);
+export function nativeProcess(context:Any,source:NodeJS.ProcessEnv=process.env):NodeJS.Process {
+  const env=ownEnvironment(context,source);
   const shadow=new Map<PropertyKey,unknown>(),events=new EventEmitter(),eventMethods=new Map<PropertyKey,Function>();
   const eventNames=new Set(['on','once','addListener','prependListener','prependOnceListener','removeListener','off','removeAllListeners','listeners','rawListeners','listenerCount','eventNames','setMaxListeners','getMaxListeners','emit']);
   let scoped:NodeJS.Process;

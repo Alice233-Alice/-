@@ -70,6 +70,7 @@ if(require.main===module)(async()=>{
   const reportName=coexist?'report-coexist.json':installed?(noProposals?'report-installed-no-proposals.json':'report-installed.json'):(noProposals?'report-no-proposals.json':'report.json');
   const previousReport=path.join(testRoot,reportName);if(fs.existsSync(previousReport))fs.unlinkSync(previousReport);
   const env={...process.env,CODEX_HOME:path.join(testRoot,'codex-home'),APEIRIA_VSCODE_SMOKE_REPORT:path.join(testRoot,reportName)};
+  if(process.argv.includes('--mixed-case-path')){const nativePath=env.PATH||env.Path;for(const key of Object.keys(env))if(key.toLowerCase()==='path')delete env[key];env.Path=nativePath;}
   if(installed)env.APEIRIA_NATIVE_SMOKE_INSTALLED='1';
   if(coexist)env.APEIRIA_NATIVE_SMOKE_COEXIST='1';
   if(process.argv.includes('--render'))env.APEIRIA_NATIVE_SMOKE_HOLD_MS='180000';
@@ -93,7 +94,7 @@ if(require.main===module)(async()=>{
         const lastUser=body.input?.filter(item=>item.role==='user').at(-1),lastUserText=JSON.stringify(lastUser?.content||'');
         assert.ok(['fixture-native-a','fixture-native-b'].includes(body.model),'known fixture model');
         assert.equal(req.headers.authorization,undefined,'no official or local bridge authorization reaches fixture upstream');
-        requests.push({model:body.model,inputItems:body.input?.length,instructionLength:body.instructions?.length||0,tools:body.tools?.length||0,toolTypes:(body.tools||[]).map(tool=>({type:tool.type,name:tool.name,tools:tool.tools?.map(item=>({type:item.type,name:item.name}))})),authorizationPresent:!!req.headers.authorization,...(process.argv.includes('--legacy-fixture')?{lastUserText}:{} )});writeRequests();
+        requests.push({receivedAt:Date.now(),model:body.model,inputItems:body.input?.length,instructionLength:body.instructions?.length||0,tools:body.tools?.length||0,toolTypes:(body.tools||[]).map(tool=>({type:tool.type,name:tool.name,tools:tool.tools?.map(item=>({type:item.type,name:item.name}))})),authorizationPresent:!!req.headers.authorization,...(process.argv.includes('--legacy-fixture')?{lastUserText}:{} )});writeRequests();
         if(process.argv.includes('--retry-fixture')&&requests.length<=2){const status=requests.length===1?429:503;requests.at(-1).simulatedStatus=status;writeRequests();res.writeHead(status,{'content-type':'application/json','retry-after':'1'});res.end(JSON.stringify({error:{code:status===429?'rate_limit_exceeded':'server_error',message:'Local capacity retry fixture'}}));return;}
         if(process.argv.includes('--legacy-fixture')&&lastUserText.includes('HISTORY_NETWORK_FAILURE')){res.writeHead(503,{'content-type':'application/json'});res.end('{"error":{"message":"Simulated history network interruption"}}');return;}
         res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache'});

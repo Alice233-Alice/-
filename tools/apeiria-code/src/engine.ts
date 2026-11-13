@@ -156,6 +156,7 @@ export class Engine {
       'model_providers.apeiria.supports_websockets':false,
       'model_providers.apeiria.request_max_retries':0,
       'model_providers.apeiria.stream_max_retries':0,
+      'model_providers.apeiria.stream_idle_timeout_ms':600000,
       approval_policy:'on-request',sandbox_mode:'workspace-write',
       web_search:'disabled','features.apps':false,'features.plugins':false,
       'otel.exporter':'none','otel.trace_exporter':'none','analytics.enabled':false,'feedback.enabled':false,

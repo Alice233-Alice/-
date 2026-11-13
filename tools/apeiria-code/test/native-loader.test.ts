@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {createNativeFacade,nativeIdentifier,nativeProcess,nativeChildProcess,loadNativeBundle} from '../src/native-loader.ts';
+import {createNativeFacade,nativeIdentifier,nativeProcess,nativeChildProcess,loadNativeBundle,privateEnvironment} from '../src/native-loader.ts';
 
 class Uri {
   constructor(readonly scheme:string,readonly authority:string,readonly path:string){}
@@ -70,6 +70,21 @@ test('direct native process env changes stay private and inherited official cred
   privateProcess.env.APEIRIA_NATIVE_PRIVATE_TEST='native-only';assert.equal(process.env.APEIRIA_NATIVE_PRIVATE_TEST,undefined);
   privateProcess.env.CODEX_HOME='changed-only-in-realm';assert.equal(process.env.CODEX_HOME,before);
   assert.throws(()=>privateProcess.exit(1),/cannot change or terminate/);
+});
+
+test('Windows environment preserves Path/PATH semantics without duplicate aliases or host writes',()=>{
+  const source={Path:'C:\\fixture-node;C:\\Windows\\System32',SystemRoot:'C:\\Windows'},env=privateEnvironment(source,true);
+  assert.equal(env.PATH,source.Path);assert.equal(env.path,source.Path);assert.equal(env.SYSTEMROOT,source.SystemRoot);assert('PATH'in env);
+  env.PATH='private-path';assert.equal(env.Path,'private-path');assert.equal(Object.keys(env).filter(key=>key.toLowerCase()==='path').length,1);assert.equal(source.Path,'C:\\fixture-node;C:\\Windows\\System32');
+  delete env.path;assert.equal(env.PATH,undefined);env.Path='restored';assert.equal(env.PATH,'restored');
+  const posix=privateEnvironment({Path:'one',PATH:'two'},false);assert.equal(posix.Path,'one');assert.equal(posix.PATH,'two');
+});
+
+test('mixed-case Windows Path reaches native child processes without an undefined PATH prefix',{skip:process.platform!=='win32'},()=>{
+  const f=fixture(),source={...process.env};const actualPath=source.PATH||source.Path;for(const key of Object.keys(source))if(key.toLowerCase()==='path')delete source[key];source.Path=actualPath;
+  const scoped=nativeProcess(f.context,source),sdkPath=scoped.env.PATH+';C:\\fixture-native-bin';assert(!sdkPath.startsWith('undefined;'));
+  const child=nativeChildProcess(f.options,scoped.env).spawnSync(process.execPath,['-e','console.log(JSON.stringify({path:process.env.PATH,home:process.env.CODEX_HOME}))'],{encoding:'utf8',env:{...scoped.env,PATH:sdkPath}});
+  assert.equal(child.status,0,child.stderr);const result=JSON.parse(child.stdout);assert.equal(result.path,sdkPath);assert.equal(result.home,scoped.env.CODEX_HOME);
 });
 
 test('only the native launcher receives its descriptor while child storage stays pinned',()=>{

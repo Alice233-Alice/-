@@ -1,8 +1,15 @@
-﻿# Apeiria Code 0.3
+﻿# Apeiria Code 0.3.1
 
 在同一个 VS Code 窗口中使用独立的 Codex 原生客户端，连接自己的第三方模型。活动栏保留官方 Codex，另有 Apeiria Code 入口，分别维护渠道、凭证、配置和会话。
 
 0.3 使用固定版本 `26.1021.22027` 的 Codex 扩展客户端与网页资源，保留原生聊天界面、会话菜单、编辑器引用、工具卡片、审批、文件差异、设置与快捷操作。自写界面仅负责第三方模型提供商管理。原先 0.1 的自写聊天面板已经退出运行入口。
+
+## 0.3.1 修复
+
+- 修复 Windows 隔离环境丢失变量名大小写语义的问题。原生宿主读取 `PATH` 时会正确取得 `Path`，子进程保留 Node、npx、pnpx、Git 等程序的搜索路径，避免 MCP 启动失败后反复探测。
+- 流心跳改为内核可识别的 `response.in_progress` 事件，统一维护事件序号，并立即刷新本机响应头；内核的模型流空闲期限设为 10 分钟，适配模型长时间思考。停止操作与上游自身的超时策略继续生效。
+- 接入层输出频道记录“模型请求已发出”的本机准备耗时及首段模型内容到达耗时，便于分辨发送准备与服务端等待。模型和思考档位保持用户选择，Vertex 的 High 继续发送 `thinkingLevel: "HIGH"`。
+- 增加真实内核慢思考对照测试，以及 Windows 混合大小写环境下的 Chrome DevTools 实际工具调用验证。浏览器验证仅列出现有标签页。
 
 ## 0.3 修复
 
@@ -15,7 +22,7 @@
 
 ## 安装与开始
 
-1. 在此目录运行 `powershell -ExecutionPolicy Bypass -File ./install-apeiria.ps1`，安装 `apeiria-code-0.3.0-win32-x64.vsix` 并启用该独立扩展需要的原生 API。安装脚本先备份 `argv.json`，只在 `enable-proposed-api` 列表加入 `ayanami-local.apeiria-code`，保留其他启动选项。
+1. 在此目录运行 `powershell -ExecutionPolicy Bypass -File ./install-apeiria.ps1`，安装 `apeiria-code-0.3.1-win32-x64.vsix` 并启用该独立扩展需要的原生 API。安装脚本先备份 `argv.json`，只在 `enable-proposed-api` 列表加入 `ayanami-local.apeiria-code`，保留其他启动选项。
 2. 完全退出并重新打开 VS Code，点击左侧 Apeiria Code 图标，或运行 `Apeiria Code：打开原生聊天`。
 3. 点击齿轮中的“模型提供商”，添加 OpenAI 兼容或 Google Vertex Gemini 渠道。侧栏标题栏也提供管理齿轮。
 4. 回到原生聊天，从输入框底部原有模型菜单选择已保存的模型。
@@ -77,5 +84,7 @@ npm run package
 `node scripts/native-vscode-smoke.cjs` 使用独立测试配置启动真实 VS Code，`scripts/native-render-smoke.mjs` 仅检查专用本机调试端口上的测试实例。运行器校验实际加载版本，隔离测试目录中的旧构建，避免误验旧包。双方加入 `--fixture --retry-fixture` 可验证界面发送消息经过模拟 429、503 后自动恢复；运行器加入 `--installed --coexist --render --fresh` 可同时验证安装模式、官方插件共存和全新配置。`scripts/isolation-snapshot.mjs` 对官方安装关键文件与配置作前后指纹核验。
 
 `test/native-boundaries.test.ts` 检查真实原生 RPC 分类器、文件选择与标签页边界；`test/upstream-retry.test.ts` 检查两种 OpenAI 协议的重试、停止、额度错误和部分输出保护；`test/native-retry-live.test.ts` 通过真实 app-server 验证同一轮消息在 HTTP 与流内 429 后恢复。
+
+`test/stream-idle-live.test.ts` 使用缩短的内核空闲期限，先复现慢思考断流，再验证协议心跳能维持同一轮生成；同时断言 Vertex High 原生参数。`test/windows-mcp-live.test.ts` 是显式启用的真实浏览器测试，需本机已有 Chrome DevTools MCP 安装及可连接的 Chrome；设定 `APEIRIA_CHROME_SMOKE=1` 后单独运行。它通过独立内核的 Code Mode 调用实际 DevTools 标签页工具，不调用付费模型。
 
 上游资料：[Codex app-server](https://learn.chatgpt.com/docs/app-server)、[Codex 开源组件范围](https://learn.chatgpt.com/docs/open-source)、[VS Code 提议 API](https://code.visualstudio.com/api/advanced-topics/using-proposed-api)。

@@ -19,7 +19,8 @@ test('Windows installer waits for the GUI Node runtime and verifies setup failur
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'apeiria-installer-script-')),installed=path.join(root,'extension'),dist=path.join(installed,'dist'),argv=path.join(root,'argv.json');fs.mkdirSync(dist,{recursive:true});
   const script=path.join(root,'install-apeiria.ps1'),cli=path.join(root,'fake-code.ps1');
   try{
-    fs.copyFileSync('install-apeiria.ps1',script);fs.copyFileSync(builtHelper,path.join(dist,'configure-native-apis.cjs'));fs.writeFileSync(path.join(root,'apeiria-code-0.3.0-win32-x64.vsix'),'fixture');
+    const version=JSON.parse(fs.readFileSync('package.json','utf8')).version;
+    fs.copyFileSync('install-apeiria.ps1',script);fs.copyFileSync(builtHelper,path.join(dist,'configure-native-apis.cjs'));fs.writeFileSync(path.join(root,'apeiria-code-'+version+'-win32-x64.vsix'),'fixture');
     fs.writeFileSync(cli,`$global:LASTEXITCODE = 0\nif ($args[0] -eq '--locate-extension') { Write-Output (Join-Path $PSScriptRoot 'extension') }\n`);
     const args=['-NoProfile','-ExecutionPolicy','Bypass','-File',script,'-CodeCommand',cli,'-CodeExecutable',codeExecutable,'-ArgvPath',argv];
     const result=spawnSync('powershell.exe',args,{encoding:'utf8',timeout:15000,windowsHide:true});assert.equal(result.status,0,result.stderr);assert(parse(fs.readFileSync(argv,'utf8'))['enable-proposed-api'].includes(independentExtensionId));

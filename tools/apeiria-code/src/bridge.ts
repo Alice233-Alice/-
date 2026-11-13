@@ -13,7 +13,8 @@ import {usageAttempt,saveProviderQuota} from './usage.ts';
 import {CompactionCodec,isCompaction,runCompaction} from './compaction.ts';
 import type {RetryNotice} from './upstream-retry.ts';
 
-export interface BridgeOptions {root:string;store:ProviderStore;fetcher?:typeof request;vertexAuth?:VertexAuth;onRetry?:(notice:RetryNotice)=>void;}
+export interface BridgeTiming {model:string;phase:'upstream-start'|'upstream-headers'|'first-output'|'finished';elapsedMs:number;}
+export interface BridgeOptions {root:string;store:ProviderStore;fetcher?:typeof request;vertexAuth?:VertexAuth;onRetry?:(notice:RetryNotice)=>void;heartbeatMs?:number;onTiming?:(timing:BridgeTiming)=>void;}
 export interface Bridge {url:string;backendUrl:string;token:string;close():Promise<void>;}
 const maxBody=64*1024*1024;
 function authorized(input:string|undefined,token:string):boolean {
@@ -35,7 +36,9 @@ export async function createBridge(options:BridgeOptions):Promise<Bridge> {
     }
     if(req.method!=='POST'||suffix!=='/responses'){json(res,404,{error:{code:'unsupported_endpoint',message:'独立适配层仅支持已配置的第三方模型。'}});return;}
     const controller=new AbortController();controllers.add(controller);let meter:ReturnType<typeof usageAttempt>|undefined,heartbeat:ReturnType<typeof setInterval>|undefined;
-    res.on('close',()=>{meter?.finish('interrupted');controller.abort();controllers.delete(controller);});
+    const started=performance.now();let timingModel='',sequence=0,terminal=false,outputSeen=false;
+    const timing=(phase:BridgeTiming['phase'])=>{try{options.onTiming?.({model:timingModel,phase,elapsedMs:Math.round(performance.now()-started)});}catch{}};
+    res.on('close',()=>{clearInterval(heartbeat);meter?.finish('interrupted');controller.abort();controllers.delete(controller);});
     try{
       const chunks:Buffer[]=[];let size=0;
       for await(const chunk of req){size+=chunk.length;if(size>maxBody)throw Error('模型请求超过 64 MB。');chunks.push(chunk);}
@@ -49,6 +52,7 @@ export async function createBridge(options:BridgeOptions):Promise<Bridge> {
       let body:Json;try{body=JSON.parse(raw.toString('utf8'));}catch{throw Error('模型请求 JSON 无效。');}
       if(!body||typeof body!=='object'||Array.isArray(body)||typeof body.model!=='string')throw Error('模型请求缺少有效的模型 ID。');
       const resolved=resolveModel(body.model,store.read());
+      timingModel=body.model;
       await store.credentials(resolved.provider);
       if(body.previous_response_id){
         const previous=history.get(body.previous_response_id);if(!previous)throw Error('增量上下文已失效，请重新打开此对话。历史记录保持。');
@@ -59,19 +63,25 @@ export async function createBridge(options:BridgeOptions):Promise<Bridge> {
       if(!resolved.provider.modelMetadata?.[resolved.model]?.imageInput&&hasImage)throw Error('该模型尚未启用图片输入能力，请在模型配置中启用或移除图片。');
       // Cross-provider reasoning ciphertext and transport state never leave this process.
       if(Array.isArray(body.input))body={...body,input:body.input.filter((i:Json)=>i.type!=='reasoning')};
-      const deps={fetcher:async(...args:Parameters<typeof request>)=>{const response=await fetcher(...args);saveProviderQuota(body.model,response.headers,root);return response;},vertexAuth:auth,signatures,onRetry:options.onRetry,getKey:async(p:typeof resolved.provider)=>(await store.credentials(p)).apiKey||'',getHeaders:async(p:typeof resolved.provider)=>(await store.credentials(p)).headers,safeError:(error:unknown)=>store.safeError(error)};
+      const deps={fetcher:async(...args:Parameters<typeof request>)=>{timing('upstream-start');const response=await fetcher(...args);timing('upstream-headers');saveProviderQuota(body.model,response.headers,root);return response;},vertexAuth:auth,signatures,onRetry:options.onRetry,getKey:async(p:typeof resolved.provider)=>(await store.credentials(p)).apiKey||'',getHeaders:async(p:typeof resolved.provider)=>(await store.credentials(p)).headers,safeError:(error:unknown)=>store.safeError(error)};
       if(body.generate!==false)meter=usageAttempt(body.model,root);
       res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache','x-accel-buffering':'no'});
-      heartbeat=setInterval(()=>{if(!res.writableEnded&&!controller.signal.aborted)res.write(': apeiria keep-alive\n\n');},15000);heartbeat.unref();
+      res.flushHeaders();
+      let progress:Json={id:'resp_ap_wait_'+crypto.randomUUID(),object:'response',created_at:Math.floor(Date.now()/1000),status:'in_progress',model:body.model,output:[],error:null,incomplete_details:null};
+      const write=(event:Json)=>res.write(`event: ${event.type}\ndata: ${JSON.stringify({...event,sequence_number:sequence++})}\n\n`);
+      heartbeat=setInterval(()=>{if(!terminal&&!res.writableEnded&&!controller.signal.aborted)write({type:'response.in_progress',response:progress});},options.heartbeatMs??15000);heartbeat.unref();
       const send=(event:Json)=>{
         if(controller.signal.aborted||res.writableEnded)return;
+        if(event.type==='response.created')progress={...event.response,output:[],status:'in_progress'};
+        if(!outputSeen&&(/\.delta$/.test(event.type)&&event.delta||event.type==='response.output_item.added'&&/tool_call|function_call/.test(event.item?.type||''))){outputSeen=true;timing('first-output');}
+        if(['response.completed','response.failed','response.incomplete','error'].includes(event.type))terminal=true;
         if(event.response?.error)event={...event,response:{...event.response,error:{...event.response.error,code:store.safeError(Error(String(event.response.error.code||'third_party_error'))),message:store.safeError(Error(event.response.error.message||'渠道请求失败。'))}}};
         meter?.observe(event);
         if(event.type==='response.completed'&&event.response?.id){
           const output=event.response.output||[],input=output.some((i:Json)=>i.type==='compaction')?output:[...(Array.isArray(body.input)?body.input:[]),...output];
           history.set(event.response.id,{input,tools:body.tools});if(history.size>32)history.delete(history.keys().next().value!);
         }
-        res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+        write(event);
       };
       if(body.generate===false){const response={id:'resp_ap_warmup_'+crypto.randomUUID(),object:'response',created_at:Math.floor(Date.now()/1000),status:'completed',model:body.model,output:[],error:null};send({type:'response.created',response:{...response,status:'in_progress'}});send({type:'response.completed',response});}
       else if(isCompaction(body))await runCompaction(resolved.provider,resolved.model,body,send,controller.signal,deps,codec);
@@ -82,7 +92,7 @@ export async function createBridge(options:BridgeOptions):Promise<Bridge> {
       const message=store.safeError(error);
       if(!res.headersSent)json(res,400,{error:{type:'invalid_request_error',code:'invalid_prompt',message}});
       else res.end(`event: error\ndata: ${JSON.stringify({type:'error',error:{code:'invalid_prompt',message}})}\n\n`);
-    }finally{clearInterval(heartbeat);controllers.delete(controller);}
+    }finally{clearInterval(heartbeat);if(timingModel)timing('finished');controllers.delete(controller);}
   });
   server.headersTimeout=30000;server.requestTimeout=120000;
   server.on('upgrade',(_req,socket)=>socket.end('HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n'));
