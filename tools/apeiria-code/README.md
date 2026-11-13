@@ -1,12 +1,21 @@
-﻿# Apeiria Code 0.2
+﻿# Apeiria Code 0.3
 
 在同一个 VS Code 窗口中使用独立的 Codex 原生客户端，连接自己的第三方模型。活动栏保留官方 Codex，另有 Apeiria Code 入口，分别维护渠道、凭证、配置和会话。
 
-0.2 使用固定版本 `26.1021.22027` 的 Codex 扩展客户端与网页资源，保留原生聊天界面、会话菜单、编辑器引用、工具卡片、审批、文件差异、设置与快捷操作。自写界面仅负责第三方模型提供商管理。原先 0.1 的自写聊天面板已经退出运行入口。
+0.3 使用固定版本 `26.1021.22027` 的 Codex 扩展客户端与网页资源，保留原生聊天界面、会话菜单、编辑器引用、工具卡片、审批、文件差异、设置与快捷操作。自写界面仅负责第三方模型提供商管理。原先 0.1 的自写聊天面板已经退出运行入口。
+
+## 0.3 修复
+
+- 修复原生 RPC 与隔离运行环境之间的对象识别，覆盖文件选择、附件、排队消息及侧栏状态。文件选择保留 VS Code URI 的路径与方法，支持文件、图片、目录和取消。
+- OpenAI Responses 与 Chat Completions 在尚未收到模型内容时，自动重试 HTTP 408、429、500、502、503、504、流内过载错误及临时连接故障，默认最多重试 6 次。遵守 `Retry-After` 与 `retry-after-ms`，采用带随机抖动的退避，单次服务端等待超过 120 秒时交回用户处理。点击停止会取消等待与请求。
+- 收到正文、思考或工具内容后保留当前结果；凭证错误、参数错误与明确的额度耗尽会直接报告。失败保留渠道错误类别和尝试次数，接入层输出频道记录重试进度。
+- 原生标签页的读取、变更事件和关闭操作保持会话归属；IPC 根据独立数据目录命名，支持官方插件共存及多个 VS Code 配置分别运行。
+- Vertex 原生适配器沿用已有实现与重试策略。
+- 修复安装助手的 JSONC 解析依赖打包，并等待 Windows Node 运行时实际结束后报告安装结果；原生 API 授权失败会明确报错。
 
 ## 安装与开始
 
-1. 在此目录运行 `powershell -ExecutionPolicy Bypass -File ./install-apeiria.ps1`，安装 `apeiria-code-0.2.0-win32-x64.vsix` 并启用该独立扩展需要的原生 API。安装脚本先备份 `argv.json`，只在 `enable-proposed-api` 列表加入 `ayanami-local.apeiria-code`，保留其他启动选项。
+1. 在此目录运行 `powershell -ExecutionPolicy Bypass -File ./install-apeiria.ps1`，安装 `apeiria-code-0.3.0-win32-x64.vsix` 并启用该独立扩展需要的原生 API。安装脚本先备份 `argv.json`，只在 `enable-proposed-api` 列表加入 `ayanami-local.apeiria-code`，保留其他启动选项。
 2. 完全退出并重新打开 VS Code，点击左侧 Apeiria Code 图标，或运行 `Apeiria Code：打开原生聊天`。
 3. 点击齿轮中的“模型提供商”，添加 OpenAI 兼容或 Google Vertex Gemini 渠道。侧栏标题栏也提供管理齿轮。
 4. 回到原生聊天，从输入框底部原有模型菜单选择已保存的模型。
@@ -43,7 +52,7 @@ API Key、服务账号 JSON、请求头值保存于本扩展专属 VS Code Secre
 
 新版自带 `0.164.0-alpha.11.1` 内核，运行前校验 `engine/manifest.json` 中的 SHA-256。CLI 启动器使用当前 VS Code 自带 Node 运行时，所有 Codex 子进程指定独立 `CODEX_HOME`，数据库、日志、模型目录和配置均位于新版 `globalStorage/engine-home`。本机接入层只接受其临时令牌，真实模型凭证由提供商层附加，官方账号凭证不会转发给第三方。
 
-原生客户端资源位于 `native`，保留原许可及来源校验清单。运行副本只修改独立 IPC 名称、独立内核重连、渠道管理菜单、模型目录刷新通知、官方实验离线模式和语法标识；其余原生页面资源直接复用。宿主命令与 URI 等标识在本副本的 API 边界映射，官方安装文件保持原样。
+原生客户端资源位于 `native`，保留原许可及来源校验清单。运行副本修改独立 IPC 名称、跨运行环境 RPC 类型识别、独立内核重连、渠道管理菜单、模型目录刷新通知、官方实验离线模式、历史编辑兼容与语法标识；其余原生页面资源直接复用。宿主命令与 URI 等标识在本副本的 API 边界映射，官方安装文件保持原样。
 
 ## 开发
 
@@ -65,6 +74,8 @@ npm run package
 
 测试使用临时目录、临时秘密存储和本机模拟服务，不使用真实模型凭证或付费生成。`test/native-baseline-live.test.ts` 检查三种协议经过实际内核的 Code Mode、工具与审批；`test/native-multiagent-live.test.ts` 检查真实子代理协作；`test/native-runtime.test.ts` 检查完整 stdio 协议、无渠道首次启动与动态模型目录。
 
-`node scripts/native-vscode-smoke.cjs` 使用独立测试配置启动真实 VS Code，`scripts/native-render-smoke.mjs` 仅检查专用本机调试端口上的测试实例。`scripts/isolation-snapshot.mjs` 对官方安装关键文件与配置作前后指纹核验。
+`node scripts/native-vscode-smoke.cjs` 使用独立测试配置启动真实 VS Code，`scripts/native-render-smoke.mjs` 仅检查专用本机调试端口上的测试实例。运行器校验实际加载版本，隔离测试目录中的旧构建，避免误验旧包。双方加入 `--fixture --retry-fixture` 可验证界面发送消息经过模拟 429、503 后自动恢复；运行器加入 `--installed --coexist --render --fresh` 可同时验证安装模式、官方插件共存和全新配置。`scripts/isolation-snapshot.mjs` 对官方安装关键文件与配置作前后指纹核验。
+
+`test/native-boundaries.test.ts` 检查真实原生 RPC 分类器、文件选择与标签页边界；`test/upstream-retry.test.ts` 检查两种 OpenAI 协议的重试、停止、额度错误和部分输出保护；`test/native-retry-live.test.ts` 通过真实 app-server 验证同一轮消息在 HTTP 与流内 429 后恢复。
 
 上游资料：[Codex app-server](https://learn.chatgpt.com/docs/app-server)、[Codex 开源组件范围](https://learn.chatgpt.com/docs/open-source)、[VS Code 提议 API](https://code.visualstudio.com/api/advanced-topics/using-proposed-api)。

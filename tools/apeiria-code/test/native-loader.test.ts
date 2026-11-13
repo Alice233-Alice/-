@@ -45,7 +45,7 @@ test('frozen VS Code configuration is independently mapped and executable overri
   await config.update('localeOverride','en-US');assert.deepEqual(f.calls.at(-1),['configuration.update','localeOverride','en-US',undefined,undefined]);
   assert.equal(api.workspace.getConfiguration().get('chatgpt.cliExecutable'),f.options.launcherPath);
   let checked='';api.workspace.onDidChangeConfiguration((event:any)=>assert.equal(event.affectsConfiguration('chatgpt'),true));f.configuration({affectsConfiguration:(section:string)=>{checked=section;return true;}});assert.equal(checked,'apeiriaCode.native');
-  assert.equal(f.scoped.context.secrets,f.context.secrets);assert.equal(f.scoped.context.globalState,f.context.globalState);assert.equal(f.scoped.context.extensionPath,f.root);
+  assert.equal(f.scoped.context.secrets,f.context.secrets);assert.equal(f.scoped.context.globalState.owner,f.context.globalState.owner);assert.equal(f.scoped.context.extensionPath,f.root);
   assert.equal(f.scoped.context.extension.packageJSON.version,'26.1021.22027');
 });
 
@@ -60,6 +60,7 @@ test('commands and views register under separate identities and URI boundaries r
   assert.equal(f.calls.at(-1)[2].scheme,'apeiria-code-native');assert.equal(f.calls.at(-1)[3],'apeiriaCode.native.conversationEditor');
   await api.commands.executeCommand('workbench.action.terminal.sendSequence',{text:'chatgpt.user_content openai-codex'});
   assert.deepEqual(f.calls.at(-1),['executeCommand','workbench.action.terminal.sendSequence',{text:'chatgpt.user_content openai-codex'}]);
+  await api.commands.executeCommand('workbench.action.openGlobalKeybindings','chatgpt');assert.deepEqual(f.calls.at(-1),['executeCommand','workbench.action.openGlobalKeybindings','apeiriaCode.native']);
   let authority='';api.window.registerUriHandler({handleUri:(uri:Uri)=>{authority=uri.authority;}});f.calls.find(c=>c[0]==='uriHandler')[1].handleUri(new Uri('vscode','ayanami-local.apeiria-code','/x'));assert.equal(authority,'openai.chatgpt');
 });
 

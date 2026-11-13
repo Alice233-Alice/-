@@ -1,9 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import crypto from 'node:crypto';
 import {createRequire,isBuiltin} from 'node:module';
 import * as childProcess from 'node:child_process';
 import {EventEmitter} from 'node:events';
+import {types as nodeTypes} from 'node:util';
 import type * as VSCode from 'vscode';
 import {isolateNativeName,restoreNativeName} from './native-names.ts';
 import {readDescriptor,buildNativeInvocation} from './native-runtime.ts';
@@ -22,6 +24,17 @@ export function nativeIdentifier(value:string):string {
 }
 function originalIdentifier(value:string):string {
   return restoreNativeName(value);
+}
+/** Recognize values returned by Node/VS Code without treating custom classes as records. */
+export function nativeHostValueKind(value:any):string|undefined {
+  if(!value||!['object','function'].includes(typeof value))return;
+  const prototype=Object.getPrototypeOf(value);
+  if(prototype===Object.prototype||prototype===null)return 'object';
+  if(Array.isArray(value))return 'array';
+  if(typeof value==='function')return 'function';
+  if(nodeTypes.isNativeError(value))return 'error';
+  if(nodeTypes.isDate(value))return 'date';
+  if(nodeTypes.isAnyArrayBuffer(value)||ArrayBuffer.isView(value))return 'bytes';
 }
 function isUri(value:any):boolean{return !!value&&typeof value==='object'&&typeof value.scheme==='string'&&typeof value.with==='function';}
 function mapValue(value:any,outbound:boolean,seen=new WeakMap<object,any>()):any {
@@ -98,8 +111,18 @@ export function createNativeFacade(api:typeof VSCode|Any,context:VSCode.Extensio
     return overlay(view,{...(view.viewType?{viewType:originalIdentifier(view.viewType)}:{}),...(view.document?{document:wrapDocument(view.document)}:{}),...(view.webview?{webview:wrapWebview(view.webview)}:{})});
   };
   const officialTab=(tab:any)=>tab?.input?.uri?.scheme==='openai-codex';
-  const wrapTab=(tab:any)=>tab?.input?.uri?overlay(tab,{input:overlay(tab.input,{uri:mapValue(tab.input.uri,false)})}):tab;
-  const wrapTabGroup=(group:any)=>overlay(group,{get tabs(){return group.tabs.filter((tab:any)=>!officialTab(tab)).map(wrapTab);},get activeTab(){return officialTab(group.activeTab)?undefined:group.activeTab?wrapTab(group.activeTab):undefined;}});
+  const realTabs=new WeakMap<object,any>(),wrappedTabs=new WeakMap<object,any>(),wrappedGroups=new WeakMap<object,any>();
+  const wrapTab=(tab:any)=>{
+    if(!tab)return tab;if(wrappedTabs.has(tab))return wrappedTabs.get(tab);
+    const wrapped=overlay(tab,{...(tab.input?.uri?{input:overlay(tab.input,{uri:mapValue(tab.input.uri,false)})}:{}),...(tab.group?{get group(){return wrapTabGroup(tab.group);}}:{})});
+    wrappedTabs.set(tab,wrapped);realTabs.set(wrapped,tab);return wrapped;
+  };
+  const wrapTabGroup=(group:any)=>{
+    if(!group)return group;if(wrappedGroups.has(group))return wrappedGroups.get(group);
+    const wrapped=overlay(group,{get tabs(){return group.tabs.filter((tab:any)=>!officialTab(tab)).map(wrapTab);},get activeTab(){return officialTab(group.activeTab)?undefined:group.activeTab?wrapTab(group.activeTab):undefined;}});
+    wrappedGroups.set(group,wrapped);realTabs.set(wrapped,group);return wrapped;
+  };
+  const tabEvent=(event:any,groups=false)=>{const mapped=decodeMessage({opened:[],closed:[],changed:[]});for(const key of ['opened','closed','changed'])for(const item of event[key])if(groups||!officialTab(item))mapped[key].push(groups?wrapTabGroup(item):wrapTab(item));return mapped;};
   const callback=(listener:Function)=>function(this:any,...args:any[]){return listener.apply(this,args.map(arg=>isUri(arg)?mapValue(arg,false):arg));};
   const provider=(original:any)=>new Proxy(original,{get(target,key){const value=Reflect.get(target,key,target);if(typeof value!=='function')return value;return function(...args:any[]){const mapped=args.map(arg=>isUri(arg)?mapValue(arg,false):arg?.document?wrapView(arg):arg?.uri?wrapDocument(arg):arg);const result=value.apply(target,mapped);return result&&typeof result.then==='function'?result.then((r:any)=>mapValue(r,true)):mapValue(result,true);};}});
   const workspace=overlay(real.workspace,{
@@ -119,12 +142,20 @@ export function createNativeFacade(api:typeof VSCode|Any,context:VSCode.Extensio
       if(command==='setContext'&&typeof mapped[0]==='string')mapped[0]=nativeIdentifier(mapped[0]);
       if(command==='vscode.openWith'&&typeof mapped[1]==='string')mapped[1]=nativeIdentifier(mapped[1]);
       if(command==='workbench.action.openSettings'&&typeof mapped[0]==='string')mapped[0]=mapped[0].replaceAll('@ext:openai.chatgpt','@ext:'+ID).replace(/^chatgpt(?=\.|$)/,PREFIX);
+      if(command==='workbench.action.openGlobalKeybindings'&&typeof mapped[0]==='string')mapped[0]=mapped[0]==='chatgpt'?PREFIX:mapped[0].replaceAll('@ext:openai.chatgpt','@ext:'+ID).replaceAll('chatgpt.',PREFIX+'.');
       return real.commands.executeCommand(nativeIdentifier(command),...mapped);
     },
     ...(real.commands.getCommands?{getCommands:(filter?:boolean)=>Promise.resolve(real.commands.getCommands(filter)).then((names:string[])=>names.map(originalIdentifier))}:{}),
   });
   const window=overlay(real.window,{
-    ...(real.window.tabGroups?{tabGroups:overlay(real.window.tabGroups,{get all(){return real.window.tabGroups.all.map(wrapTabGroup);},get activeTabGroup(){return wrapTabGroup(real.window.tabGroups.activeTabGroup);}})}:{}),
+    ...(real.window.tabGroups?{tabGroups:overlay(real.window.tabGroups,{
+      get all(){return real.window.tabGroups.all.map(wrapTabGroup);},get activeTabGroup(){return wrapTabGroup(real.window.tabGroups.activeTabGroup);},
+      ...(real.window.tabGroups.onDidChangeTabs?{onDidChangeTabs(listener:Function,thisArg?:any,disposables?:any[]){return real.window.tabGroups.onDidChangeTabs((event:any)=>{const mapped=tabEvent(event);if(['opened','closed','changed'].some(key=>mapped[key].length))listener.call(thisArg,mapped);},undefined,disposables);}}:{}),
+      ...(real.window.tabGroups.onDidChangeTabGroups?{onDidChangeTabGroups(listener:Function,thisArg?:any,disposables?:any[]){return real.window.tabGroups.onDidChangeTabGroups((event:any)=>listener.call(thisArg,tabEvent(event,true)),undefined,disposables);}}:{}),
+      ...(real.window.tabGroups.close?{close(tabs:any,preserveFocus?:boolean){return real.window.tabGroups.close(Array.isArray(tabs)?tabs.map(tab=>realTabs.get(tab)||tab):realTabs.get(tabs)||tabs,preserveFocus);}}:{}),
+    })}:{}),
+    ...(real.window.showOpenDialog?{showOpenDialog:(opts:any)=>Promise.resolve(real.window.showOpenDialog(mapValue(opts,true))).then((result:any)=>decodeMessage(mapValue(result,false)))}:{}),
+    ...(real.window.showSaveDialog?{showSaveDialog:(opts:any)=>Promise.resolve(real.window.showSaveDialog(mapValue(opts,true))).then((result:any)=>mapValue(result,false))}:{}),
     registerWebviewViewProvider(id:string,p:any,opts:any){return real.window.registerWebviewViewProvider(nativeIdentifier(id),{async resolveWebviewView(view:any,...args:any[]){try{return await p.resolveWebviewView(wrapView(view),...args);}catch(error){console.error('[Apeiria native webview]',String((error as any)?.stack||error));throw error;}}},opts);},
     registerCustomEditorProvider(id:string,p:any,opts:any){return real.window.registerCustomEditorProvider(nativeIdentifier(id),provider(p),opts);},
     createWebviewPanel(id:string,title:string,...args:any[]){return wrapView(real.window.createWebviewPanel(nativeIdentifier(id),title,...args));},
@@ -186,7 +217,9 @@ export function createNativeFetch(upstream:typeof fetch=fetch):typeof fetch {
 export function loadNativeBundle(options:NativeHostOptions,scoped:{api:any;context:any;process:NodeJS.Process;setMessageDecoder?:(decode:(value:any)=>any)=>void}):{exports:any;refreshModels():Promise<void>;clear():void} {
   const nativeRequire=createRequire(path.join(options.nativeRoot,'package.json'));
   const builtins=new Map<string,any>(),modules=new Map<string,{exports:any}>();
-  const sandbox:Any={Buffer,process:scoped.process,console,setTimeout,clearTimeout,setInterval,clearInterval,setImmediate,clearImmediate,queueMicrotask,URL,URLSearchParams,TextEncoder,TextDecoder,AbortController,AbortSignal,DOMException,fetch:createNativeFetch(),Headers,Request,Response,ReadableStream,WritableStream,TransformStream,structuredClone,performance,atob,btoa};
+  const ipcHome=path.resolve(scoped.process.env.CODEX_HOME||options.nativeRoot);
+  const ipcScope=process.platform==='win32'?ipcHome.toLowerCase():ipcHome;
+  const sandbox:Any={Buffer,process:scoped.process,console,setTimeout,clearTimeout,setInterval,clearInterval,setImmediate,clearImmediate,queueMicrotask,URL,URLSearchParams,TextEncoder,TextDecoder,AbortController,AbortSignal,DOMException,fetch:createNativeFetch(),Headers,Request,Response,ReadableStream,WritableStream,TransformStream,structuredClone,performance,atob,btoa,__apeiriaHostValueKind:nativeHostValueKind,__apeiriaIpcNamespace:'apeiria-code-ipc-'+crypto.createHash('sha256').update(ipcScope).digest('hex').slice(0,20)};
   sandbox.__apeiriaMigrateSelectedHistory=async(threadId:string)=>{
     const descriptor=readDescriptor(options.descriptorPath);await verifyEngine(descriptor.cliPath,descriptor.manifestPath);
     const invocation=await buildNativeInvocation(descriptor,[]);
@@ -203,7 +236,8 @@ export function loadNativeBundle(options:NativeHostOptions,scoped:{api:any;conte
     if(value===null||typeof value!=='object')return value;
     if(seen.has(value))return seen.get(value);
     if(Array.isArray(value)){const result=[];seen.set(value,result);for(const item of value)result.push(clone(item,seen));return result;}
-    if(Object.prototype.toString.call(value)==='[object Object]'){const result={};seen.set(value,result);for(const key of Object.keys(value))Object.defineProperty(result,key,{value:clone(value[key],seen),writable:true,enumerable:true,configurable:true});return result;}
+    const prototype=Object.getPrototypeOf(value);
+    if(prototype===null||prototype.constructor?.name==='Object'){const result={};seen.set(value,result);for(const key of Object.keys(value))Object.defineProperty(result,key,{value:clone(value[key],seen),writable:true,enumerable:true,configurable:true});return result;}
     if(ArrayBuffer.isView(value)){if(Object.prototype.toString.call(value)==='[object DataView]')return new DataView(new Uint8Array(value.buffer,value.byteOffset,value.byteLength).slice().buffer);const Constructor=globalThis[value.constructor.name];return Constructor?new Constructor(value):value;}
     if(Object.prototype.toString.call(value)==='[object ArrayBuffer]')return new Uint8Array(new Uint8Array(value)).buffer;
     return value;

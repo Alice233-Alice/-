@@ -12,6 +12,7 @@ const configureFixtureMode = process.argv.includes('--configure-fixture');
 const resaveFixtureMode = process.argv.includes('--resave-fixture');
 const requireNoStatsigErrors = process.argv.includes('--no-statsig-errors');
 const historyEditMode = process.argv.includes('--history-edit');
+const retryFixtureMode = process.argv.includes('--retry-fixture');
 const fixtureMode = process.argv.includes('--fixture') || configureFixtureMode || resaveFixtureMode;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const report = { passed: false, endpoint, fixtureMode, configureFixtureMode, resaveFixtureMode, startedAt: new Date().toISOString(), checks: [], errors: [], runtimeErrors: [], consoleErrors: [], targets: [], documents: [], interactions: [] };
@@ -392,11 +393,16 @@ async function sendFixture(document, prompt = 'Apeiria native UI smoke test') {
       const requests = JSON.parse(await fs.readFile(path.join(output, 'fixture-requests.json'), 'utf8'));
       if (requests.length <= requestsBefore) { await delay(350); continue; }
       report.fixtureConversation = current;
-      report.fixtureUpstreamRequest = requests.at(-1);
-      check('native send reaches the local fixture with the selected model B', requests.at(-1)?.model === 'fixture-native-b');
-      check('no account authorization reaches the local fixture upstream', requests.at(-1)?.authorizationPresent === false);
+      report.fixtureUpstreamRequest = requests.slice(requestsBefore).findLast(request=>request.model==='fixture-native-b'&&!request.simulatedStatus);
+      check('native send reaches the local fixture with the selected model B', report.fixtureUpstreamRequest?.model === 'fixture-native-b');
+      check('no account authorization reaches the local fixture upstream', report.fixtureUpstreamRequest?.authorizationPresent === false);
       check('native conversation visibly renders the local fixture reply', true);
       check('native conversation visibly retains the submitted user prompt', current.text.includes(prompt));
+      check('sending the native message leaves no blocking confirmation dialog', !current.menus.some(menu => menu.role === 'dialog'));
+      if(retryFixtureMode){
+        check('real native UI recovered automatically after HTTP 429 and 503', requests.filter(request=>request.simulatedStatus).map(request=>request.simulatedStatus).join(',')==='429,503');
+        check('native retry reaches a successful third fixture attempt', requests.length>=requestsBefore+3);
+      }
       if (resaveFixtureMode) check('second reply retains the original conversation and first user prompt', current.text.includes('Apeiria native UI smoke test') && current.text.split(expectedReply).length - 1 >= 2);
       return;
     }

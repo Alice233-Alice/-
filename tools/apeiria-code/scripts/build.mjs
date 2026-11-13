@@ -5,7 +5,9 @@ import {createRequire} from 'node:module';
 fs.mkdirSync('dist',{recursive:true});
 await build({entryPoints:['src/extension.ts'],bundle:true,platform:'node',target:'node22',format:'cjs',outfile:'dist/extension.cjs',external:['vscode','bufferutil','utf-8-validate'],logLevel:'warning'});
 await build({entryPoints:['src/native-runtime.ts'],bundle:true,platform:'node',target:'node22',format:'cjs',outfile:'dist/native-runtime.cjs',external:['bufferutil','utf-8-validate'],logLevel:'warning'});
-await build({entryPoints:['src/install-config.ts'],bundle:true,platform:'node',target:'node22',format:'cjs',outfile:'dist/configure-native-apis.cjs',logLevel:'warning'});
+// jsonc-parser's UMD build hides relative requires inside a factory. Its ESM
+// entry makes the standalone install helper include every implementation file.
+await build({entryPoints:['src/install-config.ts'],bundle:true,platform:'node',mainFields:['module','main'],target:'node22',format:'cjs',outfile:'dist/configure-native-apis.cjs',logLevel:'warning'});
 await import('./build-native-launcher.mjs');
 await build({entryPoints:['ui/main.ts'],bundle:true,platform:'browser',target:'chrome120',format:'iife',outfile:'dist/webview.js',define:{__VUE_OPTIONS_API__:'false',__VUE_PROD_DEVTOOLS__:'false',__VUE_PROD_HYDRATION_MISMATCH_DETAILS__:'false','process.env.NODE_ENV':'"production"'},logLevel:'warning'});
 fs.copyFileSync('ui/style.css','dist/webview.css');

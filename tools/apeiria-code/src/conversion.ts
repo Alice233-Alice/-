@@ -233,6 +233,6 @@ export class ResponseEmitter {
     if(this.message){this.message.status='completed';const index=this.output.indexOf(this.message);this.emit({type:'response.output_text.done',item_id:this.message.id,output_index:index,content_index:0,text:this.message.content[0].text});this.emit({type:'response.content_part.done',item_id:this.message.id,output_index:index,content_index:0,part:this.message.content[0]});this.emit({type:'response.output_item.done',output_index:index,item:this.message});}
     this.emit({type:'response.completed',response:this.response('completed',usage)});
   }
-  fail(message:string){if(this.completed)return;this.completed=true;this.emit({type:'response.failed',response:{...this.response('failed'),error:{code:'third_party_error',message}}});}
+  fail(message:string,code='third_party_error'){if(this.completed)return;this.completed=true;this.emit({type:'response.failed',response:{...this.response('failed'),error:{code,message}}});}
 }
 

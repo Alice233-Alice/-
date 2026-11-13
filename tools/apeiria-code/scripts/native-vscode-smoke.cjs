@@ -22,6 +22,7 @@ exports.run=async function(){
     report.extensionPath=extension.extensionPath;
     if(process.env.APEIRIA_NATIVE_SMOKE_INSTALLED==='1')check('target runs from the isolated installed extension directory',extension.extensionPath.toLowerCase().includes(path.join('native-vscode','extensions',ID+'-').toLowerCase()));
     await extension.activate();check('independent extension activates',extension.isActive);
+    check('isolated test loads the current source package version',extension.packageJSON.version===JSON.parse(fs.readFileSync(path.resolve(__dirname,'../package.json'),'utf8')).version);
     check('extension has no dependency on the official ID',!extension.packageJSON.extensionDependencies?.includes('openai.chatgpt'));
     const views=extension.packageJSON.contributes.views.apeiriaCode||[];
     check('left sidebar contributes original native view IDs',views.length>=1&&views.every(view=>view.id.startsWith('apeiriaCode.native.')));
@@ -63,7 +64,7 @@ if(require.main===module)(async()=>{
   const {spawn}=require('node:child_process');
   const root=path.resolve(__dirname,'..'),testRoot=path.join(root,'test-output','native-vscode');
   for(const name of ['user-data','extensions','workspace','codex-home'])fs.mkdirSync(path.join(testRoot,name),{recursive:true});
-  const profileDirectory=path.join(testRoot,process.argv.includes('--empty')||process.argv.includes('--legacy-fixture')?'user-data-empty-'+Date.now():'user-data');fs.mkdirSync(profileDirectory,{recursive:true});
+  const profileDirectory=path.join(testRoot,process.argv.includes('--empty')||process.argv.includes('--legacy-fixture')||process.argv.includes('--fresh')?'user-data-empty-'+Date.now():'user-data');fs.mkdirSync(profileDirectory,{recursive:true});
   for(const name of ['render-ready.json','render-finish.json']){const file=path.join(testRoot,name);if(fs.existsSync(file))fs.unlinkSync(file);}
   const installed=process.argv.includes('--installed'),coexist=process.argv.includes('--coexist'),noProposals=process.argv.includes('--no-proposals');
   const reportName=coexist?'report-coexist.json':installed?(noProposals?'report-installed-no-proposals.json':'report-installed.json'):(noProposals?'report-no-proposals.json':'report.json');
@@ -93,6 +94,7 @@ if(require.main===module)(async()=>{
         assert.ok(['fixture-native-a','fixture-native-b'].includes(body.model),'known fixture model');
         assert.equal(req.headers.authorization,undefined,'no official or local bridge authorization reaches fixture upstream');
         requests.push({model:body.model,inputItems:body.input?.length,instructionLength:body.instructions?.length||0,tools:body.tools?.length||0,toolTypes:(body.tools||[]).map(tool=>({type:tool.type,name:tool.name,tools:tool.tools?.map(item=>({type:item.type,name:item.name}))})),authorizationPresent:!!req.headers.authorization,...(process.argv.includes('--legacy-fixture')?{lastUserText}:{} )});writeRequests();
+        if(process.argv.includes('--retry-fixture')&&requests.length<=2){const status=requests.length===1?429:503;requests.at(-1).simulatedStatus=status;writeRequests();res.writeHead(status,{'content-type':'application/json','retry-after':'1'});res.end(JSON.stringify({error:{code:status===429?'rate_limit_exceeded':'server_error',message:'Local capacity retry fixture'}}));return;}
         if(process.argv.includes('--legacy-fixture')&&lastUserText.includes('HISTORY_NETWORK_FAILURE')){res.writeHead(503,{'content-type':'application/json'});res.end('{"error":{"message":"Simulated history network interruption"}}');return;}
         res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache'});
         const emitter=new ResponseEmitter(body.model,event=>res.write('event: '+event.type+'\ndata: '+JSON.stringify(event)+'\n\n'));
@@ -126,7 +128,7 @@ if(require.main===module)(async()=>{
   const junction=(destination,target)=>{if(fs.existsSync(destination)){if(path.resolve(fs.realpathSync(destination))!==path.resolve(fs.realpathSync(target)))throw Error('Unexpected test junction: '+destination);}else fs.symlinkSync(target,destination,'junction');};
   let developmentPath=root,officialDevelopmentPath;
   if(installed){
-    const own=path.join(testRoot,'extensions',ID+'-0.2.0');fs.mkdirSync(own,{recursive:true});fs.copyFileSync(path.join(root,'package.json'),path.join(own,'package.json'));
+    const own=path.join(testRoot,'extensions',ID+'-'+JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version);fs.mkdirSync(own,{recursive:true});fs.copyFileSync(path.join(root,'package.json'),path.join(own,'package.json'));
     const dist=path.join(own,'dist');if(fs.existsSync(dist)&&fs.lstatSync(dist).isSymbolicLink()){if(path.resolve(fs.realpathSync(dist))!==path.resolve(path.join(root,'dist')))throw Error('Unexpected installed test bundle target.');fs.unlinkSync(dist);}
     fs.cpSync(path.join(root,'dist'),dist,{recursive:true});for(const folder of ['engine','native','media'])junction(path.join(own,folder),path.join(root,folder));
     developmentPath=path.join(testRoot,'runner-extension');fs.mkdirSync(developmentPath,{recursive:true});
@@ -144,7 +146,9 @@ if(require.main===module)(async()=>{
   if(installed||coexist){
     // A preceding development run may mark the duplicate test package obsolete.
     // Both files belong exclusively to this isolated extension inventory.
-    fs.writeFileSync(path.join(testRoot,'extensions','.obsolete'),'{}');
+    const current=ID+'-'+JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version;
+    const obsolete=Object.fromEntries(fs.readdirSync(path.join(testRoot,'extensions')).filter(name=>name.startsWith(ID+'-')&&name!==current).map(name=>[name,true]));
+    fs.writeFileSync(path.join(testRoot,'extensions','.obsolete'),JSON.stringify(obsolete));
     const inventory=path.join(testRoot,'extensions','extensions.json');if(fs.existsSync(inventory))fs.unlinkSync(inventory);
   }
   const args=['--new-window','--extensionTestsPath='+__filename,'--user-data-dir='+profileDirectory,'--extensions-dir='+path.join(testRoot,'extensions'),'--skip-welcome','--skip-release-notes','--disable-workspace-trust','--disable-gpu',path.join(testRoot,'workspace')];

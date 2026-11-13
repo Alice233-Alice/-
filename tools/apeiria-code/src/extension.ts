@@ -84,7 +84,7 @@ export async function activate(context:vscode.ExtensionContext){
   const cleanup=()=>disposeTask||=(async()=>{closing=true;try{const active=native||await loading?.catch(()=>undefined);await active?.deactivate();}finally{panel?.dispose();await bridge?.close();try{fs.unlinkSync(descriptorPath);}catch{}}})();
   shutdown=cleanup;context.subscriptions.push({dispose(){void cleanup().catch(()=>{});}});
   try{
-    bridge=await createBridge({root,store});
+    bridge=await createBridge({root,store,onRetry:notice=>output.appendLine(`渠道暂时繁忙（HTTP ${notice.status}），${Math.ceil(notice.delayMs/1000)} 秒后自动重试，第 ${notice.attempt}/${notice.maxAttempts} 次。可在聊天中停止。`)});
     if(closing){await bridge.close();return;}
     Object.assign(descriptor,{bridgeUrl:bridge.url,backendUrl:bridge.backendUrl,token:bridge.token});
     updateCatalog();

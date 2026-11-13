@@ -5,7 +5,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $extensionId = 'ayanami-local.apeiria-code'
-$vsix = Join-Path $PSScriptRoot 'apeiria-code-0.2.0-win32-x64.vsix'
+$vsix = Join-Path $PSScriptRoot 'apeiria-code-0.3.0-win32-x64.vsix'
 if (!(Test-Path -LiteralPath $vsix -PathType Leaf)) { throw "Missing package: $vsix" }
 if (!$CodeCommand) { $CodeCommand = (Get-Command code.cmd -ErrorAction Stop).Source }
 if (!$CodeExecutable) {
@@ -24,7 +24,8 @@ try {
     $configurationHelper = Join-Path $extensionPath 'dist/configure-native-apis.cjs'
     if (!(Test-Path -LiteralPath $configurationHelper -PathType Leaf)) { throw 'Installed configuration helper is missing.' }
     $env:ELECTRON_RUN_AS_NODE = '1'
-    & $CodeExecutable $configurationHelper $ArgvPath
+    # A pipeline waits for the Windows GUI executable and captures its exit code.
+    & $CodeExecutable $configurationHelper $ArgvPath | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Native API setup failed. See the diagnostic above.' }
     Write-Output 'Apeiria Code is installed. Completely exit and reopen VS Code to load its native APIs.'
 }

@@ -9,7 +9,8 @@ import {transformSync} from 'esbuild';
 import {isolateNativeName,restoreNativeName} from '../src/native-names.ts';
 
 const utility='../scripts/prepare-native.mjs';
-const {nativeContributions,patchNativeHost,patchNativeProfileMenu,patchNativeModelQueries,patchNativeOfflineEvaluations,patchNativeConversationState,patchNativeConversationUi,prepareNative,supportedNativeVersion,nativeProfileMenu,nativeModelsQuery,nativeMessageBus,nativeHostServices,nativeConversationState,nativeConversationUi}=await import(utility);
+const {nativeContributions,patchNativeHost,patchNativeRpc,patchNativeProfileMenu,patchNativeModelQueries,patchNativeOfflineEvaluations,patchNativeConversationState,patchNativeConversationUi,prepareNative,supportedNativeVersion,nativeProfileMenu,nativeModelsQuery,nativeMessageBus,nativeHostServices,nativeConversationState,nativeConversationUi}=await import(utility);
+const rpcClassifier='function fixtureRpc(t){return t instanceof lI?"rpc-target":t instanceof Error?"error":"unsupported"}';
 const originalStatsigOptions='function jT(e){let t={...GT,enableLiveValuesAutoRefresh:!0,...e===!0&&!Pr()?{}:{disableStorage:!0,loggingEnabled:`disabled`}};return t.networkConfig={...GT.networkConfig,preventAllNetworkTraffic:!1,networkOverrideFunc:(e,n)=>cT(e,n,t.loggingEnabled!==`disabled`)},t}';
 const hash=(bytes:string|Buffer)=>crypto.createHash('sha256').update(bytes).digest('hex');
 function write(root:string,relative:string,text:string){const file=path.join(root,relative);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,text);}
@@ -48,7 +49,7 @@ test('native preparation retains runtime and licensing, namespaces IPC and adds 
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),'apeiria-native-assets-')),source=path.join(directory,'original'),target=path.join(directory,'copy');
   const manifest={name:'chatgpt',publisher:'openai',version:supportedNativeVersion,enabledApiProposals:['chatSessionsProvider','languageModelProxy'],contributes:{views:{codexViewContainer:[{id:'chatgpt.sidebarView'}]}}};
   write(source,'package.json',JSON.stringify(manifest));write(source,'LICENSE.md','Original client license notice');
-  write(source,'out/extension.js',String.raw`const pipe=Qm.join("\\\\.\\pipe","codex-ipc");const socket=Qm.join(Zqe.tmpdir(),"codex-ipc",t?"ipc":"ipc");const auth="chatgpt";let v=new H1(t.extensionUri,u);e.push(v);module.exports={};`);
+  write(source,'out/extension.js',String.raw`const pipe=Qm.join("\\\\.\\pipe","codex-ipc");const socket=Qm.join(Zqe.tmpdir(),"codex-ipc",t?"ipc":"ipc");const auth="chatgpt";let v=new H1(t.extensionUri,u);e.push(v);module.exports={};`+rpcClassifier);
   write(source,nativeProfileMenu,'const menu={children:[q,Zn,null,tr,Xn,rr,Y,X,null,null,null,sr,cr]};const compact={children:[qn,K,null,te,null]};');
   write(source,nativeModelsQuery,'const query=()=>{let g=u!=null,y=v?.daybreakPreferences;return p;};');write(source,nativeMessageBus,'export const originalBus=true;');
   write(source,nativeHostServices,originalStatsigOptions);
@@ -111,7 +112,7 @@ test('private native restart waits for all turns and requests and retains origin
   }
   const original=String.raw`const pipe=Qm.join("\\\\.\\pipe","codex-ipc");const socket=Qm.join(Zqe.tmpdir(),"codex-ipc",t?"ipc":"ipc");let v=new H1(t.extensionUri,u);e.push(v);`;
   const realm=vm.createContext({Qm:{join:()=>''},Zqe:{tmpdir:()=>''},t:{extensionUri:{}},u:{},e:[],H1:Connection,setTimeout,clearTimeout});
-  vm.runInContext(patchNativeHost(original),realm);
+  vm.runInContext(patchNativeHost(original+rpcClassifier),realm);
   const connection=realm.__apeiriaNativeConnection as Connection&{apeiriaRefreshModels():Promise<void>;apeiriaActiveTurns:Set<string>};
   connection.registerProvider('original-provider',{onInitialized(){}});
   for(const handler of connection.internalNotificationHandlers)handler({method:'turn/started',params:{threadId:'parent'}});

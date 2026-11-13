@@ -74,14 +74,21 @@ export function patchNativeConversationState(source){
 }
 export function patchNativeConversationUi(source){return replaceExactlyOnce(source,'V=mt(`1937538638`)','V=!0','earlier message editing');}
 
-/** Distinct Windows named pipe. Other native host code remains byte-for-byte retained. */
+/** Retain RPC semantics for platform values crossing this private VM boundary. */
+export function patchNativeRpc(source){
+  return replaceExactlyOnce(source,'t instanceof lI?"rpc-target":t instanceof Error?"error":"unsupported"',
+    't instanceof lI?"rpc-target":t instanceof Error?"error":globalThis.__apeiriaHostValueKind?.(t)??"unsupported"','cross-realm RPC values');
+}
+
+/** Distinct Windows named pipe and private compatibility hooks. */
 export function patchNativeHost(source){
   const windows=String.raw`Qm.join("\\\\.\\pipe","codex-ipc")`;
   const unix='Qm.join(Zqe.tmpdir(),"codex-ipc",t?';
-  const patched=replaceExactlyOnce(source,windows,windows.replace('codex-ipc','apeiria-code-ipc'),'Windows IPC namespace');
-  const namespaced=replaceExactlyOnce(patched,unix,unix.replace('codex-ipc','apeiria-code-ipc'),'fallback IPC namespace');
+  const namespace='globalThis.__apeiriaIpcNamespace||"apeiria-code-ipc"';
+  const patched=replaceExactlyOnce(source,windows,windows.replace('"codex-ipc"',namespace),'Windows IPC namespace');
+  const namespaced=replaceExactlyOnce(patched,unix,unix.replace('"codex-ipc"',namespace),'fallback IPC namespace');
   const exposed=replaceExactlyOnce(namespaced,'let v=new H1(t.extensionUri,u);e.push(v);','let v=new H1(t.extensionUri,u);e.push(v);apeiriaExposeNativeConnection(v);','private app-server lifecycle');
-  return exposed+'\n'+nativeConnectionLifecycle+'\n';
+  return patchNativeRpc(exposed)+'\n'+nativeConnectionLifecycle+'\n';
 }
 
 // Kept local to the copied client's VM. The CLI ModelManager owns a startup

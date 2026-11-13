@@ -7,8 +7,10 @@ import {runVertex} from './vertex.ts';
 import type {VertexDependencies} from './vertex.ts';
 export {vertexUrl} from './vertex.ts';
 import {applyReasoning} from './reasoning.ts';
+import {UpstreamFailure,readUpstreamFailure,upstreamFailure,withUpstreamRetries} from './upstream-retry.ts';
+import type {RetryOptions} from './upstream-retry.ts';
 
-export interface AdapterDependencies extends VertexDependencies {getKey?:(p:Provider)=>string|Promise<string>;getHeaders?:(p:Provider)=>Record<string,string>|Promise<Record<string,string>>;safeError?:(error:unknown)=>string;}
+export interface AdapterDependencies extends VertexDependencies,RetryOptions {getKey?:(p:Provider)=>string|Promise<string>;getHeaders?:(p:Provider)=>Record<string,string>|Promise<Record<string,string>>;safeError?:(error:unknown)=>string;}
 export async function runAdapter(provider:Provider,model:string,body:Json,send:(event:Json)=>void,signal:AbortSignal,deps:AdapterDependencies):Promise<void> {
   const emitter=new ResponseEmitter(body.model,send);
   const fetcher=deps.fetcher || request;
@@ -29,27 +31,30 @@ export async function runAdapter(provider:Provider,model:string,body:Json,send:(
       if(limit)upstream[provider.type==='responses'?'max_output_tokens':'max_tokens']=Math.min(body.max_output_tokens||limit,limit);
       applyReasoning(provider,model,body,upstream);
       delete upstream.previous_response_id;delete upstream.type;delete upstream.generate;
-      const response=await fetcher(url,{method:'POST',headers,body:JSON.stringify(upstream),signal});
-      if(!response.ok){await response.body?.cancel?.();throw new Error(`第三方渠道请求失败（HTTP ${response.status}）。请检查该渠道地址、密钥及模型名称。`);}
+      const payload=JSON.stringify(upstream);
+      await withUpstreamRetries(async markPartial=>{
+      const response=await fetcher(url,{method:'POST',headers,body:payload,signal});
+      if(!response.ok)throw await readUpstreamFailure(response);
       if(provider.type==='responses'){
         // This endpoint uses the native Responses wire format. Forward all item/tool events.
-        let terminal=false;
+        let terminal=false;const prelude:Json[]=[];
+        const flush=()=>{for(const event of prelude)send(event);prelude.length=0;};
         for await(const event of sseEvents(response.body)){
           if(event.type==='error' || event.type==='response.failed'){
-            const error=Error('第三方 Responses 渠道失败：'+(event.response?.error?.message || event.error?.message || '请检查该渠道配置。'));
-            emitter.fail(deps.safeError?.(error)||error.message);
-            terminal=true;break;
+            throw upstreamFailure(event,undefined,response.headers);
           }
           if(event.response?.model)event.response.model=body.model;
-          send(event);
-          if(['response.completed','response.failed','response.incomplete'].includes(event.type))terminal=true;
+          if(['response.created','response.in_progress','response.queued'].includes(event.type)){prelude.push(event);if(prelude.length>64)prelude.shift();continue;}
+          markPartial();flush();send(event);
+          if(['response.completed','response.incomplete'].includes(event.type)){terminal=true;break;}
         }
-        if(!terminal)throw new Error('第三方 Responses 流未正常结束。');
+        if(!terminal)throw new UpstreamFailure(503,'stream_incomplete','第三方 Responses 流未正常结束。');
       }else{
         const calls=new Map<number,Json>();let usage:Json|undefined;let finished=false;
         for await(const event of sseEvents(response.body)){
-          if(event.error)throw new Error('第三方渠道返回错误，请检查渠道配置。');
+          if(event.error)throw upstreamFailure(event,undefined,response.headers);
           const choice=event.choices?.[0];
+          if(choice?.delta?.content||choice?.delta?.reasoning_content||choice?.delta?.reasoning||choice?.delta?.tool_calls?.length)markPartial();
           if(choice?.delta?.content)emitter.text(choice.delta.content);
           if(choice?.delta?.reasoning_content||choice?.delta?.reasoning)emitter.reasoning(choice.delta.reasoning_content||choice.delta.reasoning);
           for(const call of choice?.delta?.tool_calls || []){
@@ -66,14 +71,16 @@ export async function runAdapter(provider:Provider,model:string,body:Json,send:(
           if(!binding)throw new Error('第三方模型返回了未声明的工具名称。');
           emitter.tool(binding,JSON.parse(call.arguments || '{}'));
         }
-        if(!finished)throw new Error('第三方聊天流未正常结束。');
+        if(!finished)throw new UpstreamFailure(503,'stream_incomplete','第三方聊天流未正常结束。');
         emitter.finish(usage);
       }
+      },signal,deps);
     }
   }catch(error){
     if(signal.aborted)return;
     // Third-party failures are response failures, never OpenAI HTTP 401 or account RPCs.
-    emitter.fail(deps.safeError?.(error)||(error instanceof Error ? error.message : '第三方渠道请求失败。'));
+    const failure=error instanceof UpstreamFailure?Error(error.display()):error;
+    emitter.fail(deps.safeError?.(failure)||(failure instanceof Error ? failure.message : '第三方渠道请求失败。'),error instanceof UpstreamFailure?error.code:undefined);
   }
 }
 

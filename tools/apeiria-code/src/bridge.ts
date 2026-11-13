@@ -11,8 +11,9 @@ import {SignatureStore} from './conversion.ts';
 import {runAdapter} from './adapters.ts';
 import {usageAttempt,saveProviderQuota} from './usage.ts';
 import {CompactionCodec,isCompaction,runCompaction} from './compaction.ts';
+import type {RetryNotice} from './upstream-retry.ts';
 
-export interface BridgeOptions {root:string;store:ProviderStore;fetcher?:typeof request;vertexAuth?:VertexAuth;}
+export interface BridgeOptions {root:string;store:ProviderStore;fetcher?:typeof request;vertexAuth?:VertexAuth;onRetry?:(notice:RetryNotice)=>void;}
 export interface Bridge {url:string;backendUrl:string;token:string;close():Promise<void>;}
 const maxBody=64*1024*1024;
 function authorized(input:string|undefined,token:string):boolean {
@@ -33,7 +34,7 @@ export async function createBridge(options:BridgeOptions):Promise<Bridge> {
       try{json(res,200,store.catalog());}catch(error){json(res,400,{error:{code:'invalid_configuration',message:store.safeError(error)}});}return;
     }
     if(req.method!=='POST'||suffix!=='/responses'){json(res,404,{error:{code:'unsupported_endpoint',message:'独立适配层仅支持已配置的第三方模型。'}});return;}
-    const controller=new AbortController();controllers.add(controller);let meter:ReturnType<typeof usageAttempt>|undefined;
+    const controller=new AbortController();controllers.add(controller);let meter:ReturnType<typeof usageAttempt>|undefined,heartbeat:ReturnType<typeof setInterval>|undefined;
     res.on('close',()=>{meter?.finish('interrupted');controller.abort();controllers.delete(controller);});
     try{
       const chunks:Buffer[]=[];let size=0;
@@ -58,13 +59,13 @@ export async function createBridge(options:BridgeOptions):Promise<Bridge> {
       if(!resolved.provider.modelMetadata?.[resolved.model]?.imageInput&&hasImage)throw Error('该模型尚未启用图片输入能力，请在模型配置中启用或移除图片。');
       // Cross-provider reasoning ciphertext and transport state never leave this process.
       if(Array.isArray(body.input))body={...body,input:body.input.filter((i:Json)=>i.type!=='reasoning')};
-      const deps={fetcher:async(...args:Parameters<typeof request>)=>{const response=await fetcher(...args);saveProviderQuota(body.model,response.headers,root);return response;},vertexAuth:auth,signatures,getKey:async(p:typeof resolved.provider)=>(await store.credentials(p)).apiKey||'',getHeaders:async(p:typeof resolved.provider)=>(await store.credentials(p)).headers,safeError:(error:unknown)=>store.safeError(error)};
+      const deps={fetcher:async(...args:Parameters<typeof request>)=>{const response=await fetcher(...args);saveProviderQuota(body.model,response.headers,root);return response;},vertexAuth:auth,signatures,onRetry:options.onRetry,getKey:async(p:typeof resolved.provider)=>(await store.credentials(p)).apiKey||'',getHeaders:async(p:typeof resolved.provider)=>(await store.credentials(p)).headers,safeError:(error:unknown)=>store.safeError(error)};
       if(body.generate!==false)meter=usageAttempt(body.model,root);
       res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache','x-accel-buffering':'no'});
+      heartbeat=setInterval(()=>{if(!res.writableEnded&&!controller.signal.aborted)res.write(': apeiria keep-alive\n\n');},15000);heartbeat.unref();
       const send=(event:Json)=>{
         if(controller.signal.aborted||res.writableEnded)return;
-        if(event.response?.error?.message)event={...event,response:{...event.response,error:{...event.response.error,message:store.safeError(Error(event.response.error.message))}}};
-        if(event.type==='response.failed'&&event.response?.error)event={...event,response:{...event.response,error:{...event.response.error,provider_error_code:event.response.error.code,code:'invalid_prompt',type:'invalid_request_error'}}};
+        if(event.response?.error)event={...event,response:{...event.response,error:{...event.response.error,code:store.safeError(Error(String(event.response.error.code||'third_party_error'))),message:store.safeError(Error(event.response.error.message||'渠道请求失败。'))}}};
         meter?.observe(event);
         if(event.type==='response.completed'&&event.response?.id){
           const output=event.response.output||[],input=output.some((i:Json)=>i.type==='compaction')?output:[...(Array.isArray(body.input)?body.input:[]),...output];
@@ -81,7 +82,7 @@ export async function createBridge(options:BridgeOptions):Promise<Bridge> {
       const message=store.safeError(error);
       if(!res.headersSent)json(res,400,{error:{type:'invalid_request_error',code:'invalid_prompt',message}});
       else res.end(`event: error\ndata: ${JSON.stringify({type:'error',error:{code:'invalid_prompt',message}})}\n\n`);
-    }finally{controllers.delete(controller);}
+    }finally{clearInterval(heartbeat);controllers.delete(controller);}
   });
   server.headersTimeout=30000;server.requestTimeout=120000;
   server.on('upgrade',(_req,socket)=>socket.end('HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n'));

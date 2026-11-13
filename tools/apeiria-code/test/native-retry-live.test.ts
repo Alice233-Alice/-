@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {Engine} from '../src/engine.ts';
+import {ProviderStore} from '../src/providers.ts';
+import {createBridge} from '../src/bridge.ts';
+import {applyNativeModelBaseline} from '../src/native-models.ts';
+import {ResponseEmitter} from '../src/conversion.ts';
+import type {Json} from '../src/config.ts';
+
+const cli=path.resolve('engine/windows-x86_64/codex.exe');
+test('real app-server survives HTTP and SSE 429 within one user turn',{skip:process.platform!=='win32'||!fs.existsSync(cli),timeout:45000},async t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'apeiria-native-retry-')),workspace=path.join(root,'workspace'),data=path.join(root,'data'),home=path.join(root,'home');fs.mkdirSync(workspace);fs.mkdirSync(home);
+  const secrets=new Map<string,string>(),events:Json[]=[],payloads:string[]=[],notices:Json[]=[];
+  const store=new ProviderStore(data,{get:async key=>secrets.get(key),store:async(key,value)=>{secrets.set(key,value);},delete:async key=>{secrets.delete(key);}});
+  await store.save({id:'retry',label:'Retry fixture',type:'responses',models:['fixture-model'],baseUrl:'https://fixture.invalid/v1'});
+  let requests=0,rejectCredential=false;
+  const bridge=await createBridge({root:data,store,onRetry:notice=>notices.push(notice),fetcher:async(_url:any,options:any)=>{
+    requests++;payloads.push(options.body);assert.equal(options.headers.authorization,undefined);
+    if(rejectCredential)return new Response('{"error":{"code":"invalid_api_key","message":"fixture credential rejected"}}',{status:401});
+    if(requests===1)return new Response('{"error":{"code":"rate_limit_exceeded","message":"capacity full"}}',{status:429,headers:{'retry-after':'1'}});
+    if(requests===2)return new Response('data: {"type":"response.failed","response":{"error":{"code":"overloaded_error","message":"queue full"}}}\n\n',{headers:{'content-type':'text/event-stream'}});
+    const output:Json[]=[],emitter=new ResponseEmitter(JSON.parse(options.body).model,event=>output.push(event));emitter.start();emitter.text('Recovered automatically after capacity retry.');emitter.finish({input_tokens:12,output_tokens:8,total_tokens:20});
+    return new Response(output.map(event=>'data: '+JSON.stringify(event)+'\n\n').join(''),{headers:{'content-type':'text/event-stream'}});
+  }});
+  const baseline=JSON.parse(fs.readFileSync('engine/native-model-baseline.json','utf8')),catalog=applyNativeModelBaseline(store.catalog(),baseline);
+  const engine=new Engine({cliPath:cli,manifestPath:path.resolve('engine/manifest.json'),home,workspace,bridgeUrl:bridge.url,backendUrl:bridge.backendUrl,token:bridge.token,catalog,onEvent(method,params){events.push({method,params});},onRequest(id){engine.respond(id,{decision:'decline'});}});
+  t.after(async()=>{await engine.dispose();await bridge.close();fs.rmSync(root,{recursive:true,force:true});});
+  await engine.start();const thread=await engine.rpc('thread/start',{model:catalog.models[0].slug,modelProvider:'apeiria',cwd:workspace,historyMode:'paginated',approvalPolicy:'never',sandbox:'read-only'});
+  await engine.rpc('turn/start',{threadId:thread.thread.id,input:[{type:'text',text:'Say hello without tools.'}]});
+  const deadline=Date.now()+30000;while(!events.some(event=>event.method==='turn/completed')&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,20));
+  const completed=events.filter(event=>event.method==='turn/completed');assert.equal(completed.length,1);assert.equal(completed[0].params.turn.status,'completed',JSON.stringify(events.slice(-5)));assert.equal(requests,3);assert.equal(new Set(payloads).size,1);assert.equal(notices.length,2);assert(!events.some(event=>event.method==='error'));assert(!fs.existsSync(path.join(home,'auth.json')));
+  const waitForTurns=async(count:number)=>{const limit=Date.now()+10000;while(events.filter(event=>event.method==='turn/completed').length<count&&Date.now()<limit)await new Promise(resolve=>setTimeout(resolve,20));assert.equal(events.filter(event=>event.method==='turn/completed').length,count);};
+  rejectCredential=true;await engine.rpc('turn/start',{threadId:thread.thread.id,input:[{type:'text',text:'Check the local credential failure fixture.'}]});await waitForTurns(2);
+  assert.equal(events.filter(event=>event.method==='turn/completed').at(-1)!.params.turn.status,'failed');assert.equal(requests,4,'credential failures must not cause retries');
+  const account=await engine.rpc('account/read',{refreshToken:false});assert.equal(account.account,null);assert.equal(account.requiresOpenaiAuth,false);
+  rejectCredential=false;await engine.rpc('turn/start',{threadId:thread.thread.id,input:[{type:'text',text:'Continue after repairing the local fixture.'}]});await waitForTurns(3);assert.equal(events.filter(event=>event.method==='turn/completed').at(-1)!.params.turn.status,'completed');assert.equal(requests,5);assert(!fs.existsSync(path.join(home,'auth.json')));
+});
