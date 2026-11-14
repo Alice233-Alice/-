@@ -12,30 +12,40 @@
       </button>
     </nav>
 
-    <button
+    <div
       class="portrait-stage"
-      type="button"
-      title="翻转角色立绘"
       :style="{ aspectRatio: portraitAspectRatio }"
-      @click="toggleFlip"
     >
       <div
         class="portrait-backdrop-echo"
         :style="{ backgroundImage: visibleImage ? `url('${visibleImage}')` : 'none' }"
         aria-hidden="true"
       ></div>
-      <Transition name="portrait-shift" mode="out-in">
-        <img :key="visibleImage" :src="visibleImage" :alt="displayName" @load="updatePortraitAspectRatio" />
-      </Transition>
+      <button type="button" class="portrait-flip-surface" title="点击翻转立绘正背面" @click="toggleFlip">
+        <Transition name="portrait-shift" mode="out-in">
+          <img :key="visibleImage" :src="visibleImage" :alt="displayName" @load="updatePortraitAspectRatio" />
+        </Transition>
+      </button>
       <span class="portrait-side-tag">
         <i class="fa-solid" :class="card.isFlipped ? 'fa-heart-pulse' : 'fa-eye'"></i>
         {{ card.isFlipped ? '心声背面' : '在场立绘' }}
       </span>
+      <div class="portrait-floating-tools" role="group" aria-label="立绘快捷工具">
+        <button v-if="visibleCandidates.length > 1" type="button" title="随机更换立绘" @click.stop="browse('random')">
+          <i class="fa-solid fa-shuffle"></i>
+        </button>
+        <button type="button" title="翻转正背面" :class="{ active: card.isFlipped }" @click.stop="toggleFlip">
+          <i class="fa-solid fa-rotate"></i>
+        </button>
+        <button type="button" title="查看大图" @click.stop="galleryUi.openPreview(selectedIndex)">
+          <i class="fa-solid fa-expand"></i>
+        </button>
+      </div>
       <span class="portrait-caption">
         <small>{{ card.isFlipped ? '心中所念' : '此刻在场' }}</small>
         <strong>{{ displayName }}</strong>
       </span>
-    </button>
+    </div>
 
     <div class="portrait-persona-card">
       <div class="persona-tags">
@@ -62,23 +72,13 @@
         <i class="fa-solid fa-comment-dots"></i>
         <span>与她交谈</span>
       </button>
-      <div class="scroll-tool-group" role="group" aria-label="画卷控制">
-        <template v-if="visibleCandidates.length > 1">
-          <button type="button" title="上一张立绘" @click="browse(-1)">
-            <i class="fa-solid fa-chevron-left"></i>
-          </button>
-          <button type="button" title="随机更换立绘" @click="browse('random')">
-            <i class="fa-solid fa-shuffle"></i>
-          </button>
-          <button type="button" title="下一张立绘" @click="browse(1)">
-            <i class="fa-solid fa-chevron-right"></i>
-          </button>
-        </template>
-        <button type="button" title="翻转角色立绘" :class="{ active: card.isFlipped }" @click="toggleFlip">
-          <i class="fa-solid fa-rotate"></i>
+      <div v-if="visibleCandidates.length > 1" class="scroll-tool-group" role="group" aria-label="切换立绘">
+        <button type="button" title="上一张立绘" @click="browse(-1)">
+          <i class="fa-solid fa-chevron-left"></i>
         </button>
-        <button type="button" title="查看大图" @click="galleryUi.openPreview(selectedIndex)">
-          <i class="fa-solid fa-expand"></i>
+        <span class="candidate-counter">{{ currentCandidateIndex }}/{{ visibleCandidates.length }}</span>
+        <button type="button" title="下一张立绘" @click="browse(1)">
+          <i class="fa-solid fa-chevron-right"></i>
         </button>
       </div>
     </div>
@@ -116,6 +116,10 @@ const visibleCandidates = computed(() => {
   if (!value) return [];
   return value.isFlipped ? value.backCandidates : value.frontCandidates;
 });
+const currentCandidateIndex = computed(() => {
+  const idx = visibleCandidates.value.indexOf(visibleImage.value);
+  return idx >= 0 ? idx + 1 : 1;
+});
 const canonicalName = computed(() => {
   const value = card.value;
   if (!value) return '';
@@ -152,8 +156,7 @@ const startDialogue = () => {
   const value = card.value;
   const targetName = displayName.value.trim();
   if (!value || !targetName) return;
-  const canonicalName = ['虞汐', '虞颜', '虞汐颜'].includes(value.name) ? '虞汐颜' : value.name;
-  pseudo.beginDialogue({ targetName, canonicalName, channel: 'present' });
+  pseudo.beginDialogue({ targetName, canonicalName: canonicalName.value, channel: 'present' });
 };
 
 watch(
@@ -183,15 +186,6 @@ watch(
   grid-template-rows: minmax(0, auto) auto auto;
 }
 
-.portrait-rail::before {
-  content: '';
-  position: absolute;
-  inset: 8px;
-  border: 1px solid color-mix(in srgb, var(--line-subtle) 45%, transparent);
-  border-radius: 7px;
-  pointer-events: none;
-  opacity: 0.5;
-}
 .portrait-rail > * {
   position: relative;
   z-index: 1;
@@ -235,21 +229,35 @@ watch(
   padding: 0;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--gold) 28%, var(--line-subtle));
-  border-radius: 8px;
+  border-radius: var(--radius-md, 10px);
   background: var(--surface-inset);
   box-shadow:
-    0 12px 30px color-mix(in srgb, var(--stage-shadow) 64%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, var(--gold) 10%, transparent);
-  cursor: pointer;
+    var(--card-shadow, 0 12px 30px rgba(0, 0, 0, 0.36)),
+    inset 0 1px 0 color-mix(in srgb, var(--text-primary) 8%, transparent);
 
-  img {
+  .portrait-flip-surface {
     position: relative;
     z-index: 1;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    display: block;
+  }
+
+  img {
     width: 100%;
     height: 100%;
     display: block;
     object-fit: contain;
     object-position: center;
+  }
+
+  &:hover .portrait-floating-tools {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
@@ -268,7 +276,7 @@ watch(
   position: absolute;
   z-index: 2;
   top: 10px;
-  right: 10px;
+  left: 10px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -280,9 +288,49 @@ watch(
   backdrop-filter: blur(6px);
   font-size: 9px;
   letter-spacing: 0.06em;
+  pointer-events: none;
 
   i {
     color: var(--gold);
+  }
+}
+
+.portrait-floating-tools {
+  position: absolute;
+  z-index: 3;
+  top: 9px;
+  right: 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(8, 16, 24, 0.56);
+  backdrop-filter: blur(8px);
+  opacity: 0.78;
+  transform: translateY(-1px);
+  transition: all 0.18s ease;
+
+  button {
+    width: 24px;
+    height: 24px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    color: rgba(244, 238, 229, 0.88);
+    background: transparent;
+    font-size: 10px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+
+    &:hover,
+    &.active {
+      color: var(--gold);
+      background: rgba(255, 255, 255, 0.14);
+    }
   }
 }
 
@@ -300,6 +348,7 @@ watch(
   color: #f4eee5;
   background: linear-gradient(to top, rgba(4, 12, 18, 0.92), rgba(4, 12, 18, 0.35) 62%, transparent);
   text-align: left;
+  pointer-events: none;
 
   small {
     color: #e6bd76;
@@ -318,7 +367,7 @@ watch(
   display: grid;
   gap: 6px;
   border: 1px solid var(--line-subtle);
-  border-radius: 7px;
+  border-radius: var(--radius-md, 10px);
   background:
     linear-gradient(120deg, color-mix(in srgb, var(--gold) 6%, transparent), transparent 60%),
     color-mix(in srgb, var(--surface-inset) 82%, transparent);
@@ -432,6 +481,14 @@ watch(
   border: 1px solid var(--line-subtle);
   border-radius: 999px;
   background: color-mix(in srgb, var(--surface-inset) 84%, transparent);
+
+  .candidate-counter {
+    min-width: 28px;
+    color: var(--text-secondary);
+    font-size: 10px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
 
   button {
     width: 26px;

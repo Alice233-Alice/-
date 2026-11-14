@@ -76,15 +76,6 @@
         </span>
         <MobilePortraitButton v-if="showDockPortrait" />
         <button
-          v-else
-          type="button"
-          class="native-input-command"
-          :title="pseudo.view.nativeInputCollapsed ? '显示酒馆输入区' : '收起酒馆输入区'"
-          @click="pseudo.toggleNativeInput"
-        >
-          <i class="fa-solid" :class="pseudo.view.nativeInputCollapsed ? 'fa-eye' : 'fa-eye-slash'"></i>
-        </button>
-        <button
           v-if="pseudo.isGenerating"
           type="button"
           class="primary-command stop"
@@ -208,17 +199,16 @@ watch(
 <style lang="scss" scoped>
 .command-dock {
   flex-shrink: 0;
-  padding: 8px 12px 10px;
-  border-top: 1px solid var(--line-strong);
+  padding: 6px 12px 10px;
+  border-top: 1px solid color-mix(in srgb, var(--line-subtle) 75%, transparent);
   background: var(--footer-bg);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gold) 7%, transparent);
 }
 
 .command-row {
   min-height: 38px;
   display: flex;
   align-items: stretch;
-  gap: 7px;
+  gap: 8px;
 }
 .pending-input-alert {
   min-height: 42px;
@@ -276,28 +266,29 @@ watch(
 .interaction-segments {
   flex: none;
   display: grid;
-  grid-template-columns: repeat(2, minmax(44px, 1fr));
+  grid-template-columns: repeat(2, minmax(52px, 1fr));
+  padding: 2px;
+  gap: 2px;
   overflow: hidden;
   border: 1px solid var(--line-subtle);
-  border-radius: 6px;
+  border-radius: var(--radius-pill, 999px);
   background: var(--surface-inset);
 }
 .interaction-segments button {
   min-width: 0;
-  padding: 0 8px;
+  padding: 0 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
   border: 0;
-  border-right: 1px solid var(--line-subtle);
+  border-radius: var(--radius-pill, 999px);
   color: var(--text-secondary);
   background: transparent;
-  font-size: 10px;
+  font-size: 11px;
+  font-weight: 500;
   cursor: pointer;
-}
-.interaction-segments button:last-child {
-  border-right: 0;
+  transition: all 0.16s ease;
 }
 .interaction-segments button.active {
   color: var(--gold);
@@ -327,14 +318,13 @@ textarea {
   min-height: 38px;
   flex: 1;
   resize: none;
-  padding: 8px 10px;
+  padding: 8px 12px;
   overflow-y: auto;
   border: 1px solid var(--line-subtle);
-  border-radius: 6px;
+  border-radius: var(--radius-md, 10px);
   outline: none;
   color: var(--text-primary);
   background: var(--surface-inset);
-  box-shadow: inset 0 1px 8px color-mix(in srgb, var(--stage-shadow) 24%, transparent);
   font: inherit;
   line-height: 1.55;
   transition:
@@ -357,7 +347,7 @@ textarea {
   align-items: center;
   gap: 8px;
   border: 1px solid color-mix(in srgb, var(--gold) 32%, var(--line-subtle));
-  border-radius: 6px;
+  border-radius: var(--radius-sm, 8px);
   color: var(--text-accent);
   background:
     linear-gradient(90deg, color-mix(in srgb, var(--gold) 10%, transparent), transparent 45%),
@@ -410,7 +400,6 @@ textarea {
   cursor: not-allowed;
 }
 
-.native-input-command,
 .primary-command,
 .history-command button {
   min-width: 38px;
@@ -420,17 +409,24 @@ textarea {
   justify-content: center;
   gap: 6px;
   border: 1px solid var(--line-subtle);
-  border-radius: 6px;
+  border-radius: var(--radius-pill, 999px);
   color: var(--text-secondary);
   background: var(--surface-inset);
+  font-weight: 600;
   cursor: pointer;
+  transition: all 0.16s ease;
 }
 
 .primary-command {
-  min-width: 82px;
+  min-width: 86px;
+  padding: 0 14px;
   border-color: var(--line-strong);
   color: var(--gold);
   background: var(--button-active);
+
+  &:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
 }
 .primary-command:disabled {
   opacity: 0.35;
@@ -498,10 +494,10 @@ textarea {
     padding: 9px 10px;
     font-size: 16px;
   }
-  .native-input-command,
   .primary-command {
     min-width: 44px;
     min-height: 44px;
+    padding: 0;
   }
   .primary-command span,
   .generation-label {

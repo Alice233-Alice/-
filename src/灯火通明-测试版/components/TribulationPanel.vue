@@ -53,7 +53,7 @@
     <!-- 已用护道 -->
     <div class="protection-section" v-if="(tribulationState?.已用护道?.length ?? 0) > 0">
       <div class="section-title">
-        <i class="fa-solid fa-hand-holding-magic"></i> 已用护道
+        <i class="fa-solid fa-hand-sparkles"></i> 已用护道
       </div>
       <div class="protection-list">
         <span v-for="item in tribulationState?.已用护道 ?? []" :key="item" class="protection-tag">
@@ -99,10 +99,10 @@ defineProps<{
   border-bottom: 1px solid var(--border-color);
   font-size: 15px;
   font-weight: bold;
-  color: #8844ff;
+  color: color-mix(in srgb, #8844ff 76%, var(--text-primary));
 
   i {
-    color: #8844ff;
+    color: color-mix(in srgb, #8844ff 82%, var(--text-primary));
     animation: lightning-flash 0.5s ease-in-out infinite;
   }
 }
@@ -116,7 +116,7 @@ defineProps<{
   padding: 20px;
   background: linear-gradient(135deg, rgba(136, 68, 255, 0.1) 0%, rgba(255, 68, 170, 0.1) 100%);
   border: 2px solid rgba(136, 68, 255, 0.4);
-  border-radius: 12px;
+  border-radius: var(--radius-lg, 12px);
   animation: tribulation-glow 2s ease-in-out infinite;
 
   .tribulation-type-badge {
@@ -152,7 +152,7 @@ defineProps<{
   padding: 16px;
   background: var(--bg-secondary);
   border: 1px solid var(--border-color);
-  border-radius: 10px;
+  border-radius: var(--radius-md, 10px);
 
   .section-title {
     font-size: 13px;
@@ -273,11 +273,11 @@ defineProps<{
 
     .protection-tag {
       padding: 5px 14px;
-      background: rgba(68, 170, 255, 0.15);
-      border: 1px solid rgba(68, 170, 255, 0.4);
-      border-radius: 15px;
+      background: color-mix(in srgb, var(--semantic-info) 14%, var(--surface-inset));
+      border: 1px solid color-mix(in srgb, var(--semantic-info) 42%, var(--line-subtle));
+      border-radius: var(--radius-pill, 999px);
       font-size: 12px;
-      color: #44aaff;
+      color: var(--semantic-info);
     }
   }
 }
@@ -287,7 +287,7 @@ defineProps<{
   padding: 14px;
   background: var(--bg-secondary);
   border: 1px solid var(--border-color);
-  border-radius: 10px;
+  border-radius: var(--radius-md, 10px);
 
   .section-title {
     font-size: 13px;
@@ -314,14 +314,14 @@ defineProps<{
   padding: 12px 14px;
   background: rgba(136, 68, 255, 0.1);
   border: 1px dashed rgba(136, 68, 255, 0.4);
-  border-radius: 8px;
+  border-radius: var(--radius-sm, 8px);
   display: flex;
   gap: 8px;
   align-items: flex-start;
 
   .cause-label {
     font-size: 12px;
-    color: #8844ff;
+    color: color-mix(in srgb, #8844ff 76%, var(--text-primary));
     font-weight: 500;
     white-space: nowrap;
   }

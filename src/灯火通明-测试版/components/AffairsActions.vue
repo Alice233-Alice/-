@@ -71,16 +71,20 @@
           <button
             v-if="action.关联任务ID && data.任务列表[action.关联任务ID]"
             type="button"
+            class="source-chip"
             @click="affairs.navigate('task', action.关联任务ID)"
           >
-            任务 · {{ data.任务列表[action.关联任务ID].名称 }}
+            <i class="fa-solid fa-bookmark" aria-hidden="true"></i>
+            <span>任务 · {{ data.任务列表[action.关联任务ID].名称 }}</span>
           </button>
           <button
             v-if="action.关联事件ID && data.世界图志[action.关联事件ID]"
             type="button"
+            class="source-chip"
             @click="affairs.navigate('event', action.关联事件ID)"
           >
-            世闻 · {{ action.关联事件ID }}
+            <i class="fa-solid fa-compass" aria-hidden="true"></i>
+            <span>世闻 · {{ action.关联事件ID }}</span>
           </button>
         </div>
       </article>
@@ -313,7 +317,26 @@ select {
 .action-card {
   --choice-color: var(--gold);
   min-width: 0;
-  background: transparent;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--choice-color) 24%, var(--line-subtle));
+  border-left: 3px solid color-mix(in srgb, var(--choice-color) 72%, var(--line-strong));
+  border-radius: var(--radius-md, 10px);
+  background:
+    linear-gradient(115deg, color-mix(in srgb, var(--choice-color) 7%, transparent), transparent 62%),
+    color-mix(in srgb, var(--surface-inset) 72%, transparent);
+  transition:
+    border-color 170ms ease,
+    background 170ms ease,
+    transform 170ms ease,
+    box-shadow 170ms ease;
+}
+.action-card:hover:has(.action-choice:not(:disabled)) {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--choice-color) 52%, var(--line-strong));
+  background:
+    linear-gradient(115deg, color-mix(in srgb, var(--choice-color) 12%, transparent), transparent 68%),
+    color-mix(in srgb, var(--surface-inset) 84%, transparent);
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--stage-shadow) 22%, transparent);
 }
 .type-探索 {
   --choice-color: var(--jade);
@@ -336,101 +359,110 @@ select {
 .action-choice {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: flex-start;
-  gap: 16px;
+  align-items: center;
+  gap: 14px;
   width: 100%;
-  padding: 14px 18px;
-  border: 1px solid color-mix(in srgb, var(--choice-color) 24%, var(--line-subtle));
-  border-radius: 6px;
-  background: linear-gradient(110deg, color-mix(in srgb, var(--surface-inset) 65%, transparent), transparent);
+  padding: 12px 16px;
+  border: 0;
+  background: transparent;
   color: var(--text-primary);
   text-align: left;
   cursor: pointer;
-  transition:
-    border-color 180ms ease,
-    background 180ms ease;
-}
-.action-choice:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--choice-color) 52%, var(--line-subtle));
-  background: color-mix(in srgb, var(--choice-color) 5%, var(--surface-inset));
 }
 .action-choice:focus-visible {
   outline: 2px solid var(--choice-color);
-  outline-offset: 3px;
+  outline-offset: -2px;
 }
 .action-icon {
   display: grid;
   place-items: center;
-  width: 26px;
-  aspect-ratio: 0.82;
-  border: 1px solid color-mix(in srgb, var(--choice-color) 45%, transparent);
-  border-radius: 2px;
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--choice-color) 5%, transparent);
-  background: color-mix(in srgb, var(--choice-color) 5%, transparent);
+  width: 30px;
+  height: 30px;
+  border: 1px solid color-mix(in srgb, var(--choice-color) 32%, transparent);
+  border-radius: var(--radius-sm, 8px);
+  background: color-mix(in srgb, var(--choice-color) 12%, var(--surface-raised));
   color: var(--choice-color);
-  font:
-    500 16px 'Noto Serif SC',
-    'Songti SC',
-    STSong,
-    serif;
+  font-size: 12px;
 }
 .action-copy {
   display: grid;
-  gap: 5px;
+  gap: 3px;
   min-width: 0;
-  line-height: 1.8;
+  line-height: 1.65;
   overflow-wrap: anywhere;
 }
 .action-copy strong {
   color: var(--text-primary);
   font:
-    600 15px 'Noto Serif SC',
+    600 14px 'Noto Serif SC',
     'Songti SC',
     STSong,
     serif;
-  line-height: 1.65;
-  letter-spacing: 0.035em;
+  line-height: 1.5;
+  letter-spacing: 0.03em;
 }
 .action-copy > span {
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 .action-copy > .action-event {
   color: color-mix(in srgb, var(--choice-color) 65%, var(--text-primary));
 }
 .action-copy small {
   color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 1.7;
+  font-size: 11.5px;
+  line-height: 1.6;
 }
 .action-type {
-  padding: 2px 6px;
-  border: 1px solid color-mix(in srgb, var(--choice-color) 23%, transparent);
-  border-radius: 2px;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--choice-color) 30%, transparent);
+  border-radius: var(--radius-pill, 999px);
+  background: color-mix(in srgb, var(--choice-color) 10%, transparent);
   color: var(--choice-color);
-  font-size: 11px;
-  line-height: 1.6;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
   white-space: nowrap;
 }
 .action-choice > i {
   color: var(--choice-color);
-  font-size: 10px;
+  font-size: 11px;
+  opacity: 0.72;
+  transition: transform 0.16s ease, opacity 0.16s ease;
+}
+.action-card:hover .action-choice > i {
+  opacity: 1;
+  transform: translateX(2px);
 }
 .action-sources {
   display: flex;
   flex-wrap: wrap;
-  gap: 9px;
-  padding: 6px 18px 0;
+  gap: 6px;
+  padding: 0 14px 9px 54px;
 }
-.action-sources button {
-  padding: 3px 0;
-  border: 0;
-  background: transparent;
+.source-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-pill, 999px);
+  background: color-mix(in srgb, var(--surface-raised) 68%, transparent);
   color: var(--text-secondary);
-  font-size: 11px;
-  line-height: 1.6;
+  font-size: 10.5px;
+  line-height: 1.45;
   text-align: left;
   cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+
+  i {
+    color: var(--choice-color);
+    font-size: 9px;
+  }
+  &:hover {
+    color: var(--gold);
+    border-color: var(--line-strong);
+  }
 }
 .quick-actions {
   display: flex;
@@ -473,7 +505,7 @@ button:disabled {
 }
 .inline {
   width: min(100%, var(--reading-measure));
-  margin: 28px auto 8px;
+  margin: 24px auto 8px;
 }
 .inline-heading {
   display: grid;
@@ -507,29 +539,19 @@ button:disabled {
   line-height: 1.6;
 }
 .inline .action-list {
-  gap: 7px;
+  gap: 9px;
 }
 .inline .action-choice {
-  grid-template-columns: 20px minmax(0, 1fr) auto 12px;
-  gap: 9px;
-  padding: 9px 11px;
-  background: transparent;
-  border-color: color-mix(in srgb, var(--choice-color) 16%, var(--line-subtle));
-}
-.inline .action-icon {
-  width: 20px;
-  aspect-ratio: 1;
-  border: 0;
-  box-shadow: none;
-  background: transparent;
-  font-size: 11px;
+  grid-template-columns: 30px minmax(0, 1fr) auto 12px;
+  gap: 11px;
+  padding: 11px 13px;
 }
 .inline .action-copy {
   gap: 3px;
   line-height: 1.65;
 }
 .inline .action-copy strong {
-  font-size: 13px;
+  font-size: 13.5px;
 }
 .inline .action-copy > span,
 .inline .action-copy small {
@@ -539,7 +561,7 @@ button:disabled {
   font-size: 10px;
 }
 .inline .action-sources {
-  padding-left: 40px;
+  padding: 0 13px 9px 54px;
 }
 @media (max-width: 760px) {
   .action-choice {
@@ -557,15 +579,15 @@ button:disabled {
     grid-template-columns: minmax(0, 1fr);
   }
   .inline .action-choice {
-    grid-template-columns: 20px minmax(0, 1fr) 12px;
-    padding: 9px;
+    grid-template-columns: 28px minmax(0, 1fr) 12px;
+    padding: 10px 11px;
   }
   .inline .action-choice > i {
     grid-column: 3;
     grid-row: 1 / span 2;
   }
   .inline .action-sources {
-    padding-left: 39px;
+    padding-left: 48px;
   }
   .inline-heading {
     grid-template-columns: minmax(16px, 1fr) auto minmax(16px, 1fr);

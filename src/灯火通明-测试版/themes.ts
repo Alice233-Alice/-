@@ -1,4 +1,13 @@
-export type ThemeId = 'lantern' | 'duskInk' | 'shanhai' | 'starAltar';
+export type ThemeId = 'lantern' | 'duskInk' | 'shanhai' | 'starAltar' | 'peachPudding' | 'starrailGlass';
+
+export interface ThemeTokens {
+  radiusSm: string;
+  radiusMd: string;
+  radiusLg: string;
+  radiusPill: string;
+  cardShadow: string;
+  backdropBlur: string;
+}
 
 export interface Theme {
   id: ThemeId;
@@ -58,6 +67,7 @@ export interface Theme {
     portrait: string;
     grain: string;
   };
+  tokens: ThemeTokens;
 }
 
 const lanternTheme: Theme = {
@@ -135,6 +145,14 @@ const lanternTheme: Theme = {
       'radial-gradient(circle at 70% 16%, rgba(238, 170, 79, 0.14), transparent 28%), linear-gradient(180deg, rgba(221, 165, 83, 0.06), transparent 36%, rgba(1, 10, 15, 0.42))',
     grain: 'repeating-linear-gradient(0deg, transparent 0 3px, rgba(255,255,255,0.008) 4px)',
   },
+  tokens: {
+    radiusSm: '6px',
+    radiusMd: '10px',
+    radiusLg: '12px',
+    radiusPill: '999px',
+    cardShadow: '0 12px 32px rgba(0, 5, 10, 0.36)',
+    backdropBlur: 'blur(8px)',
+  },
 };
 
 const duskInkTheme: Theme = {
@@ -204,6 +222,14 @@ const duskInkTheme: Theme = {
       radial-gradient(ellipse at 82% -8%, rgba(203, 178, 121, 0.08), transparent 36%)`,
     portrait: 'linear-gradient(180deg, rgba(151, 176, 146, 0.08), transparent 46%, rgba(14, 31, 33, 0.26))',
     grain: 'repeating-linear-gradient(90deg, transparent 0 6px, rgba(238,232,207,0.01) 7px)',
+  },
+  tokens: {
+    radiusSm: '7px',
+    radiusMd: '10px',
+    radiusLg: '13px',
+    radiusPill: '999px',
+    cardShadow: '0 12px 30px rgba(4, 14, 15, 0.32)',
+    backdropBlur: 'blur(8px)',
   },
 };
 
@@ -281,6 +307,14 @@ const shanhaiTheme: Theme = {
     grain:
       'repeating-linear-gradient(87deg, transparent 0 2px, rgba(69,58,40,0.018) 3px), repeating-linear-gradient(3deg, transparent 0 5px, rgba(55,70,62,0.012) 6px)',
   },
+  tokens: {
+    radiusSm: '5px',
+    radiusMd: '8px',
+    radiusLg: '10px',
+    radiusPill: '999px',
+    cardShadow: '0 10px 26px rgba(32, 46, 42, 0.18)',
+    backdropBlur: 'blur(6px)',
+  },
 };
 
 const starAltarTheme: Theme = {
@@ -353,9 +387,178 @@ const starAltarTheme: Theme = {
       'radial-gradient(circle at 50% 28%, rgba(75, 204, 190, 0.12), transparent 34%), linear-gradient(180deg, transparent, rgba(1, 10, 17, 0.3))',
     grain: 'repeating-linear-gradient(135deg, transparent 0 18px, rgba(121,205,194,0.012) 19px)',
   },
+  tokens: {
+    radiusSm: '7px',
+    radiusMd: '11px',
+    radiusLg: '14px',
+    radiusPill: '999px',
+    cardShadow: '0 14px 34px rgba(0, 4, 10, 0.44)',
+    backdropBlur: 'blur(10px)',
+  },
 };
 
-export const themes: Theme[] = [lanternTheme, duskInkTheme, shanhaiTheme, starAltarTheme];
+const peachPuddingTheme: Theme = {
+  id: 'peachPudding',
+  name: '蜜桃奶冻',
+  description: '暖奶铺笺，蜜桃微甜，佐一抹清茶绿意的手账时光',
+  mode: 'light',
+  glyph: 'fa-solid fa-ice-cream',
+  preview: {
+    background: 'linear-gradient(145deg, #fff8f2, #fde2e7 54%, #dff3ea)',
+    surface: 'rgba(255, 253, 250, 0.96)',
+    accent: '#e06483',
+  },
+  colors: {
+    bgPrimary: 'linear-gradient(180deg, rgba(255, 251, 246, 0.98), rgba(250, 242, 234, 0.99))',
+    bgSecondary: 'rgba(255, 246, 240, 0.94)',
+    border: 'rgba(218, 146, 162, 0.32)',
+    borderActive: 'rgba(224, 100, 131, 0.72)',
+    textPrimary: '#433330',
+    textSecondary: '#7d6964',
+    textAccent: '#5a3f3a',
+    dialogueText: '#b84666',
+    accent: '#e06483',
+    accentGlow: 'rgba(224, 100, 131, 0.22)',
+    buttonBg: 'rgba(229, 116, 143, 0.1)',
+    buttonHover: 'rgba(229, 116, 143, 0.17)',
+    buttonActive: 'linear-gradient(180deg, rgba(255, 224, 232, 0.92), rgba(253, 237, 228, 0.95))',
+    progressBg: 'rgba(214, 173, 168, 0.24)',
+    headerBg: 'linear-gradient(90deg, rgba(255, 250, 245, 0.95), rgba(255, 242, 244, 0.94), rgba(246, 251, 247, 0.95))',
+    tabBg: 'rgba(252, 245, 239, 0.95)',
+    tabActive: 'linear-gradient(180deg, rgba(255, 220, 229, 0.76), rgba(255, 247, 242, 0.88))',
+    footerBg: 'rgba(251, 243, 236, 0.96)',
+    canvas: '#f8efe6',
+    surface: 'rgba(255, 251, 247, 0.92)',
+    surfaceRaised: 'rgba(255, 253, 251, 0.98)',
+    surfaceInset: 'rgba(247, 237, 229, 0.78)',
+    readingSurface: 'linear-gradient(180deg, rgba(255, 253, 250, 0.94), rgba(253, 247, 241, 0.96))',
+    lineSubtle: 'rgba(196, 142, 148, 0.22)',
+    lineStrong: 'rgba(222, 118, 142, 0.5)',
+    gold: '#d65777',
+    goldSoft: '#c27462',
+    jade: '#3b9878',
+    jadeSoft: '#63ab91',
+    crimson: '#c94f63',
+    danger: '#d44d56',
+    success: '#3b9b74',
+    warning: '#c87d32',
+    info: '#4885b4',
+    relation: '#df5d86',
+    shadow: 'rgba(148, 102, 96, 0.18)',
+    focusRing: 'rgba(224, 100, 131, 0.28)',
+  },
+  materials: {
+    stage: `
+      radial-gradient(circle at 88% 12%, rgba(255, 182, 198, 0.34), transparent 28%),
+      radial-gradient(circle at 10% 86%, rgba(168, 230, 207, 0.26), transparent 30%),
+      linear-gradient(145deg, #fffaf5, #faefe6 54%, #f5ece6)`,
+    ambient: `
+      radial-gradient(circle at 86% 18%, rgba(244, 143, 168, 0.28) 0 3px, transparent 5px),
+      radial-gradient(circle at 14% 78%, rgba(114, 198, 166, 0.24) 0 3px, transparent 5px),
+      radial-gradient(circle at 74% 72%, rgba(245, 185, 130, 0.22) 0 2.5px, transparent 4.5px)`,
+    frame: 'linear-gradient(180deg, rgba(255, 255, 255, 0.55), transparent 24%, transparent 76%, rgba(245, 206, 216, 0.22))',
+    reading: `
+      radial-gradient(circle at 94% 10%, rgba(255, 196, 210, 0.2), transparent 22%),
+      radial-gradient(circle at 6% 92%, rgba(178, 232, 212, 0.16), transparent 24%)`,
+    portrait:
+      'radial-gradient(circle at 50% 20%, rgba(255, 192, 206, 0.26), transparent 40%), linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(246, 232, 226, 0.48))',
+    grain: 'radial-gradient(rgba(196, 140, 146, 0.045) 1px, transparent 0)',
+  },
+  tokens: {
+    radiusSm: '10px',
+    radiusMd: '14px',
+    radiusLg: '18px',
+    radiusPill: '999px',
+    cardShadow: '0 10px 28px rgba(176, 124, 118, 0.13)',
+    backdropBlur: 'blur(10px)',
+  },
+};
+
+const starrailGlassTheme: Theme = {
+  id: 'starrailGlass',
+  name: '星穹流光',
+  description: '极光掠过通透琉璃，星轨与流光交织的现代轻玻璃视界',
+  mode: 'dark',
+  glyph: 'fa-solid fa-wand-magic-sparkles',
+  preview: {
+    background: 'radial-gradient(circle at 78% 20%, #273e74, #101830 56%, #080c1a)',
+    surface: 'rgba(20, 30, 56, 0.84)',
+    accent: '#5ce1e6',
+  },
+  colors: {
+    bgPrimary: 'linear-gradient(180deg, rgba(14, 21, 40, 0.94), rgba(9, 14, 28, 0.97))',
+    bgSecondary: 'rgba(22, 32, 58, 0.84)',
+    border: 'rgba(142, 174, 255, 0.24)',
+    borderActive: 'rgba(92, 225, 230, 0.68)',
+    textPrimary: '#eef2ff',
+    textSecondary: '#9aa9c9',
+    textAccent: '#d9e3ff',
+    dialogueText: '#7ae7e2',
+    accent: '#5ce1e6',
+    accentGlow: 'rgba(92, 225, 230, 0.26)',
+    buttonBg: 'rgba(116, 150, 255, 0.12)',
+    buttonHover: 'rgba(92, 225, 230, 0.18)',
+    buttonActive: 'linear-gradient(180deg, rgba(52, 86, 148, 0.54), rgba(24, 38, 74, 0.72))',
+    progressBg: 'rgba(8, 13, 26, 0.78)',
+    headerBg: 'linear-gradient(90deg, rgba(12, 18, 36, 0.88), rgba(20, 30, 58, 0.84), rgba(15, 21, 42, 0.88))',
+    tabBg: 'rgba(11, 17, 34, 0.9)',
+    tabActive: 'linear-gradient(180deg, rgba(72, 124, 196, 0.34), rgba(20, 30, 58, 0.24))',
+    footerBg: 'rgba(10, 15, 30, 0.92)',
+    canvas: '#090e1d',
+    surface: 'rgba(15, 23, 44, 0.8)',
+    surfaceRaised: 'rgba(23, 34, 64, 0.92)',
+    surfaceInset: 'rgba(9, 14, 28, 0.72)',
+    readingSurface: 'linear-gradient(180deg, rgba(15, 23, 44, 0.76), rgba(10, 16, 32, 0.86))',
+    lineSubtle: 'rgba(154, 180, 248, 0.16)',
+    lineStrong: 'rgba(110, 214, 240, 0.44)',
+    gold: '#f2c97d',
+    goldSoft: '#c5b8eb',
+    jade: '#5ce1e6',
+    jadeSoft: '#8ac8de',
+    crimson: '#d45d79',
+    danger: '#f06d78',
+    success: '#5ad6a8',
+    warning: '#f0b865',
+    info: '#6bb4ff',
+    relation: '#f08bb6',
+    shadow: 'rgba(3, 6, 18, 0.56)',
+    focusRing: 'rgba(92, 225, 230, 0.3)',
+  },
+  materials: {
+    stage: `
+      radial-gradient(circle at 84% 14%, rgba(92, 225, 230, 0.16), transparent 28%),
+      radial-gradient(circle at 16% 84%, rgba(154, 123, 255, 0.15), transparent 32%),
+      linear-gradient(145deg, #090e1d, #111a34 52%, #0b1124)`,
+    ambient: `
+      radial-gradient(circle at 20% 24%, rgba(186, 230, 255, 0.5) 0 1px, transparent 2.5px),
+      radial-gradient(circle at 82% 28%, rgba(242, 201, 125, 0.48) 0 1.2px, transparent 3px),
+      radial-gradient(circle at 72% 76%, rgba(180, 155, 255, 0.42) 0 1px, transparent 2.5px)`,
+    frame: 'linear-gradient(180deg, rgba(255, 255, 255, 0.08), transparent 18%, transparent 86%, rgba(92, 225, 230, 0.08))',
+    reading: `
+      radial-gradient(circle at 90% 14%, rgba(92, 225, 230, 0.08), transparent 26%),
+      radial-gradient(circle at 10% 88%, rgba(162, 136, 255, 0.08), transparent 28%)`,
+    portrait:
+      'radial-gradient(circle at 50% 24%, rgba(92, 225, 230, 0.14), transparent 38%), linear-gradient(180deg, rgba(180, 155, 255, 0.06), rgba(7, 11, 24, 0.38))',
+    grain: 'linear-gradient(135deg, rgba(255, 255, 255, 0.015) 0%, transparent 50%, rgba(92, 225, 230, 0.015) 100%)',
+  },
+  tokens: {
+    radiusSm: '8px',
+    radiusMd: '12px',
+    radiusLg: '16px',
+    radiusPill: '999px',
+    cardShadow: '0 16px 38px rgba(4, 8, 22, 0.44)',
+    backdropBlur: 'blur(16px) saturate(1.22)',
+  },
+};
+
+export const themes: Theme[] = [
+  lanternTheme,
+  duskInkTheme,
+  shanhaiTheme,
+  starAltarTheme,
+  peachPuddingTheme,
+  starrailGlassTheme,
+];
 
 export function isThemeId(value: unknown): value is ThemeId {
   return themes.some(theme => theme.id === value);

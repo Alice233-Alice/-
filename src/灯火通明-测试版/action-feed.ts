@@ -266,7 +266,7 @@ export const resolveActionFeed = ({
 export const actionIconMap: Record<OpportunityType, string> = {
   探索: 'fa-solid fa-mountain-sun',
   交涉: 'fa-solid fa-comments',
-  战斗: 'fa-solid fa-swords',
+  战斗: 'fa-solid fa-khanda',
   修炼: 'fa-solid fa-yin-yang',
   整备: 'fa-solid fa-toolbox',
   亲密: 'fa-solid fa-heart',

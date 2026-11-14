@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 800" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="peachGlow" cx="88%" cy="14%" r="36%">
+      <stop offset="0%" stop-color="#ffb3c6" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#ffd8be" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#fffdf9" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="mintGlow" cx="10%" cy="86%" r="38%">
+      <stop offset="0%" stop-color="#a8e6cf" stop-opacity="0.28"/>
+      <stop offset="60%" stop-color="#ffe5d9" stop-opacity="0.1"/>
+      <stop offset="100%" stop-color="#fffdf9" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="creamWave" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f7cad0" stop-opacity="0.18"/>
+      <stop offset="50%" stop-color="#fde4cf" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#b8e4d0" stop-opacity="0.16"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="800" fill="url(#peachGlow)"/>
+  <rect width="1600" height="800" fill="url(#mintGlow)"/>
+  <path d="M-40 690 C220 620, 420 755, 720 688 C1020 620, 1290 740, 1640 645 L1640 820 L-40 820 Z" fill="url(#creamWave)"/>
+  <g fill="none" stroke="#eab1be" stroke-width="2" stroke-dasharray="6 10" opacity="0.35">
+    <path d="M72 118 C180 78, 290 142, 396 96"/>
+    <path d="M1210 690 C1320 650, 1430 706, 1528 666"/>
+  </g>
+  <g fill="#f29bb0" opacity="0.32">
+    <path d="M1430 112 l6 15 l15 6 l-15 6 l-6 15 l-6 -15 l-15 -6 l15 -6 z"/>
+    <path d="M148 636 l4 11 l11 4 l-11 4 l-4 11 l-4 -11 l-11 -4 l11 -4 z"/>
+    <circle cx="1368" cy="168" r="5"/>
+    <circle cx="212" cy="146" r="4"/>
+  </g>
+  <g fill="#7ac4a8" opacity="0.28">
+    <path d="M1284 92 l4 10 l10 4 l-10 4 l-4 10 l-4 -10 l-10 -4 l10 -4 z"/>
+    <circle cx="116" cy="586" r="5"/>
+    <circle cx="1488" cy="592" r="4.5"/>
+  </g>
+</svg>

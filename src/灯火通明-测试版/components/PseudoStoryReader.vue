@@ -1,27 +1,106 @@
 <template>
   <section class="story-reader" :class="{ streaming: isStoryGenerating }" :data-reader-message-id="storyMessageId">
-    <div v-if="userPrompt" class="turn-context-bar">
-      <button
-        type="button"
-        class="turn-prompt-trigger"
-        :aria-expanded="contextPanel === 'prompt'"
-        title="查看本回完整起念"
-        @click="toggleContext('prompt')"
-      >
-        <i class="fa-solid fa-feather-pointed"></i>
-        <span class="turn-context-label">本回起念</span>
-        <span class="turn-prompt-preview">{{ userPromptPreview }}</span>
-      </button>
-      <button
-        v-if="!isStoryGenerating && pseudo.storyFloorUserMessageId >= 0 && storyMessageId >= 0"
-        type="button"
-        class="turn-prompt-edit"
-        title="修改本回输入"
-        :disabled="!pseudo.canEditUserMessage || editingInput"
-        @click="startInputEdit"
-      >
-        <i class="fa-solid fa-pen"></i><span>{{ editingInput ? '编辑中' : '修改' }}</span>
-      </button>
+    <div class="turn-context-bar">
+      <template v-if="userPrompt">
+        <button
+          type="button"
+          class="turn-prompt-trigger"
+          :aria-expanded="contextPanel === 'prompt'"
+          title="查看本回完整起念"
+          @click="toggleContext('prompt')"
+        >
+          <i class="fa-solid fa-feather-pointed"></i>
+          <span class="turn-context-label">本回起念</span>
+          <span class="turn-prompt-preview">{{ userPromptPreview }}</span>
+        </button>
+        <button
+          v-if="!isStoryGenerating && pseudo.storyFloorUserMessageId >= 0 && storyMessageId >= 0"
+          type="button"
+          class="turn-prompt-edit"
+          title="修改本回输入"
+          :disabled="!pseudo.canEditUserMessage || editingInput"
+          @click="startInputEdit"
+        >
+          <i class="fa-solid fa-pen"></i><span>{{ editingInput ? '编辑中' : '修改' }}</span>
+        </button>
+      </template>
+      <div v-else class="turn-intro-badge">
+        <i class="fa-solid fa-scroll"></i>
+        <span>第 {{ storyOrdinal }} 回 · 序章开篇</span>
+      </div>
+
+      <div class="turn-bar-actions">
+        <button
+          type="button"
+          class="turn-reroll-btn"
+          title="重新推演本回正文"
+          :disabled="!pseudo.canReroll"
+          @click="pseudo.reroll()"
+        >
+          <i class="fa-solid fa-rotate-right"></i>
+          <span>重演</span>
+        </button>
+        <div ref="turnMenuWrap" class="turn-menu-wrap">
+          <button
+            type="button"
+            class="turn-more-btn"
+            title="回合操作"
+            :aria-expanded="turnMenuOpen"
+            @click.stop="turnMenuOpen = !turnMenuOpen"
+          >
+            <i class="fa-solid fa-ellipsis"></i>
+          </button>
+          <div v-if="turnMenuOpen" class="turn-more-menu" role="menu" @click.stop>
+            <button
+              type="button"
+              role="menuitem"
+              :disabled="!pseudo.canEditMessage"
+              @click="
+                turnMenuOpen = false;
+                emit('open-editor');
+              "
+            >
+              <i class="fa-solid fa-pen-to-square"></i> 编辑原文
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              class="danger"
+              :disabled="!pseudo.canDelete"
+              @click="
+                turnMenuOpen = false;
+                deleteDialogOpen = true;
+              "
+            >
+              <i class="fa-solid fa-trash-can"></i> 删除本回
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div
+      v-if="deleteDialogOpen"
+      class="story-delete-backdrop"
+      role="presentation"
+      @click.self="deleteDialogOpen = false"
+    >
+      <section class="story-delete-dialog" role="alertdialog" aria-modal="true">
+        <i class="fa-solid fa-trash-can"></i>
+        <strong>删除本回剧情？</strong>
+        <p>将同时删除本回起念与正文，避免留下残留的用户楼层。此操作无法恢复。</p>
+        <div>
+          <button type="button" :disabled="pseudo.isDeleting" @click="deleteDialogOpen = false">取消</button>
+          <button
+            type="button"
+            class="danger"
+            :disabled="pseudo.isDeleting"
+            @click="pseudo.canDelete && pseudo.deleteCurrent()"
+          >
+            {{ pseudo.isDeleting ? '正在删除' : '确认删除' }}
+          </button>
+        </div>
+      </section>
     </div>
 
     <InlineInputEditor
@@ -228,6 +307,7 @@ import ScenePortraitRail from './ScenePortraitRail.vue';
 import VariableDiagnosticsPanel from './VariableDiagnosticsPanel.vue';
 
 const props = defineProps<{ immersive?: boolean; mobileLayout?: boolean; initialPosition?: ReadingPosition | null }>();
+const emit = defineEmits<{ (event: 'open-editor'): void }>();
 let pendingInitialPosition = props.initialPosition?.view === 'story' ? props.initialPosition : null;
 const pseudo = usePseudoLayerStore();
 const data = useDataStore();
@@ -252,6 +332,10 @@ type ContextPanel = 'prompt' | 'reasoning' | 'variable';
 
 const contextPanel = ref<ContextPanel | null>(null);
 const editingInput = ref(false);
+const turnMenuOpen = ref(false);
+const deleteDialogOpen = ref(false);
+const turnMenuWrap = ref<HTMLElement | null>(null);
+const storyOrdinal = computed(() => pseudo.view.histories?.story.index || pseudo.view.index || 1);
 const showPortrait = computed(
   () => !props.immersive && !props.mobileLayout && appearance.preferences.showPortraitRail && data.hasGalleryCards,
 );
@@ -408,8 +492,21 @@ const finishInputEdit = () => {
 };
 
 const closeContextOnEscape = (event: KeyboardEvent) => {
-  if (event.key === 'Escape') contextPanel.value = null;
+  if (event.key === 'Escape') {
+    contextPanel.value = null;
+    turnMenuOpen.value = false;
+    deleteDialogOpen.value = false;
+  }
 };
+onClickOutside(turnMenuWrap, () => {
+  turnMenuOpen.value = false;
+});
+watch(
+  () => pseudo.canDelete,
+  canDelete => {
+    if (!canDelete && !pseudo.isDeleting) deleteDialogOpen.value = false;
+  },
+);
 
 const generationLabel = computed(() => pseudo.generationLabel);
 
@@ -459,6 +556,7 @@ watch(
   () => {
     contextPanel.value = null;
     editingInput.value = false;
+    turnMenuOpen.value = false;
   },
 );
 watch(reasoningUsesOwnDisclosure, usesOwnDisclosure => {
@@ -487,25 +585,14 @@ defineExpose({ scrollElement: scrollRef });
   box-shadow: inset 0 0 70px color-mix(in srgb, var(--stage-shadow) 18%, transparent);
 }
 
-.story-reader::before,
-.story-reader::after {
+.story-reader::before {
   content: '';
   position: absolute;
   z-index: 0;
-  pointer-events: none;
-}
-.story-reader::before {
   inset: 0;
   background: var(--reading-material);
   opacity: 0.9;
-}
-.story-reader::after {
-  top: 18px;
-  bottom: 18px;
-  left: 14px;
-  width: 1px;
-  background: linear-gradient(transparent, var(--line-strong) 18%, var(--line-subtle) 82%, transparent);
-  opacity: 0.46;
+  pointer-events: none;
 }
 .story-reader > * {
   position: relative;
@@ -515,12 +602,178 @@ defineExpose({ scrollElement: scrollRef });
 .turn-context-bar {
   flex-shrink: 0;
   min-width: 0;
-  min-height: 36px;
+  min-height: 38px;
   display: flex;
-  flex-wrap: wrap;
   align-items: stretch;
   border-bottom: 1px solid var(--line-subtle);
-  background: color-mix(in srgb, var(--surface-inset) 68%, transparent);
+  background: color-mix(in srgb, var(--surface-inset) 62%, transparent);
+}
+
+.turn-intro-badge {
+  flex: 1;
+  min-width: 0;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+
+  i {
+    color: var(--gold-soft);
+  }
+}
+
+.turn-bar-actions {
+  flex: none;
+  margin-left: auto;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.turn-reroll-btn,
+.turn-more-btn {
+  height: 26px;
+  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-pill, 999px);
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  i {
+    color: var(--gold-soft);
+    font-size: 10px;
+  }
+  &:hover:not(:disabled) {
+    border-color: var(--line-strong);
+    color: var(--gold);
+    background: var(--button-hover);
+    i {
+      color: var(--gold);
+    }
+  }
+  &:disabled {
+    opacity: 0.34;
+    cursor: not-allowed;
+  }
+}
+
+.turn-more-btn {
+  width: 26px;
+  padding: 0;
+}
+
+.turn-menu-wrap {
+  position: relative;
+}
+
+.turn-more-menu {
+  position: absolute;
+  z-index: 25;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 138px;
+  padding: 5px;
+  display: grid;
+  gap: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--surface-raised);
+  box-shadow: 0 14px 34px var(--stage-shadow);
+
+  button {
+    min-height: 33px;
+    padding: 0 9px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    border-radius: var(--radius-sm, 6px);
+    color: var(--text-secondary);
+    background: transparent;
+    font: inherit;
+    font-size: 11.5px;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      color: var(--text-primary);
+      background: var(--button-hover);
+    }
+    &.danger {
+      color: var(--semantic-danger);
+    }
+    &:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+  }
+}
+
+.story-delete-backdrop {
+  position: fixed;
+  z-index: 9300;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(1, 6, 10, 0.72);
+  backdrop-filter: blur(4px);
+}
+
+.story-delete-dialog {
+  width: min(92vw, 380px);
+  padding: 22px;
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md, 12px);
+  color: var(--text-primary);
+  background: var(--surface-raised);
+  box-shadow: 0 24px 64px var(--stage-shadow);
+  text-align: center;
+
+  > i {
+    color: var(--semantic-danger);
+    font-size: 22px;
+  }
+  p {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.65;
+  }
+  > div {
+    margin-top: 8px;
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+  }
+  button {
+    min-width: 88px;
+    min-height: 34px;
+    border: 1px solid var(--line-subtle);
+    border-radius: var(--radius-sm, 8px);
+    color: var(--text-primary);
+    background: var(--button-bg);
+    cursor: pointer;
+
+    &.danger {
+      color: #fff;
+      border-color: var(--semantic-danger);
+      background: var(--semantic-danger);
+    }
+  }
 }
 
 .reasoning-rail {
@@ -674,71 +927,26 @@ defineExpose({ scrollElement: scrollRef });
 .reasoning-trigger {
   position: relative;
   width: min(100%, 1120px);
-  min-height: 48px;
-  padding: 5px 13px 5px 5px;
+  min-height: 44px;
+  padding: 5px 14px 5px 6px;
   gap: 11px;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--jade) 42%, var(--line-subtle));
-  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--jade) 32%, var(--line-subtle));
+  border-radius: var(--radius-md, 10px);
   background:
-    radial-gradient(circle at 4% 50%, color-mix(in srgb, var(--jade) 16%, transparent), transparent 20%),
-    repeating-linear-gradient(90deg, transparent 0 52px, color-mix(in srgb, var(--jade) 3%, transparent) 53px 54px),
-    linear-gradient(110deg, color-mix(in srgb, var(--surface-raised) 94%, transparent), var(--surface-inset));
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--gold) 7%, transparent),
-    inset 0 -14px 30px color-mix(in srgb, var(--stage-shadow) 10%, transparent),
-    0 7px 22px color-mix(in srgb, var(--stage-shadow) 28%, transparent);
-  isolation: isolate;
-}
-.reasoning-trigger::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 3px;
-  border: 1px solid color-mix(in srgb, var(--gold) 12%, transparent);
-  border-radius: 5px;
-  background: linear-gradient(
-    105deg,
-    transparent 18%,
-    color-mix(in srgb, var(--gold) 8%, transparent),
-    transparent 72%
-  );
-  opacity: 0.72;
-  transition: opacity 0.2s ease;
-  pointer-events: none;
-}
-.reasoning-trigger::after {
-  content: '✦';
-  position: absolute;
-  right: 54px;
-  bottom: -8px;
-  color: color-mix(in srgb, var(--gold) 18%, transparent);
-  font-size: 25px;
-  line-height: 1;
-  transform: rotate(22deg);
-  pointer-events: none;
+    linear-gradient(110deg, color-mix(in srgb, var(--jade) 8%, var(--surface-raised)), var(--surface-inset));
 }
 .reasoning-trigger-glyph {
   position: relative;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   flex: none;
   display: grid;
   place-items: center;
-  border: 1px solid color-mix(in srgb, var(--jade) 50%, transparent);
+  border: 1px solid color-mix(in srgb, var(--jade) 40%, transparent);
   border-radius: 50%;
   color: var(--jade);
   background: color-mix(in srgb, var(--surface-inset) 76%, transparent);
-  box-shadow:
-    inset 0 0 0 3px color-mix(in srgb, var(--jade) 5%, transparent),
-    0 0 16px color-mix(in srgb, var(--jade) 13%, transparent);
-}
-.reasoning-trigger-glyph::after {
-  content: '';
-  position: absolute;
-  inset: -4px;
-  border: 1px dashed color-mix(in srgb, var(--jade) 22%, transparent);
-  border-radius: 50%;
 }
 .reasoning-title {
   min-width: 116px;

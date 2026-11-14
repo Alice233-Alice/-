@@ -470,12 +470,11 @@ export function preloadGalleryCardImages(cards: GalleryCard[]): void {
     const preloadUrls = new Set<string>();
 
     cards.forEach(card => {
-        collectNearbyImages(card.frontCandidates, card.front).forEach(url => preloadUrls.add(url));
-        collectNearbyImages(card.backCandidates, card.back).forEach(url => preloadUrls.add(url));
+        const activeUrl = card.isFlipped ? card.back : card.front;
+        if (activeUrl) preloadUrls.add(activeUrl);
     });
 
     preloadUrls.forEach(url => void preloadGalleryImage(url));
-    console.info('[图鉴] 开始预加载', preloadUrls.size, '张当前及相邻图片');
 }
 
 export function preloadGalleryImage(url: string): Promise<void> {
@@ -497,15 +496,4 @@ export function preloadGalleryImage(url: string): Promise<void> {
 
     imagePreloadCache.set(url, preloadPromise);
     return preloadPromise;
-}
-
-function collectNearbyImages(candidates: string[], currentImage: string): string[] {
-    if (candidates.length <= 1) return [currentImage];
-
-    const currentIndex = Math.max(0, candidates.indexOf(currentImage));
-    return [
-        currentImage,
-        candidates[(currentIndex - 1 + candidates.length) % candidates.length],
-        candidates[(currentIndex + 1) % candidates.length],
-    ];
 }

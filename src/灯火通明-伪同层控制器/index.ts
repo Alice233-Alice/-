@@ -581,6 +581,10 @@ const releaseParkedFrames = () => {
   const root = getStageRoot(false);
   root?.querySelectorAll<HTMLElement>(`:scope > .${FRAME_KEEPER_CLASS}`).forEach(keeper => {
     const messageId = Number(keeper.dataset.messageId);
+    const keptFrame = keeper.querySelector<HTMLIFrameElement>(':scope > iframe');
+    if (Number.isFinite(messageId) && keptFrame?.contentWindow && registrations.get(messageId) === keptFrame.contentWindow) {
+      registrations.delete(messageId);
+    }
     if (Number.isFinite(messageId)) getMessageElement(messageId)?.classList.remove(PARKED_FRAME_CLASS);
   });
   root?.remove();
@@ -1278,7 +1282,7 @@ const parkLatestStageFrame = () => {
   frames?.forEach(frame => parkCandidateFrame(frame, messageId));
 };
 
-const reconcileStageFrame = () => {
+const reconcileStageFrame = (fallbackFrame?: HTMLIFrameElement | null) => {
   if (controllerDisposed || detachedMode) return;
   installFrameObserver();
   const parkedId = getParkedMessageId();
@@ -1289,6 +1293,15 @@ const reconcileStageFrame = () => {
   // 分阶段进卡、iframe 延迟设置 src 或错过首个渲染事件时，无须手动重启控制器。
   invalidateStageSnapshot();
   parkLatestStageFrame();
+  const latestId = latestStoryStageId();
+  if (
+    latestId !== undefined &&
+    fallbackFrame &&
+    fallbackFrame.dataset.dhlControllerOwned !== 'true' &&
+    !getFrameKeeper(latestId, false)?.querySelector(':scope > iframe')
+  ) {
+    if (parkFrame(latestId, fallbackFrame)) scheduleViewRefresh(0);
+  }
   scheduleViewRefresh(FRAME_CANDIDATE_BATCH_MS);
 };
 
@@ -1323,7 +1336,9 @@ const getHostStageId = () => {
   return (
     getRegisteredAssistantIds()
       .filter(messageId => getMessageElement(messageId))
-      .at(-1) ?? parkedMessageId
+      .at(-1) ??
+    parkedMessageId ??
+    latestStoryStageId()
   );
 };
 
@@ -1503,7 +1518,13 @@ const setDetachedMode = (detached: boolean, source?: ReplyTarget) => {
     else toastr.info(message);
     return;
   }
+  const sourceFrame = source ? getFrameForSource(source) : undefined;
+  if (source) {
+    const sourceMessageId = getSourceMessageId(source);
+    if (sourceMessageId !== undefined) registrations.set(sourceMessageId, source);
+  }
   if (detachedMode === detached) {
+    if (!detached) reconcileStageFrame(sourceFrame);
     broadcastView();
     return;
   }
@@ -1526,14 +1547,14 @@ const setDetachedMode = (detached: boolean, source?: ReplyTarget) => {
     if (mobileStageAlignFrame !== null) tavernWindow.cancelAnimationFrame(mobileStageAlignFrame);
     mobileStageAlignFrame = null;
     releaseParkedFrames();
-    registrations.clear();
     applyStageVisibility();
     restoreNativeChatPosition();
   } else {
     clearReadingPosition(tavernWindow, getCurrentChatId());
     invalidateStageSnapshot();
-    installFrameObserver();
-    parkLatestStageFrame();
+    reconcileStageFrame(sourceFrame);
+    window.setTimeout(() => reconcileStageFrame(sourceFrame), 180);
+    window.setTimeout(() => reconcileStageFrame(sourceFrame), 700);
   }
   broadcastView();
   console.info(`[灯火阑珊·伪同层] 已切换至${detached ? '原生楼层状态栏' : '伪同层舞台'}模式`);

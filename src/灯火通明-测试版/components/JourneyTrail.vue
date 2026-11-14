@@ -33,9 +33,17 @@ const affairs = useAffairsStore();
 </script>
 <style scoped lang="scss">
 .journey-trail {
-  margin: 20px 0;
-  padding: 12px 0;
-  border-block: 1px solid var(--line-subtle);
+  margin: 18px auto;
+  padding: 8px 13px;
+  border: 1px solid color-mix(in srgb, var(--line-subtle) 75%, transparent);
+  border-radius: var(--radius-md, 10px);
+  background: color-mix(in srgb, var(--surface-inset) 52%, transparent);
+  transition: border-color 0.16s ease, background 0.16s ease;
+
+  &:hover {
+    border-color: var(--line-strong);
+    background: color-mix(in srgb, var(--surface-inset) 78%, transparent);
+  }
 }
 .trail-heading {
   display: flex;
@@ -48,21 +56,24 @@ const affairs = useAffairsStore();
   background: transparent;
   color: var(--gold);
   font: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
+  font-weight: 500;
   text-align: start;
   cursor: pointer;
 }
 .trail-heading > small {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 11.5px;
+  font-weight: 400;
 }
 .trail-heading > i:last-child {
   margin-left: auto;
+  opacity: 0.7;
 }
 p {
-  margin: 7px 0 0;
+  margin: 5px 0 0;
   color: var(--text-secondary);
   font-size: 12px;
-  line-height: 1.8;
+  line-height: 1.7;
 }
 </style>

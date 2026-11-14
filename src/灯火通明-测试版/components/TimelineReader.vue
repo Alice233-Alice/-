@@ -1309,14 +1309,12 @@ onBeforeUnmount(() => {
 .story-entry {
   position: relative;
   padding: clamp(18px, 3.8vw, 38px);
-  border: 1px solid color-mix(in srgb, var(--line-subtle) 86%, transparent);
-  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--line-subtle) 78%, transparent);
+  border-radius: var(--radius-lg, 12px);
   background:
-    linear-gradient(180deg, color-mix(in srgb, var(--surface-raised) 66%, transparent), transparent 22%),
-    color-mix(in srgb, var(--reading-surface) 88%, transparent);
-  box-shadow:
-    inset 0 0 44px color-mix(in srgb, var(--stage-shadow) 12%, transparent),
-    0 18px 44px color-mix(in srgb, var(--stage-shadow) 20%, transparent);
+    linear-gradient(180deg, color-mix(in srgb, var(--surface-raised) 56%, transparent), transparent 22%),
+    color-mix(in srgb, var(--reading-surface) 90%, transparent);
+  box-shadow: var(--card-shadow, 0 14px 36px rgba(0, 0, 0, 0.2));
 }
 
 .story-entry.latest {
@@ -1506,9 +1504,9 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr);
   gap: 10px;
-  border-left: 2px solid var(--jade);
-  border-radius: 0 6px 6px 0;
-  background: color-mix(in srgb, var(--jade) 7%, var(--surface-inset));
+  border-left: 3px solid var(--jade);
+  border-radius: 0 var(--radius-sm, 8px) var(--radius-sm, 8px) 0;
+  background: color-mix(in srgb, var(--jade) 6%, var(--surface-inset));
 }
 
 .action-avatar {
@@ -1720,57 +1718,16 @@ onBeforeUnmount(() => {
   position: relative;
   width: 100%;
   max-width: 100%;
-  min-height: 48px;
+  min-height: 44px;
   margin-inline: auto;
-  padding: 5px 13px 5px 5px;
+  padding: 5px 14px 5px 6px;
   gap: 11px;
   overflow: hidden;
-  border-color: color-mix(in srgb, var(--jade) 42%, var(--line-subtle));
-  border-radius: 8px;
+  border-color: color-mix(in srgb, var(--jade) 32%, var(--line-subtle));
+  border-radius: var(--radius-md, 10px);
   color: var(--text-accent);
   background:
-    radial-gradient(circle at 4% 50%, color-mix(in srgb, var(--jade) 16%, transparent), transparent 20%),
-    repeating-linear-gradient(90deg, transparent 0 52px, color-mix(in srgb, var(--jade) 3%, transparent) 53px 54px),
-    linear-gradient(110deg, color-mix(in srgb, var(--surface-raised) 94%, transparent), var(--surface-inset));
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--gold) 7%, transparent),
-    inset 0 -14px 30px color-mix(in srgb, var(--stage-shadow) 10%, transparent),
-    0 7px 22px color-mix(in srgb, var(--stage-shadow) 28%, transparent);
-  isolation: isolate;
-}
-
-.entry-context button.reasoning-shell::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 3px;
-  border: 1px solid color-mix(in srgb, var(--gold) 12%, transparent);
-  border-radius: 5px;
-  background: linear-gradient(
-    105deg,
-    transparent 18%,
-    color-mix(in srgb, var(--gold) 8%, transparent),
-    transparent 74%
-  );
-  opacity: 0.72;
-  transition: opacity 0.2s ease;
-}
-
-.entry-context button.reasoning-shell::after {
-  content: '✦';
-  position: absolute;
-  z-index: -1;
-  right: 54px;
-  bottom: -8px;
-  color: color-mix(in srgb, var(--gold) 18%, transparent);
-  font-size: 25px;
-  line-height: 1;
-  transform: rotate(22deg);
-}
-
-.entry-context button.reasoning-shell:hover::before,
-.entry-context button.reasoning-shell.active::before {
-  opacity: 1;
+    linear-gradient(110deg, color-mix(in srgb, var(--jade) 8%, var(--surface-raised)), var(--surface-inset));
 }
 
 .entry-context button.reasoning-shell.active {
@@ -1786,8 +1743,8 @@ onBeforeUnmount(() => {
 
 .reasoning-shell-glyph {
   position: relative;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   flex: none;
   display: grid;
   place-items: center;
@@ -1795,17 +1752,6 @@ onBeforeUnmount(() => {
   border-radius: 50%;
   color: var(--jade);
   background: color-mix(in srgb, var(--surface-inset) 78%, transparent);
-  box-shadow:
-    inset 0 0 0 3px color-mix(in srgb, var(--jade) 5%, transparent),
-    0 0 16px color-mix(in srgb, var(--jade) 13%, transparent);
-}
-
-.reasoning-shell-glyph::after {
-  content: '';
-  position: absolute;
-  inset: -4px;
-  border: 1px dashed color-mix(in srgb, var(--jade) 22%, transparent);
-  border-radius: 50%;
 }
 
 .reasoning-shell.active .reasoning-shell-glyph {
@@ -1905,26 +1851,20 @@ onBeforeUnmount(() => {
   position: relative;
   width: auto;
   max-width: 100%;
-  min-width: 240px;
-  min-height: 46px;
-  padding: 5px 12px 5px 5px;
+  min-width: 220px;
+  min-height: 40px;
+  padding: 4px 12px 4px 5px;
   gap: 9px;
   overflow: hidden;
-  border-color: color-mix(in srgb, var(--jade) 34%, var(--line-subtle));
-  border-radius: 9px 18px 18px 9px;
+  border-color: color-mix(in srgb, var(--jade) 28%, var(--line-subtle));
+  border-radius: var(--radius-pill, 999px);
   color: var(--text-accent);
   background:
-    radial-gradient(circle at 12% 50%, color-mix(in srgb, var(--jade) 16%, transparent), transparent 31%),
     linear-gradient(
       112deg,
-      color-mix(in srgb, var(--surface-raised) 92%, transparent),
-      color-mix(in srgb, var(--surface-inset) 96%, transparent)
+      color-mix(in srgb, var(--jade) 8%, var(--surface-raised)),
+      color-mix(in srgb, var(--surface-inset) 92%, transparent)
     );
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--gold) 6%, transparent),
-    inset -18px 0 32px color-mix(in srgb, var(--stage-shadow) 12%, transparent),
-    0 7px 20px color-mix(in srgb, var(--stage-shadow) 24%, transparent);
-  isolation: isolate;
 }
 
 .variable-shell-pills {
@@ -1947,63 +1887,17 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-.entry-context button.variable-shell::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 3px;
-  border: 1px solid color-mix(in srgb, var(--gold) 11%, transparent);
-  border-radius: 6px 15px 15px 6px;
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--jade) 7%, transparent), transparent 38%),
-    repeating-linear-gradient(135deg, transparent 0 12px, color-mix(in srgb, var(--gold) 3%, transparent) 13px 14px);
-  pointer-events: none;
-}
-
-.entry-context button.variable-shell::after {
-  content: '◇';
-  position: absolute;
-  z-index: -1;
-  right: 43px;
-  color: color-mix(in srgb, var(--gold) 16%, transparent);
-  font-size: 28px;
-  line-height: 1;
-  transform: rotate(45deg);
-  pointer-events: none;
-}
-
 .variable-shell-glyph {
   position: relative;
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   flex: none;
   display: grid;
   place-items: center;
-  border: 1px solid color-mix(in srgb, var(--jade) 44%, transparent);
-  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--jade) 38%, transparent);
+  border-radius: 50%;
   color: var(--jade);
   background: color-mix(in srgb, var(--surface-inset) 76%, transparent);
-  box-shadow:
-    inset 0 0 0 3px color-mix(in srgb, var(--jade) 5%, transparent),
-    0 0 14px color-mix(in srgb, var(--jade) 12%, transparent);
-}
-
-.variable-shell-glyph::before,
-.variable-shell-glyph::after {
-  content: '';
-  position: absolute;
-  width: 5px;
-  height: 1px;
-  top: 50%;
-  background: color-mix(in srgb, var(--gold) 48%, transparent);
-}
-
-.variable-shell-glyph::before {
-  right: calc(100% + 2px);
-}
-
-.variable-shell-glyph::after {
-  left: calc(100% + 2px);
 }
 
 .variable-shell-title {
@@ -2440,7 +2334,8 @@ onBeforeUnmount(() => {
   border: 1px solid var(--line-strong);
   border-radius: 999px;
   color: var(--gold);
-  background: color-mix(in srgb, var(--surface-raised) 94%, transparent);
+  background: color-mix(in srgb, var(--surface-raised) 90%, transparent);
+  backdrop-filter: blur(8px);
   box-shadow: 0 10px 26px var(--stage-shadow);
   cursor: pointer;
 }

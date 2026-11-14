@@ -40,7 +40,7 @@
         <div class="theme-setting">
           <div class="setting-heading">
             <span>界面主题</span>
-            <small>四境随心，一念换景</small>
+            <small>六境随心 · 古韵、软萌与流光一键切换</small>
           </div>
           <div class="theme-grid">
             <button
@@ -308,6 +308,22 @@ const DIALOGUE_COLOR_PRESETS: Record<ThemeId, DialogueColorPreset[]> = {
     { label: '绯紫', color: '#CF83B1' },
     { label: '银紫', color: '#AAA6D8' },
   ],
+  peachPudding: [
+    { label: '莓果豆沙', color: '#B84666', recommended: true },
+    { label: '焦糖可可', color: '#8A5240' },
+    { label: '森系抹茶', color: '#2F7D63' },
+    { label: '蜜柑暖棕', color: '#B0622B' },
+    { label: '梅子浆果', color: '#7D4B7A' },
+    { label: '海盐雾蓝', color: '#3E6F94' },
+  ],
+  starrailGlass: [
+    { label: '星海冰青', color: '#7AE7E2', recommended: true },
+    { label: '月华浅紫', color: '#C8B6FF' },
+    { label: '流光暖金', color: '#F2C97D' },
+    { label: '霜雪银白', color: '#E2EAFF' },
+    { label: '樱霞柔粉', color: '#F49AC2' },
+    { label: '天穹晴蓝', color: '#84C2FF' },
+  ],
 };
 const currentReadingMode = computed(() => appearance.readingModes[props.viewportMode]);
 const viewportMode = computed(() => props.viewportMode);
@@ -353,7 +369,7 @@ const resetDefaults = () => {
   max-height: min(90dvh, 820px);
   overflow: auto;
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-lg, 12px);
   color: var(--text-primary);
   background: var(--surface-raised);
   box-shadow: 0 28px 70px var(--stage-shadow);
@@ -436,7 +452,7 @@ const resetDefaults = () => {
   padding: 9px;
   overflow: hidden;
   border: 1px solid var(--line-subtle);
-  border-radius: 7px;
+  border-radius: var(--radius-md, 10px);
   color: var(--text-primary);
   background: var(--surface-inset);
   text-align: left;
@@ -461,7 +477,7 @@ const resetDefaults = () => {
   height: 66px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--preview-accent) 45%, transparent);
-  border-radius: 5px;
+  border-radius: var(--radius-sm, 7px);
   background: var(--preview-bg);
 }
 .theme-preview > i {

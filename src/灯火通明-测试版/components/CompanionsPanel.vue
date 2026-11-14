@@ -372,7 +372,7 @@ const CHRONICLE_ICONS: Record<string, string> = {
   共患难: 'fa-shield-heart',
   交心: 'fa-comments',
   护道: 'fa-hands-holding-circle',
-  承诺: 'fa-knot',
+  承诺: 'fa-ribbon',
   分歧: 'fa-code-branch',
   定情: 'fa-heart',
   离别: 'fa-person-walking-arrow-right',

@@ -2,17 +2,42 @@ import { createPinia, disposePinia } from 'pinia';
 import { createApp } from 'vue';
 import App from './app.vue';
 import { getFrontendRevision } from './frontend-revision';
+import { PSEUDO_LAYER_DETACHED_STORAGE_KEY } from './pseudo-layer-protocol';
 
 $(() => {
   let disposed = false;
   let unmount: (() => void) | undefined;
+  let controllerFallbackTimer: number | null = null;
+  let controllerFallbackExpired = false;
   const frame = window.frameElement as HTMLIFrameElement | null;
-  const parentBody = window.parent.document.body;
+  const parentWindow = window.parent as Window & { __dhlPseudoLayerControllerLease__?: unknown };
+  const parentBody = parentWindow.document.body;
+
+  const isDetachedPreferred = () => {
+    try {
+      return localStorage.getItem(PSEUDO_LAYER_DETACHED_STORAGE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  };
+
+  const computeShouldMount = () => {
+    if (frame?.dataset.dhlControllerOwned === 'true') return true;
+    if (parentBody.classList.contains('dhl-pseudo-stage-root-active')) return false;
+    if (isDetachedPreferred()) return true;
+    const hasController =
+      Boolean(parentWindow.__dhlPseudoLayerControllerLease__) ||
+      parentBody.classList.contains('dhl-pseudo-layer-active');
+    if (hasController) {
+      // 切回伪同层过渡期仅当当前原生楼层已挂载时短暂保留显示，待自有舞台就绪后立即卸载释放内存。
+      return Boolean(unmount);
+    }
+    return controllerFallbackExpired;
+  };
+
   const syncMount = () => {
     if (disposed) return;
-    // 控制器自有舞台接管后，原生楼层只保留加载器，避免每楼都运行一套 store、事件和图片预加载。
-    const shouldMount =
-      frame?.dataset.dhlControllerOwned === 'true' || !parentBody.classList.contains('dhl-pseudo-stage-root-active');
+    const shouldMount = computeShouldMount();
     if (!shouldMount) {
       unmount?.();
       unmount = undefined;
@@ -29,8 +54,20 @@ $(() => {
     };
   };
 
+  if (frame?.dataset.dhlControllerOwned !== 'true' && !isDetachedPreferred()) {
+    controllerFallbackTimer = window.setTimeout(() => {
+      controllerFallbackTimer = null;
+      controllerFallbackExpired = true;
+      syncMount();
+    }, 1500);
+  }
+
   const observer = new MutationObserver(syncMount);
   observer.observe(parentBody, { attributes: true, attributeFilter: ['class'] });
+  const onStorage = (event: StorageEvent) => {
+    if (!event.key || event.key === PSEUDO_LAYER_DETACHED_STORAGE_KEY) syncMount();
+  };
+  parentWindow.addEventListener('storage', onStorage);
   syncMount();
   // 原生楼层在舞台启用时只运行加载器，也要把新编译版本交给控制器。
   const revision = getFrontendRevision(document);
@@ -39,11 +76,14 @@ $(() => {
   const dispose = () => {
     if (disposed) return;
     disposed = true;
+    if (controllerFallbackTimer !== null) {
+      window.clearTimeout(controllerFallbackTimer);
+      controllerFallbackTimer = null;
+    }
+    parentWindow.removeEventListener('storage', onStorage);
     observer.disconnect();
     unmount?.();
     unmount = undefined;
   };
   window.addEventListener('pagehide', dispose, { once: true });
-
-  console.info('[灯火阑珊·伪同层] 状态栏界面已加载');
 });

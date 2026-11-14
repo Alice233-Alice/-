@@ -85,7 +85,7 @@ const visiblePool = computed(() => {
   return value.isFlipped ? value.backCandidates : value.frontCandidates;
 });
 const previewThemeStyles = computed(() => {
-  const { colors, materials } = appearance.currentTheme;
+  const { colors, materials, tokens } = appearance.currentTheme;
   return {
     '--line-strong': colors.lineStrong,
     '--line-subtle': colors.lineSubtle,
@@ -100,6 +100,10 @@ const previewThemeStyles = computed(() => {
     '--button-active': colors.buttonActive,
     '--button-hover': colors.buttonHover,
     '--preview-material': materials.stage,
+    '--radius-sm': tokens.radiusSm,
+    '--radius-md': tokens.radiusMd,
+    '--radius-lg': tokens.radiusLg,
+    '--radius-pill': tokens.radiusPill,
   };
 });
 
