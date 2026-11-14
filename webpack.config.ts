@@ -261,6 +261,7 @@ function parse_configuration(entry: Entry): (_env: any, argv: any) => webpack.Co
   const sassLoader = { loader: 'sass-loader', options: { sassOptions: { charset: false } } };
 
   return (_env, argv) => ({
+    name: path.dirname(entry.script).split(path.sep).join('/'),
     experiments: {
       outputModule: true,
     },
@@ -564,6 +565,7 @@ function parse_configuration(entry: Entry): (_env: any, argv: any) => webpack.Co
               terserOptions: { format: { quote_style: 1 }, mangle: { reserved: ['_', 'toastr', 'YAML', '$', 'z'] } },
             })
           : new TerserPlugin({
+              parallel: false,
               extractComments: false,
               terserOptions: {
                 format: { beautify: true, indent_level: 2 },

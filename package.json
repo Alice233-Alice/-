@@ -3,6 +3,8 @@
     "build:dev": "webpack --mode development",
     "build": "webpack --mode production",
     "watch": "webpack --mode development --watch --progress",
+    "watch:bright-test": "webpack --mode development --watch --progress --config-name src/灯火通明-测试版 --config-name src/灯火通明-伪同层控制器",
+    "preview:local": "node tools/serve-frontend.mjs",
     "format": "prettier --write \"src/**/*.{ts,tsx,js,jsx,css,scss,html,vue}\" --no-error-on-unmatched-pattern",
     "lint": "eslint",
     "lint:fix": "eslint --fix",
