@@ -5,6 +5,7 @@ import {sseEvents} from './sse.ts';
 import {ResponseEmitter,SignatureStore,toGemini} from './conversion.ts';
 import {applyReasoning} from './reasoning.ts';
 import {VertexFailure,googleFailure,readGoogleFailure,retryDelay,networkFailure,abortableDelay} from './vertex-errors.ts';
+import type {VertexMeter} from './vertex-billing.ts';
 
 export interface VertexDiagnostic {model:string;attempt:number;status:number;googleStatus:string;retryInMs:number|null;fields:string[];detail:string;partial:boolean;}
 export interface VertexDependencies {
@@ -14,6 +15,7 @@ export interface VertexDependencies {
   requireComplete?:boolean;
   persistTurn?:boolean;
   onDiagnostic?:(diagnostic:VertexDiagnostic)=>void;
+  onVertexAttempt?:()=>VertexMeter|undefined;
 }
 export function vertexUrl(provider:Provider,model:string):string{
   const location=provider.location||'global',host=location==='global'?'aiplatform.googleapis.com':`${location}-aiplatform.googleapis.com`;
@@ -30,12 +32,15 @@ export async function runVertex(provider:Provider,model:string,body:Json,emitter
   while(true){
     signal.throwIfAborted();attempts++;
     const controller=new AbortController(),linked=AbortSignal.any([signal,controller.signal]);
-    let timer:ReturnType<typeof setTimeout>|undefined,partial=false,token='';
+    let timer:ReturnType<typeof setTimeout>|undefined,partial=false,token='',billing:VertexMeter|undefined,billingCompleted=false;
+    const meter=(action:(value:VertexMeter)=>void)=>{try{if(billing)action(billing);}catch{}};
     const watch=(ms:number)=>{clearTimeout(timer);timer=setTimeout(()=>controller.abort(new DOMException('Vertex response timeout','TimeoutError')),ms);timer.unref();};
     try{
       watch(deps.headerTimeoutMs??300000);
       token=await auth.getToken(provider,linked);
+      try{billing=deps.onVertexAttempt?.();}catch{}
       const response=await fetcher(vertexUrl(provider,model),{method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},body:payload,signal:linked});
+      meter(value=>value.response(response.status));
       if(!response.ok){
         // Keep the watchdog active while reading bounded error bodies.
         const failure=await readGoogleFailure(response,[token,provider.project||'']);
@@ -49,6 +54,7 @@ export async function runVertex(provider:Provider,model:string,body:Json,emitter
       const parts:Json[]=[];
       const monitored={async *[Symbol.asyncIterator](){for await(const chunk of response.body){watch(deps.idleTimeoutMs??120000);yield chunk;}}};
       for await(const event of sseEvents(monitored)){
+        if(event.usageMetadata)meter(value=>value.observe(event.usageMetadata));
         if(event.error)throw googleFailure(event,Number(event.error.code)||500,undefined,[token,provider.project||'']);
         if(event.promptFeedback?.blockReason)throw new VertexFailure(400,'PROMPT_BLOCKED',String(event.promptFeedback.blockReason));
         const candidate=event.candidates?.[0];
@@ -73,8 +79,9 @@ export async function runVertex(provider:Provider,model:string,body:Json,emitter
       if(!finished)throw new VertexFailure(503,'STREAM_INCOMPLETE','Google 流未正常结束，已收到的内容不会自动重放。');
       if(!received)throw new VertexFailure(503,'EMPTY_RESPONSE','Google 没有返回文本或工具调用。');
       if(deps.persistTurn!==false)deps.signatures.setTurn(emitter.id,scope,parts,emitter.output);
-      emitter.finish(usage);return;
+      billingCompleted=true;meter(value=>value.finish('completed'));emitter.finish(usage);return;
     }catch(error){
+      meter(value=>value.finish(signal.aborted?'interrupted':'failed'));
       if(signal.aborted)throw signal.reason;
       const failure=error instanceof VertexFailure?error:error instanceof SyntaxError?new VertexFailure(503,'INVALID_STREAM','Google 返回了不完整的流数据。'):networkFailure(controller.signal.aborted?controller.signal.reason:error);
       if(!failure)throw error;
@@ -85,7 +92,7 @@ export async function runVertex(provider:Provider,model:string,body:Json,emitter
       retries++;
       clearTimeout(timer);controller.abort();
       await sleep(delay,signal);
-    }finally{clearTimeout(timer);controller.abort();}
+    }finally{if(!billingCompleted)meter(value=>value.finish(signal.aborted?'interrupted':'failed'));clearTimeout(timer);controller.abort();}
   }
 }
 

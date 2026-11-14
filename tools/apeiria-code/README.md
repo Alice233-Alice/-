@@ -1,8 +1,16 @@
-﻿# Apeiria Code 0.3.2
+﻿# Apeiria Code 0.3.3
 
 在同一个 VS Code 窗口中使用独立的 Codex 原生客户端，连接自己的第三方模型。活动栏保留官方 Codex，另有 Apeiria Code 入口，分别维护渠道、凭证、配置和会话。
 
 0.3 使用固定版本 `26.1021.22027` 的 Codex 扩展客户端与网页资源，保留原生聊天界面、会话菜单、编辑器引用、工具卡片、审批、文件差异、设置与快捷操作。自写界面仅负责第三方模型提供商管理。原先 0.1 的自写聊天面板已经退出运行入口。
+
+## 0.3.3 Vertex 实时费用
+
+- 状态栏显示本月 Vertex 费用，点击可打开费用页；原生侧栏标题栏与命令面板也提供 `Apeiria Code：Vertex 实时费用`。模型提供商页面新增“Vertex 费用”页签，支持本次、最近会话、今日、本月、累计及最近 30 次请求。
+- 直接读取 Vertex 流的 `usageMetadata`，按累计快照更新，包含输入、缓存命中、输出与其中的思考 tokens；思考只计入输出一次。工具循环、压缩和实际重试分别统计。收到 Google 用量后自动刷新，缺少用量或未知单价显示“待确认”。
+- 内置 [Google 官方标准按量价格](https://cloud.google.com/model-garden/pricing)，核对日期为 2026-11-14。Gemini 4 Argon、Carbon 普通版 Global 活动净价为每百万 tokens 输入 $2、输出 $10、缓存读取 $0.10；原价为 $4、$20、$0.20。促销通过 50% 返还抵扣金提供，至 11 月 30 日结束；12 月 1 日起按原价估算，美国太平洋时间切换。Cyber Permissive 按原价计算。
+- Hydrogen Global 输入 $1.50、输出 $7.50、缓存读取 $0.075；支持非 Global 区域的 10% 价差。费用页同时展示原价、活动抵扣估算与优惠后估算，历史记录保留请求发生时的单价。今日、本月按北京时间统计。
+- 统计从启用此功能开始。记录保存于独立 `globalStorage/vertex-billing`，多窗口合并已结束请求，重启后恢复。只保存模型、地区、会话标识、用量和费用信息，未记录聊天正文或凭证。Google 未返回的用量无法精确计费；停止和断流保留已返回的部分用量，HTTP 非 200 请求按官方规则不收输入输出费。账户赠金、专属折扣、税费和另行收费的云服务以 Cloud Billing 实付账单为准。
 
 ## 0.3.2 修复
 
@@ -31,7 +39,7 @@
 
 ## 安装与开始
 
-1. 在此目录运行 `powershell -ExecutionPolicy Bypass -File ./install-apeiria.ps1`，安装 `apeiria-code-0.3.2-win32-x64.vsix` 并启用该独立扩展需要的原生 API。安装脚本先备份 `argv.json`，只在 `enable-proposed-api` 列表加入 `ayanami-local.apeiria-code`，保留其他启动选项。
+1. 在此目录运行 `powershell -ExecutionPolicy Bypass -File ./install-apeiria.ps1`，安装 `apeiria-code-0.3.3-win32-x64.vsix` 并启用该独立扩展需要的原生 API。安装脚本先备份 `argv.json`，只在 `enable-proposed-api` 列表加入 `ayanami-local.apeiria-code`，保留其他启动选项。
 2. 完全退出并重新打开 VS Code，点击左侧 Apeiria Code 图标，或运行 `Apeiria Code：打开原生聊天`。
 3. 点击齿轮中的“模型提供商”，添加 OpenAI 兼容或 Google Vertex Gemini 渠道。侧栏标题栏也提供管理齿轮。
 4. 回到原生聊天，从输入框底部原有模型菜单选择已保存的模型。

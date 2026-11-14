@@ -18,6 +18,7 @@ let chromeProcess;
 let page;
 let browser;
 let chromeLog = '';
+let billingFixture;
 const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 
 class Cdp {
@@ -576,6 +577,44 @@ try {
     await screenshot('tools-360');
   });
 
+  if(process.argv.includes('--billing')){
+    const {VertexBilling}=await import('../src/vertex-billing.ts');
+    billingFixture={root:await fs.mkdtemp(path.join(output,'billing-fixture-'))};
+    billingFixture.meter=new VertexBilling(billingFixture.root,()=>{},()=>new Date('2026-11-14T03:00:00Z'));
+    const context={model:'thirdparty/vertex/gemini-4-carbon',modelId:'gemini-4-carbon',providerLabel:'Vertex fixture',location:'global',sessionId:'fixture-conversation'};
+    const first=billingFixture.meter.begin(context);first.response(200);first.observe({promptTokenCount:100000,cachedContentTokenCount:20000,candidatesTokenCount:1000,thoughtsTokenCount:2000,toolUsePromptTokenCount:300});first.finish('completed');
+    await step('Vertex billing at 360px shows official prices, cached usage and separate thinking tokens',async()=>{
+      await evaluate(snapshot=>{window.apeiriaPreview.state.vertexBilling=snapshot;window.apeiriaPreview.update();},billingFixture.meter.snapshot());
+      await click('Vertex 费用');await waitFor(()=>!!document.querySelector('.billing-page'),'billing tab');
+      assert.equal(await evaluate(()=>document.querySelector('.billing-amount strong').textContent),'$0.1926');
+      assert.equal(await evaluate(()=>document.querySelectorAll('.billing-prices tbody tr').length),6);
+      assert.equal(await evaluate(()=>document.querySelector('.billing-tokens').textContent.includes('100,300')),true);
+      await noOverflow();await screenshot('billing-360');
+    });
+    const live=billingFixture.meter.begin(context);live.response(200);live.observe({promptTokenCount:200,thoughtsTokenCount:40000});
+    await step('Vertex billing updates during a stream without navigation or refreshing the panel',async()=>{
+      await evaluate(snapshot=>window.postMessage({type:'vertexBilling',snapshot},'*'),billingFixture.meter.snapshot());
+      await waitFor(()=>document.querySelector('.billing-amount strong').textContent==='$0.4004','live billed usage');
+      assert.equal(await evaluate(()=>document.querySelector('.billing-heading').textContent.includes('正在计量')),true);
+      await page.send('Emulation.setDeviceMetricsOverride',{width:1000,height:900,deviceScaleFactor:1,mobile:false});
+      await noOverflow();await screenshot('billing-1000');
+    });
+    live.finish('interrupted');const missing=billingFixture.meter.begin(context);missing.response(200);missing.finish('failed');
+    await step('Vertex billing labels missing usage and never presents an unknown request as free',async()=>{
+      await evaluate(snapshot=>window.postMessage({type:'vertexBilling',snapshot},'*'),billingFixture.meter.snapshot());
+      await waitFor(()=>document.querySelector('.billing-amount strong').textContent==='待确认','unknown billing');
+      assert.equal(await evaluate(()=>document.querySelector('.billing-page').textContent.includes('1 次请求缺少用量或单价')),true);
+      await noOverflow();await screenshot('billing-unknown');
+    });
+    await step('native provider manager exposes billing beside model channels',async()=>{
+      await page.send('Page.navigate',{url:`${baseUrl}?providers`});
+      await waitFor(()=>document.documentElement.dataset.apeiriaMode==='providers'&&!!document.querySelector('.settings-tabs'),'native provider manager');
+      await evaluate(snapshot=>{window.apeiriaPreview.state.vertexBilling=snapshot;window.apeiriaPreview.update();window.postMessage({type:'navigate',page:'settings',tab:'billing'},'*');},billingFixture.meter.snapshot());
+      await waitFor(()=>!!document.querySelector('.billing-page'),'billing command navigation');
+      assert.deepEqual(await evaluate(()=>[...document.querySelectorAll('.settings-tabs button')].map(button=>button.textContent)),['模型渠道','Vertex 费用']);
+      await noOverflow();await screenshot('billing-native-manager');
+    });
+  }
   assert.deepEqual(runtimeErrors, [], 'Headless UI must not emit runtime exceptions or console errors.');
   await fs.writeFile(
     path.join(output, 'report.json'),
@@ -606,6 +645,8 @@ try {
   console.error(error.stack);
   process.exitCode = 1;
 } finally {
+  billingFixture?.meter?.dispose();
+  if(billingFixture?.root&&path.resolve(billingFixture.root).startsWith(path.resolve(output)+path.sep)&&path.basename(billingFixture.root).startsWith('billing-fixture-'))await fs.rm(billingFixture.root,{recursive:true,force:true});
   if (browser) await browser.send('Browser.close').catch(() => {});
   page?.close();
   browser?.close();

@@ -2,7 +2,7 @@
   "name": "apeiria-code",
   "displayName": "Apeiria Code",
   "description": "同一 VS Code 中的独立 Codex 原生客户端，使用第三方模型与独立数据。",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "publisher": "ayanami-local",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
@@ -88,6 +88,11 @@
         "command": "apeiriaCode.settings",
         "title": "Apeiria Code：模型提供商",
         "icon": "$(settings-gear)"
+      },
+      {
+        "command": "apeiriaCode.billing",
+        "title": "Apeiria Code：Vertex 实时费用",
+        "icon": "$(credit-card)"
       },
       {
         "command": "apeiriaCode.newThread",
@@ -254,6 +259,11 @@
         }
       ],
       "view/title": [
+        {
+          "command": "apeiriaCode.billing",
+          "when": "view == apeiriaCode.native.sidebarView || view == apeiriaCode.native.sidebarSecondaryView",
+          "group": "navigation"
+        },
         {
           "command": "apeiriaCode.settings",
           "when": "view == apeiriaCode.native.sidebarView || view == apeiriaCode.native.sidebarSecondaryView",

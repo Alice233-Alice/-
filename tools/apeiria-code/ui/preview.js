@@ -1,6 +1,7 @@
 /* Local UI fixture only. This file is never loaded by the VS Code extension. */
 (() => {
   const blank = new URLSearchParams(location.search).has('empty');
+  if(new URLSearchParams(location.search).has('providers'))document.documentElement.dataset.apeiriaMode='providers';
   const state = {
     providers: blank
       ? []

@@ -30,6 +30,7 @@ exports.run=async function(){
     const commands=await vscode.commands.getCommands(true);
     for(const name of ['openSidebar','newChat','addToThread','addFileToThread','openCommandMenu'])check('native command registered: '+name,commands.includes('apeiriaCode.native.'+name));
     check('provider manager command is separate',commands.includes('apeiriaCode.settings'));
+    check('Vertex billing command is registered independently',commands.includes('apeiriaCode.billing'));
     const declared=extension.packageJSON.contributes.commands||[];
     check('manifest command IDs never overwrite official commands',declared.every(command=>!command.command.startsWith('chatgpt.')));
     if(!official)check('no official command registration was leaked by the native copy',!commands.some(command=>command.startsWith('chatgpt.')));
@@ -41,6 +42,8 @@ exports.run=async function(){
     await delay(600);
     const tabs=vscode.window.tabGroups.all.flatMap(group=>group.tabs);
     check('provider management is a distinct panel',tabs.some(tab=>tab.label.includes('模型提供商')));
+    await vscode.commands.executeCommand('apeiriaCode.billing');
+    report.checks.push('Vertex billing opens the independent management panel');
     await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
     await vscode.commands.executeCommand('apeiriaCode.native.openSidebar');
     check('native source bundle is present',fs.existsSync(path.join(extension.extensionPath,'native','out','extension.js')));

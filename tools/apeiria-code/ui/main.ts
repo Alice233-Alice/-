@@ -12,6 +12,7 @@ import {
 } from 'vue';
 import type { ChatItem, ModelMetadata, PendingRequest, ProviderDraft, ProviderView, UiState } from '../src/types.ts';
 import { markdown } from './markdown.ts';
+import {renderVertexBilling} from './billing.ts';
 
 declare function acquireVsCodeApi(): {
   postMessage(message: unknown): void;
@@ -195,7 +196,7 @@ createApp({
     const persisted = vscode.getState() as { text?: string } | null;
     const text = ref(persisted?.text || '');
     const page = ref<'chat' | 'settings' | 'history'>(managementOnly ? 'settings' : 'chat');
-    const settingsTab = ref<'providers' | 'tools' | 'about'>('providers');
+    const settingsTab = ref<'providers' | 'tools' | 'about' | 'billing'>('providers');
     const editing = ref(false);
     const draft = reactive<EditorDraft>(emptyDraft());
     const editingProvider = ref<ProviderView | null>(null);
@@ -402,8 +403,9 @@ createApp({
         page.value = message.page;
         if (message.page === 'settings') {
           editing.value = false;
-          settingsTab.value = 'providers';
+          settingsTab.value = message.tab==='billing'?'billing':'providers';
         }
+      } else if(message.type==='vertexBilling'&&message.snapshot){state.vertexBilling=message.snapshot;
       } else if (message.type === 'state' && message.state) {
         Object.assign(state, message.state);
         const pendingIds = new Set(state.pending.map(pending => String(pending.id)));
@@ -1544,14 +1546,18 @@ createApp({
             { class: 'icon-button', icon: 'close' },
           ),
         ]),
-        managementOnly ? null : h(
+        h(
           'nav',
           { class: 'settings-tabs', 'aria-label': '设置分类' },
-          [
+          (managementOnly?[
             { value: 'providers', label: '模型渠道' },
+            { value: 'billing', label: 'Vertex 费用' },
+          ]:[
+            { value: 'providers', label: '模型渠道' },
+            { value: 'billing', label: 'Vertex 费用' },
             { value: 'tools', label: '工具与权限' },
             { value: 'about', label: '关于' },
-          ].map(tab =>
+          ]).map(tab =>
             h(
               'button',
               {
@@ -1573,6 +1579,8 @@ createApp({
           { class: 'settings-content' },
           settingsTab.value === 'providers'
             ? renderProviders()
+            : settingsTab.value === 'billing'
+              ? renderVertexBilling(state.vertexBilling,action=>post(action))
             : settingsTab.value === 'tools'
               ? renderTools()
               : renderAbout(),

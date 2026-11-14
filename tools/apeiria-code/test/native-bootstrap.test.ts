@@ -13,7 +13,7 @@ async function until(predicate:()=>boolean){for(let i=0;i<200;i++){if(predicate(
 let bundle:Promise<string>|undefined;
 function source(){return bundle||=build({entryPoints:['src/extension.ts'],bundle:true,platform:'node',format:'cjs',packages:'external',write:false,logLevel:'silent',plugins:[{name:'native-bootstrap-fixture',setup(builder){
   builder.onResolve({filter:/^vscode$|^\.\/(native-loader|bridge)\.ts$/},args=>({path:args.path,namespace:'bootstrap'}));
-  builder.onLoad({filter:/.*/,namespace:'bootstrap'},args=>({contents:args.path==='vscode'?`const a=globalThis.__apeiriaBootstrap.api;export const window=a.window,workspace=a.workspace,commands=a.commands,Uri=a.Uri,ViewColumn=a.ViewColumn;`:args.path==='./bridge.ts'?`export async function createBridge(){const f=globalThis.__apeiriaBootstrap;f.bridgeCreated++;return {url:'http://127.0.0.1:9/private/v1',backendUrl:'http://127.0.0.1:9/blocked',token:'private-loopback-token',async close(){f.bridgeClosed++;}};}`:`export async function loadNativeHost(context,options){const f=globalThis.__apeiriaBootstrap;f.nativeOptions=options;return f.loadNative(context,options);}`,loader:'js'}));
+  builder.onLoad({filter:/.*/,namespace:'bootstrap'},args=>({contents:args.path==='vscode'?`const a=globalThis.__apeiriaBootstrap.api;export const window=a.window,workspace=a.workspace,commands=a.commands,Uri=a.Uri,ViewColumn=a.ViewColumn,StatusBarAlignment=a.StatusBarAlignment,MarkdownString=a.MarkdownString,env=a.env;`:args.path==='./bridge.ts'?`export async function createBridge(options){const f=globalThis.__apeiriaBootstrap;f.bridgeOptions=options;f.bridgeCreated++;return {url:'http://127.0.0.1:9/private/v1',backendUrl:'http://127.0.0.1:9/blocked',token:'private-loopback-token',async close(){f.bridgeClosed++;}};}`:`export async function loadNativeHost(context,options){const f=globalThis.__apeiriaBootstrap;f.nativeOptions=options;return f.loadNative(context,options);}`,loader:'js'}));
 }}]}).then(result=>result.outputFiles[0].text);}
 
 async function fixture(){
@@ -27,8 +27,9 @@ async function fixture(){
   let receive:(message:Json)=>void=()=>{},panel:any;
   const data:any={bridgeCreated:0,bridgeClosed:0,nativeClosed:0,nativeRefreshed:0,registeredViews:[],configurationWrites:[],executed:[],
     loadNative:async()=>({async deactivate(){data.nativeClosed++;},async refreshModels(){data.nativeRefreshed++;}}),
-    api:{Uri:{file:uri},ViewColumn:{Active:1},
+    api:{Uri:{file:uri,parse:(value:string)=>({toString:()=>value})},ViewColumn:{Active:1},StatusBarAlignment:{Right:2},MarkdownString:class {value='';appendText(value:string){this.value+=value;return this;}},env:{openExternal:async(value:any)=>{data.openedExternal=value.toString();return true;}},
       window:{createOutputChannel:()=>({appendLine(){},dispose(){}}),showErrorMessage:async()=>{},
+        createStatusBarItem:(id:string,alignment:number,priority:number)=>{data.costStatus={id,alignment,priority,text:'',tooltip:null,show(){data.costVisible=true;},dispose(){data.costDisposed=true;}};return data.costStatus;},
         registerWebviewViewProvider:(id:string)=>{data.registeredViews.push(id);return {dispose(){}};},
         createWebviewPanel:()=>{let disposed=false;const callbacks:(()=>void)[]=[];const view={cspSource:'https://fixture.invalid',html:'',asWebviewUri:(value:any)=>value,postMessage:async(message:Json)=>{messages.push(structuredClone(message));},onDidReceiveMessage:(fn:(message:Json)=>void)=>{receive=fn;return {dispose(){}};}};panel={webview:view,reveal(){},onDidDispose(fn:()=>void){callbacks.push(fn);return {dispose(){}};},dispose(){if(disposed)return;disposed=true;for(const callback of callbacks)callback();}};return panel;}},
       workspace:{workspaceFolders:[{uri:uri(path.join(directory,'workspace'))}],getConfiguration:()=>({update:async(...args:any[])=>{data.configurationWrites.push(args);}})},
@@ -76,6 +77,16 @@ test('failed native host activation closes its bridge and removes the transient 
     assert.equal(f.data.bridgeCreated,1);assert.equal(f.data.bridgeClosed,1);
     assert.ok(!fs.existsSync(f.data.nativeOptions.descriptorPath));
   }finally{await f.close();}
+});
+
+test('Vertex fees update the status bar and open billing without reloading provider credentials',async()=>{
+ const f=await fixture();try{
+  await f.module.exports.activate(f.context);assert.equal(f.data.costStatus.command,'apeiriaCode.billing');assert(f.data.costVisible);
+  await f.commands.get('apeiriaCode.billing')!();await f.send('ready');assert(f.messages.some(message=>message.type==='navigate'&&message.tab==='billing'));
+  const attempt=f.data.bridgeOptions.billing.begin({model:'thirdparty/vertex/gemini-4-hydrogen',modelId:'gemini-4-hydrogen',providerLabel:'Vertex',location:'global',sessionId:'status-fixture'});attempt.response(200);attempt.observe({promptTokenCount:1000,candidatesTokenCount:1000,thoughtsTokenCount:1000});attempt.finish('completed');
+  await until(()=>f.data.costStatus.text.includes('$0.0165'));assert(f.messages.some(message=>message.type==='vertexBilling'&&message.snapshot.latest.tokens.output===2000));assert(f.data.costStatus.tooltip.value.includes('USD'));
+  assert.equal((await f.send('openVertexPricing')).ok,true);assert.equal(f.data.openedExternal,'https://cloud.google.com/model-garden/pricing');
+ }finally{await f.close();}
 });
 
 test('provider save returns immediately while an active turn delays native model refresh',async()=>{

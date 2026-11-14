@@ -8,6 +8,7 @@ import {loadNativeHost} from './native-loader.ts';
 import {applyNativeModelBaseline} from './native-models.ts';
 import {webviewHtml} from './webview.ts';
 import {usageSnapshot} from './usage.ts';
+import {VertexBilling,vertexPricingSource} from './vertex-billing.ts';
 import type {NativeDescriptor} from './native-runtime.ts';
 import type {UiState,UiAction} from './types.ts';
 
@@ -32,10 +33,22 @@ export async function activate(context:vscode.ExtensionContext){
     descriptor.defaultModel=catalog.models[0]?.slug;atomicJson(descriptorPath,descriptor);
   };
   let native:Awaited<ReturnType<typeof loadNativeHost>>|undefined,loading:ReturnType<typeof loadNativeHost>|undefined,panel:vscode.WebviewPanel|undefined,queue:Promise<unknown>=Promise.resolve(),closing=false,disposeTask:Promise<void>|undefined;
+  let providerTab:'providers'|'billing'='providers',billingTimer:ReturnType<typeof setTimeout>|undefined;
+  const costStatus=vscode.window.createStatusBarItem('apeiriaCode.vertexBilling',vscode.StatusBarAlignment.Right,90);
+  costStatus.name='Apeiria Code · Vertex 费用';costStatus.command='apeiriaCode.billing';context.subscriptions.push(costStatus);
+  const currencyFormat=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:4,maximumFractionDigits:6}),money=(value:number|null)=>value===null?'待确认':currencyFormat.format(value);
+  const refreshBilling=()=>{
+    if(closing)return;const snapshot=billing.snapshot(),total=snapshot.month;
+    costStatus.text=`$(${snapshot.active.length?'sync~spin':'credit-card'}) Vertex ${money(total.cost)}${total.unknown?' +?':''}`;
+    const tip=new vscode.MarkdownString();tip.appendText(`Vertex 本月估算：${money(total.cost)} USD\n原价：${money(total.listCost)}，活动抵扣估算：${money(total.credit)}\n最近请求：${money(snapshot.latest?.cost??null)}\n${total.unknown?`${total.unknown} 次费用待确认\n`:''}点击查看实时费用、tokens 和官方单价。`);
+    costStatus.tooltip=tip;costStatus.show();void panel?.webview.postMessage({type:'vertexBilling',snapshot});
+  };
+  const billing=new VertexBilling(root,()=>{if(closing||billingTimer)return;billingTimer=setTimeout(()=>{billingTimer=undefined;refreshBilling();},150);billingTimer.unref();});
+  refreshBilling();
   const notice=(message:string,error=false)=>{if(error)output.appendLine(message);void panel?.webview.postMessage({type:'notice',message,error});};
   const publish=async()=>{
     if(!panel||closing)return;
-    const state:UiState={providers:await store.views(),models:store.models(),threads:[],items:[],attachments:[],pending:[],threadId:null,model:'',effort:'',busy:false,engineStatus:'Codex 原生客户端 · 第三方接入',workspace:vscode.workspace.workspaceFolders?.[0]?.uri.fsPath||'',permissions:'workspace-write',usage:usageSnapshot('month',root)};
+    const state:UiState={providers:await store.views(),models:store.models(),threads:[],items:[],attachments:[],pending:[],threadId:null,model:'',effort:'',busy:false,engineStatus:'Codex 原生客户端 · 第三方接入',workspace:vscode.workspace.workspaceFolders?.[0]?.uri.fsPath||'',permissions:'workspace-write',usage:usageSnapshot('month',root),vertexBilling:billing.snapshot()};
     await panel.webview.postMessage({type:'state',state});
   };
   const openNative=async()=>{await vscode.commands.executeCommand('apeiriaCode.native.openSidebar');};
@@ -54,7 +67,7 @@ export async function activate(context:vscode.ExtensionContext){
     let data:unknown;
     try{
       switch(message.action){
-        case 'ready':await publish();await view.postMessage({type:'navigate',page:'settings'});break;
+        case 'ready':await publish();await view.postMessage({type:'navigate',page:'settings',tab:providerTab});break;
         case 'saveProvider':data={id:await store.save(message.draft)};updateCatalog();scheduleNativeModels();await publish();notice('渠道已保存，当前任务完成后更新原生模型菜单；保存未发送模型请求。');break;
         case 'removeProvider':await store.remove(message.id);updateCatalog();scheduleNativeModels();await publish();break;
         case 'toggleProvider':await store.toggle(message.id);updateCatalog();scheduleNativeModels();await publish();break;
@@ -63,28 +76,30 @@ export async function activate(context:vscode.ExtensionContext){
           const files=await vscode.window.showOpenDialog({canSelectMany:false,filters:{JSON:['json']},title:'导入 Google 服务账号 JSON'});
           if(files?.[0]){const file=files[0].fsPath;if(fs.statSync(file).size>128000)throw Error('JSON 文件过大。');const json=fs.readFileSync(file,'utf8'),account=JSON.parse(json);data={json,project:account.project_id};}break;
         }
-        case 'refreshUsage':await publish();break;
+        case 'refreshUsage':billing.reload();await publish();break;
+        case 'openVertexPricing':await vscode.env.openExternal(vscode.Uri.parse(vertexPricingSource));break;
         case 'openNative':await openNative();panel?.dispose();break;
         default:throw Error('此页面只管理模型渠道。聊天和工具设置请使用原生客户端。');
       }
       if(message.requestId)await view.postMessage({type:'result',requestId:message.requestId,ok:true,data});
     }catch(error){const messageText=store.safeError(error);notice(messageText,true);if(message.requestId)await view.postMessage({type:'result',requestId:message.requestId,ok:false,message:messageText});}
   };
-  const openProviders=async()=>{
-    if(panel){panel.reveal();await publish();return;}
+  const openProviders=async(tab:'providers'|'billing'='providers')=>{
+    providerTab=tab;
+    if(panel){panel.reveal();await publish();await panel.webview.postMessage({type:'navigate',page:'settings',tab});return;}
     panel=vscode.window.createWebviewPanel('apeiriaCode.providers','Apeiria Code · 模型提供商',vscode.ViewColumn.Active,{enableScripts:true,retainContextWhenHidden:true,localResourceRoots:[vscode.Uri.file(path.join(context.extensionPath,'dist'))]});
     const current=panel,view=current.webview;const uri=(name:string)=>view.asWebviewUri(vscode.Uri.file(path.join(context.extensionPath,'dist',name))).toString();
     view.html=webviewHtml(uri('webview.js'),uri('webview.css'),view.cspSource,crypto.randomBytes(20).toString('hex')).replace('<html lang="zh-CN">','<html lang="zh-CN" data-apeiria-mode="providers">');
     context.subscriptions.push(view.onDidReceiveMessage(message=>{queue=queue.then(()=>handle(message,view),()=>handle(message,view));}),current.onDidDispose(()=>{if(panel===current)panel=undefined;}),current);
   };
   const register=(name:string,action:()=>PromiseLike<unknown>)=>context.subscriptions.push(vscode.commands.registerCommand('apeiriaCode.'+name,async()=>{try{await action();}catch(error){void vscode.window.showErrorMessage(store.safeError(error));}}));
-  register('settings',openProviders);register('open',openNative);
+  register('settings',()=>openProviders());register('billing',()=>openProviders('billing'));register('open',openNative);
   register('newThread',()=>vscode.commands.executeCommand('apeiriaCode.native.newChat'));
   register('attachSelection',()=>vscode.commands.executeCommand('apeiriaCode.native.addToThread'));
-  const cleanup=()=>disposeTask||=(async()=>{closing=true;try{const active=native||await loading?.catch(()=>undefined);await active?.deactivate();}finally{panel?.dispose();await bridge?.close();try{fs.unlinkSync(descriptorPath);}catch{}}})();
+  const cleanup=()=>disposeTask||=(async()=>{closing=true;clearTimeout(billingTimer);try{const active=native||await loading?.catch(()=>undefined);await active?.deactivate();}finally{panel?.dispose();try{await bridge?.close();}finally{billing.dispose();}try{fs.unlinkSync(descriptorPath);}catch{}}})();
   shutdown=cleanup;context.subscriptions.push({dispose(){void cleanup().catch(()=>{});}});
   try{
-    bridge=await createBridge({root,store,onRetry:notice=>output.appendLine(`渠道暂时繁忙（HTTP ${notice.status}），${Math.ceil(notice.delayMs/1000)} 秒后自动重试，第 ${notice.attempt}/${notice.maxAttempts} 次。可在聊天中停止。`),onTiming:timing=>{if(timing.phase==='upstream-start')output.appendLine(`模型请求已发出，本机准备 ${timing.elapsedMs} 毫秒。`);else if(timing.phase==='first-output')output.appendLine(`已收到模型首段内容，距请求进入接入层 ${timing.elapsedMs} 毫秒。`);}});
+    bridge=await createBridge({root,store,billing,onRetry:notice=>output.appendLine(`渠道暂时繁忙（HTTP ${notice.status}），${Math.ceil(notice.delayMs/1000)} 秒后自动重试，第 ${notice.attempt}/${notice.maxAttempts} 次。可在聊天中停止。`),onTiming:timing=>{if(timing.phase==='upstream-start')output.appendLine(`模型请求已发出，本机准备 ${timing.elapsedMs} 毫秒。`);else if(timing.phase==='first-output')output.appendLine(`已收到模型首段内容，距请求进入接入层 ${timing.elapsedMs} 毫秒。`);}});
     if(closing){await bridge.close();return;}
     Object.assign(descriptor,{bridgeUrl:bridge.url,backendUrl:bridge.backendUrl,token:bridge.token});
     updateCatalog();
