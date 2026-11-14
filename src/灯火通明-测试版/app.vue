@@ -706,6 +706,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   position: relative;
+  container: bright-stage / inline-size;
   overflow: hidden;
   border: 1px solid var(--line-strong);
   border-radius: 8px;

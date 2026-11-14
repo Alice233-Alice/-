@@ -524,7 +524,7 @@ const showParent = computed(() => {
   position: relative;
   min-height: 66px;
   display: grid;
-  grid-template-columns: minmax(260px, 1fr) minmax(260px, 1.1fr) minmax(260px, 1fr);
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr) max-content;
   align-items: center;
   gap: 18px;
   padding: 8px 14px;
@@ -590,8 +590,9 @@ const showParent = computed(() => {
   filter: drop-shadow(0 3px 8px var(--stage-shadow)) sepia(0.16);
 }
 .turn-copy {
-  min-width: 74px;
+  min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1px;
 }
 .turn-copy span {
@@ -615,6 +616,7 @@ const showParent = computed(() => {
   line-height: 1;
 }
 .turn-navigation {
+  flex: 0 0 auto;
   gap: 3px;
 }
 .reading-mode-switch {
@@ -636,15 +638,19 @@ const showParent = computed(() => {
 .turn-navigation button,
 .reading-mode-switch button,
 .stage-utilities button {
+  box-sizing: border-box;
+  flex: 0 0 auto;
   width: 30px;
   height: 30px;
   display: grid;
   place-items: center;
+  padding: 0;
   border: 1px solid var(--line-subtle);
   border-radius: 5px;
   color: var(--text-secondary);
   background: color-mix(in srgb, var(--surface-inset) 72%, transparent);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text-primary) 4%, transparent);
+  line-height: 1;
   cursor: pointer;
 
   &:hover:not(:disabled) {
@@ -679,7 +685,9 @@ const showParent = computed(() => {
 
 .scene-location {
   min-width: 0;
+  max-width: 100%;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   gap: 2px;
   padding: 4px 10px;
@@ -758,6 +766,7 @@ const showParent = computed(() => {
   gap: 5px;
 }
 .hud-badges {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -946,7 +955,8 @@ const showParent = computed(() => {
   background: var(--semantic-danger);
 }
 
-@media screen and (max-width: 760px) {
+// 以状态栏实际宽度切换布局，兼容聊天美化与原生楼层的窄容器。
+@container bright-stage (max-width: 760px) {
   .stage-header {
     min-height: 58px;
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
@@ -1016,6 +1026,9 @@ const showParent = computed(() => {
     grid-column: 3;
     gap: 3px;
   }
+}
+
+@container bright-stage (max-width: 1280px) {
   .stage-utilities .preset-button,
   .stage-utilities .greeting-index-button,
   .stage-utilities .appearance-button,
@@ -1108,6 +1121,9 @@ const showParent = computed(() => {
     opacity: 0;
     transform: translateY(-4px) scale(0.96);
   }
+}
+
+@container bright-stage (max-width: 760px) {
   .danger-badge {
     padding: 3px 6px;
   }
@@ -1121,7 +1137,7 @@ const showParent = computed(() => {
   }
 }
 
-@media screen and (max-width: 520px) {
+@container bright-stage (max-width: 520px) {
   .stage-header {
     min-height: 58px;
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
@@ -1147,13 +1163,13 @@ const showParent = computed(() => {
   }
 }
 
-@media screen and (max-width: 450px) {
+@container bright-stage (max-width: 450px) {
   .crane-mark {
     display: none;
   }
 }
 
-@media screen and (max-width: 390px) {
+@container bright-stage (max-width: 390px) {
   .crane-mark,
   .danger-badge {
     display: none;
@@ -1225,7 +1241,7 @@ const showParent = computed(() => {
   }
 }
 
-@media screen and (max-width: 760px) {
+@container bright-stage (max-width: 760px) {
   .stage-header.status-summary-bar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
