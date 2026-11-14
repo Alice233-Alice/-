@@ -419,6 +419,11 @@ const themeStyles = computed(() => {
     '--semantic-warning': colors.warning,
     '--semantic-info': colors.info,
     '--semantic-relation': colors.relation,
+    '--tier-heaven': colors.tierHeaven,
+    '--tier-earth': colors.tierEarth,
+    '--tier-mystic': colors.tierMystic,
+    '--tier-yellow': colors.tierYellow,
+    '--tier-mortal': colors.tierMortal,
     '--stage-shadow': colors.shadow,
     '--focus-ring': colors.focusRing,
     '--stage-material': theme.materials.stage,
@@ -958,6 +963,22 @@ onBeforeUnmount(() => {
 .cultivation-status[data-theme='peachPudding'] :deep(.primary-command:not(.stop) i) {
   color: var(--gold);
 }
+.cultivation-status[data-theme='peachPudding']
+  :deep(
+    :is(
+      .skill-strip,
+      .item-strip,
+      .spirit-stone-balance,
+      .ledger-card,
+      .foundation-item,
+      .trib-surface,
+      .portrait-persona-card
+    )
+  ) {
+  box-shadow:
+    0 8px 22px rgba(176, 114, 118, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.94);
+}
 .cultivation-status[data-theme='starrailGlass'] {
   border-color: rgba(114, 186, 248, 0.38);
   box-shadow:
@@ -981,6 +1002,25 @@ onBeforeUnmount(() => {
 }
 .cultivation-status[data-theme='starrailGlass'] :deep(.tab-btn.active)::after {
   background: linear-gradient(90deg, transparent, var(--jade) 20%, #b49bff 80%, transparent);
+}
+.cultivation-status[data-theme='starrailGlass']
+  :deep(
+    :is(
+      .skill-strip,
+      .item-strip,
+      .spirit-stone-balance,
+      .action-card,
+      .ledger-card,
+      .foundation-item,
+      .trib-surface,
+      .portrait-persona-card
+    )
+  ) {
+  backdrop-filter: blur(10px);
+  box-shadow:
+    0 12px 28px rgba(4, 8, 24, 0.38),
+    inset 0 1px 0 rgba(214, 246, 255, 0.2),
+    inset 0 0 24px rgba(92, 225, 230, 0.04);
 }
 .cultivation-status[data-theme='velvetOpera'] {
   border-color: rgba(232, 74, 111, 0.4);
@@ -1007,6 +1047,22 @@ onBeforeUnmount(() => {
   box-shadow:
     inset 0 1px 0 rgba(237, 208, 157, 0.2),
     0 4px 14px rgba(232, 74, 111, 0.16);
+}
+.cultivation-status[data-theme='velvetOpera']
+  :deep(
+    :is(
+      .skill-strip,
+      .item-strip,
+      .spirit-stone-balance,
+      .ledger-card,
+      .foundation-item,
+      .trib-surface,
+      .portrait-persona-card
+    )
+  ) {
+  box-shadow:
+    0 12px 30px rgba(5, 2, 8, 0.42),
+    inset 0 1px 0 rgba(237, 208, 157, 0.15);
 }
 .light-theme :deep(.portrait-backdrop-echo) {
   filter: blur(12px) saturate(0.92) brightness(0.98);
