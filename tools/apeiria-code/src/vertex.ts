@@ -58,7 +58,10 @@ export async function runVertex(provider:Provider,model:string,body:Json,emitter
           partial=true;parts.push(part);
           if(typeof part.text==='string'&&part.thought&&part.text)emitter.reasoning(part.text);
           if(typeof part.text==='string'&&!part.thought&&part.text){emitter.text(part.text);received=true;}
-          if(part.functionCall){const binding=converted.tools.find(t=>t.wireName===part.functionCall.name);if(!binding)throw new VertexFailure(400,'UNKNOWN_TOOL','Google 返回了未声明的工具名称。');emitter.tool(binding,part.functionCall.args||{},deps.signatures,part,scope);received=true;}
+          if(part.functionCall){
+            if(!converted.tools.length||body.tool_choice==='none')throw Error('纯文本请求意外返回了工具调用，已停止处理；原会话历史保留。');
+            const binding=converted.tools.find(t=>t.wireName===part.functionCall.name);if(!binding)throw new VertexFailure(400,'UNKNOWN_TOOL','Google 返回了未声明的工具名称。');emitter.tool(binding,part.functionCall.args||{},deps.signatures,part,scope);received=true;
+          }
         }
         if(candidate?.finishReason){
           if(deps.requireComplete&&candidate.finishReason==='MAX_TOKENS')throw new VertexFailure(400,'SUMMARY_TRUNCATED','摘要达到输出上限，未替换原会话。');

@@ -1,8 +1,17 @@
-﻿# Apeiria Code 0.3.1
+﻿# Apeiria Code 0.3.2
 
 在同一个 VS Code 窗口中使用独立的 Codex 原生客户端，连接自己的第三方模型。活动栏保留官方 Codex，另有 Apeiria Code 入口，分别维护渠道、凭证、配置和会话。
 
 0.3 使用固定版本 `26.1021.22027` 的 Codex 扩展客户端与网页资源，保留原生聊天界面、会话菜单、编辑器引用、工具卡片、审批、文件差异、设置与快捷操作。自写界面仅负责第三方模型提供商管理。原先 0.1 的自写聊天面板已经退出运行入口。
+
+## 0.3.2 修复
+
+- Gemini 4 Carbon、Argon、Hydrogen 自动使用 1,048,576 tokens 的统一上下文容量，修复 Carbon、Hydrogen 回落到 128K 导致过早压缩的问题。自动压缩阈值为 891,289 tokens，保留生成和工具周转空间；手动填写的容量继续优先生效。
+- Vertex 只重放当前请求已声明工具的原生调用与签名。摘要请求中的历史工具调用和结果转为历史文本，并显式设置 `functionCallingConfig.mode: "NONE"`。正常工具调用继续保留完整原生签名；摘要意外返回工具时停止处理，保留原会话。
+- 补齐 Carbon 的自动 Low、Medium、High 档位，以及 Hydrogen 的 Low、Medium、High、XHigh 档位，继续优先使用用户选择的预设。
+- 增加真实内核回归：模拟连续 150K 输入，验证无需提前压缩；摘要失败后可继续原会话，重新压缩成功后重启内核仍能恢复任务。测试使用本机模拟模型，未调用付费生成。
+
+上下文与思考档位参照 [Google Gemini 4 官方说明](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/start/get-started-with-gemini-4)。统一容量包括输入、思考、工具调用与回答。
 
 ## 0.3.1 修复
 
@@ -22,7 +31,7 @@
 
 ## 安装与开始
 
-1. 在此目录运行 `powershell -ExecutionPolicy Bypass -File ./install-apeiria.ps1`，安装 `apeiria-code-0.3.1-win32-x64.vsix` 并启用该独立扩展需要的原生 API。安装脚本先备份 `argv.json`，只在 `enable-proposed-api` 列表加入 `ayanami-local.apeiria-code`，保留其他启动选项。
+1. 在此目录运行 `powershell -ExecutionPolicy Bypass -File ./install-apeiria.ps1`，安装 `apeiria-code-0.3.2-win32-x64.vsix` 并启用该独立扩展需要的原生 API。安装脚本先备份 `argv.json`，只在 `enable-proposed-api` 列表加入 `ayanami-local.apeiria-code`，保留其他启动选项。
 2. 完全退出并重新打开 VS Code，点击左侧 Apeiria Code 图标，或运行 `Apeiria Code：打开原生聊天`。
 3. 点击齿轮中的“模型提供商”，添加 OpenAI 兼容或 Google Vertex Gemini 渠道。侧栏标题栏也提供管理齿轮。
 4. 回到原生聊天，从输入框底部原有模型菜单选择已保存的模型。

@@ -80,7 +80,7 @@ function summaryInput(body:Json):Json[]{
 export async function runCompaction(provider:Provider,model:string,body:Json,send:(e:Json)=>void,signal:AbortSignal,deps:AdapterDependencies,codec:CompactionCodec){
   const emitter=new ResponseEmitter(body.model,send);emitter.start();
   try{
-    const request={model:body.model,instructions:prompt,input:summaryInput(body),tools:[],max_output_tokens:8192,reasoning:{effort:'low'}};
+    const request={model:body.model,instructions:prompt,input:summaryInput(body),tools:[],tool_choice:'none',max_output_tokens:8192,reasoning:{effort:'low'}};
     let completed:Json|undefined,failure:string|undefined;
     await runAdapter(provider,model,request,event=>{
       if(event.type==='response.completed')completed=event.response;

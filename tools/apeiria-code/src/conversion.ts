@@ -76,6 +76,7 @@ function messageParts(content:any):Json[] {
 }
 export function toGemini(body:Json, store:SignatureStore,scope?:string): {request:Json; tools:Binding[]} {
   const tools=bindings(body.tools);
+  const declared=new Set(tools.map(tool=>tool.wireName));
   const contents:Json[]=[], system:string[]=[];
   const calls=new Map<string,{name:string; native:boolean}>();
   const append=(role:string,parts:Json[])=>{if(!parts.length)return;const previous=contents.at(-1);if(previous?.role===role)previous.parts.push(...parts);else contents.push({role,parts});};
@@ -95,6 +96,7 @@ export function toGemini(body:Json, store:SignatureStore,scope?:string): {reques
   for(const [id,turn] of turns){
     const functions=turn.parts.filter((p:Json)=>p.functionCall);
     if(functions.length!==turn.callIds.length)continue;
+    if(functions.some((part:Json)=>!declared.has(part.functionCall.name)))continue;
     if(turn.callIds.length){
       if(turn.callIds.some((key:string)=>!results.has(key)||!callPositions.has(key)||results.get(key)!.index<callPositions.get(key)!))continue;
       const from=Math.min(...turn.callIds.map((key:string)=>callPositions.get(key)!)),to=Math.max(...turn.callIds.map((key:string)=>results.get(key)!.index));
@@ -119,7 +121,7 @@ export function toGemini(body:Json, store:SignatureStore,scope?:string): {reques
       if (['system','developer'].includes(item.role)) system.push(contentText(item.content));
       else append(item.role === 'assistant' ? 'model' : 'user',messageParts(item.content));
     } else if (['function_call','custom_tool_call'].includes(item.type)) {
-      const stored=store.get(item.call_id,scope),saved=stored?.functionCall?stored:undefined;
+      const stored=store.get(item.call_id,scope),saved=stored?.functionCall&&declared.has(stored.functionCall.name)?stored:undefined;
       calls.set(item.call_id,{name:saved?.functionCall?.name || item.name,native:!!saved});
       if (saved) append('model',[saved]);
       else append('model',[{text:`Previous tool call (${item.namespace ? item.namespace+'.' : ''}${item.name}):\n${item.arguments ?? item.input ?? ''}`}]);
@@ -147,6 +149,7 @@ export function toGemini(body:Json, store:SignatureStore,scope?:string): {reques
   const request:Json={contents,generationConfig:{maxOutputTokens:body.max_output_tokens || 32768}};
   if (system.length) request.systemInstruction={parts:[{text:system.join('\n\n')}]};
   if (tools.length) request.tools=[{functionDeclarations:tools.map(t=>({name:t.wireName,description:`${t.namespace ? t.namespace+'.' : ''}${t.name}\n${t.description || ''}`,parametersJsonSchema:t.parameters}))}];
+  if(!tools.length||body.tool_choice==='none')request.toolConfig={functionCallingConfig:{mode:'NONE'}};
   if (body.text?.format?.type === 'json_schema' && !tools.length) Object.assign(request.generationConfig,{responseMimeType:'application/json',responseJsonSchema:body.text.format.schema});
   if (typeof body.temperature === 'number') request.generationConfig.temperature=body.temperature;
   return {request,tools};

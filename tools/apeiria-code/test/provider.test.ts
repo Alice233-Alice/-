@@ -7,8 +7,9 @@ import crypto from 'node:crypto';
 import {ProviderStore} from '../src/providers.ts';
 import {createBridge} from '../src/bridge.ts';
 import type {Json,Provider} from '../src/config.ts';
-import {alias,resolveModel} from '../src/config.ts';
+import {alias,resolveModel,modelContextWindow,modelInfos} from '../src/config.ts';
 import {VertexAuth,parseServiceAccount} from '../src/auth.ts';
+import {applyReasoning,reasoningProfile} from '../src/reasoning.ts';
 import {CompactionCodec} from '../src/compaction.ts';
 import {SignatureStore,toGemini,bindings} from '../src/conversion.ts';
 import {runAdapter} from '../src/adapters.ts';
@@ -20,6 +21,23 @@ function secretStorage(){const values=new Map<string,string>();return {values,ge
 const draft=(extra:Partial<ProviderDraft>={}):ProviderDraft=>({id:'fixture',label:'Fixture',type:'chat-completions',baseUrl:'https://api.fixture.invalid/v1',models:['test-model'],...extra});
 const stream=(events:Json[])=>new Response(events.map(e=>'data: '+JSON.stringify(e)+'\n\n').join(''),{headers:{'content-type':'text/event-stream'}});
 const chat=(text='OK')=>stream([{choices:[{delta:{content:text},finish_reason:'stop'}],usage:{prompt_tokens:10,completion_tokens:2,total_tokens:12}}]);
+
+test('all configured Gemini 4 families use their unified 1M window and preserve explicit limits',()=>{
+  const provider:Provider={id:'vertex',label:'Vertex',type:'vertex',project:'fixture-project',models:['gemini-4-argon','gemini-4-carbon','gemini-4-carbon-cyber-permissive','gemini-4-hydrogen']};
+  for(const model of modelInfos({version:1,providers:[provider]})){assert.equal(model.context_window,1048576);assert.equal(model.max_context_window,1048576);assert.equal(model.auto_compact_token_limit,891289);}
+  assert.equal(modelContextWindow({...provider,modelMetadata:{'gemini-4-carbon':{contextWindow:256000}}},'gemini-4-carbon'),256000);
+  assert.equal(modelContextWindow(provider,'unknown-provider-model'),128000);
+});
+
+test('Gemini 4 automatic thinking profiles send native levels and retain explicit presets',()=>{
+  const provider:Provider={id:'vertex',label:'Vertex',type:'vertex',project:'fixture-project',models:[]};
+  for(const model of ['gemini-4-argon','gemini-4-carbon','gemini-4-hydrogen']){
+    const request:Json={generationConfig:{}};applyReasoning(provider,model,{reasoning:{effort:'high'}},request);assert.equal(request.generationConfig.thinkingConfig.thinkingLevel,'HIGH');
+    assert.deepEqual(reasoningProfile(provider,model).levels,model.includes('hydrogen')?['low','medium','high','xhigh']:['low','medium','high']);
+  }
+  assert.equal(reasoningProfile(provider,'gemini-4-carbon-cyber-permissive').defaultEffort,'high');assert.equal(reasoningProfile(provider,'gemini-4-hydrogen').defaultEffort,'high');
+  const overridden={...provider,reasoning:{'gemini-4-hydrogen':'low-medium-high' as const}};assert.deepEqual(reasoningProfile(overridden,'gemini-4-hydrogen').levels,['low','medium','high']);
+});
 async function events(response:Response):Promise<Json[]>{const result:Json[]=[];for await(const event of sseEvents(response.body!))result.push(event);return result;}
 function serviceAccount(){const key=crypto.generateKeyPairSync('rsa',{modulusLength:2048});return {key,account:{type:'service_account',project_id:'fixture-project',client_email:'fixture@fixture-project.iam.gserviceaccount.com',private_key:key.privateKey.export({type:'pkcs8',format:'pem'}).toString()}};}
 async function requestModel(bridge:Awaited<ReturnType<typeof createBridge>>,body:Json,signal?:AbortSignal){return fetch(bridge.url+'/responses',{method:'POST',headers:{authorization:'Bearer '+bridge.token,'content-type':'application/json'},body:JSON.stringify(body),signal});}

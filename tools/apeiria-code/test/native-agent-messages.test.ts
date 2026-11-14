@@ -35,6 +35,8 @@ test('compaction preserves native child task and result as historical user data 
       const events:Json[]=[],codec=new CompactionCodec(path.join(root,protocol));let requests=0;
       const deps={signatures:new SignatureStore(path.join(root,protocol,'signatures')),vertexAuth:{getToken:async()=> 'local-fixture-token'}as any,fetcher:async(_url:any,options:any)=>{
         requests++;const request=JSON.parse(options.body),messages=protocol==='responses'?request.input:protocol==='chat-completions'?request.messages.filter((item:Json)=>item.role!=='system'):request.contents;
+        if(protocol==='vertex'){assert.equal(request.toolConfig.functionCallingConfig.mode,'NONE');assert(!request.tools?.length);}
+        if(protocol==='responses')assert.equal(request.tool_choice,'none');
         assert(messages.every((item:Json)=>item.role==='user'),'Historical collaboration messages must never become active system instructions.');
         const data=JSON.stringify(messages);for(const text of ['retain-native-child-task-539c','retain-native-child-answer-b812','/root/child','NEW_TASK','FINAL_ANSWER'])assert(data.includes(text),`${protocol} must preserve ${text}`);
         const activeInstructions=JSON.stringify(protocol==='responses'?request.instructions:protocol==='chat-completions'?request.messages.filter((item:Json)=>item.role==='system'):request.systemInstruction);

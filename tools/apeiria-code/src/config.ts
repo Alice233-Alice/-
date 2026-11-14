@@ -68,7 +68,7 @@ export function resolveModel(model:string,settings:Settings):{provider:Provider;
   for(const p of settings.providers.filter(p=>p.enabled!==false))for(const m of p.models)if(alias(p,m)===model)return {provider:p,model:m};
   throw Error('该模型未配置、已移除或已停用，请重新选择模型。');
 }
-export function modelContextWindow(p:Provider,m:string):number {return p.modelMetadata?.[m]?.contextWindow||(p.type==='vertex'&&/^gemini-4-argon(?:-|$)/.test(m)?1048576:128000);}
+export function modelContextWindow(p:Provider,m:string):number {return p.modelMetadata?.[m]?.contextWindow||(p.type==='vertex'&&/^gemini-4-(?:argon|carbon|hydrogen)(?:-|$)/.test(m)?1048576:128000);}
 export function modelInfos(settings:Settings):Json[] {
   return settings.providers.filter(p=>p.enabled!==false).flatMap(p=>p.models.map(m=>({
     slug:alias(p,m),display_name:`${p.label} · ${p.modelMetadata?.[m]?.displayName||m}`,description:'第三方模型渠道',

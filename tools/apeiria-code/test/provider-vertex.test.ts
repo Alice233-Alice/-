@@ -73,7 +73,32 @@ test('native signed text and parallel tool parts survive restart and out-of-orde
 test('legacy incomplete tool exchanges become history text rather than invalid Gemini function calls',()=>{
  const store=new SignatureStore(temp());store.set('old',{functionCall:{name:'fixture_tool',args:{}},thoughtSignature:'old-signature'});
  const request=toGemini({input:[{type:'function_call',call_id:'old',name:'fixture_tool',arguments:'{}'},{role:'user',content:'Resume after stopping'}]},store).request;
- assert(!JSON.stringify(request).includes('functionCall'));assert(!JSON.stringify(request).includes('old-signature'));assert(JSON.stringify(request).includes('Resume after stopping'));
+ assert(!request.contents.some((content:Json)=>content.parts.some((part:Json)=>part.functionCall||part.functionResponse)));assert(!JSON.stringify(request).includes('old-signature'));assert(JSON.stringify(request).includes('Resume after stopping'));
+});
+
+test('text-only compaction demotes signed historical tools without changing the saved turn',async()=>{
+ const tool={type:'custom',name:'exec',description:'fixture',format:{type:'text'}},wire=bindings([tool])[0].wireName,root=temp(),scope=vertexScope(p,p.models[0]);
+ const raw=[{thought:true,text:'private reasoning',thoughtSignature:'private-signature'},{functionCall:{name:wire,args:{input:'text("saved-evidence-682e")'}},thoughtSignature:'signed-call'}];
+ const generated=await run(async()=>stream([{candidates:[{content:{parts:raw},finishReason:'STOP'}]}]),{signatures:new SignatureStore(root)},{model,input:'fixture',tools:[tool]});
+ const output=generated.events.at(-1)!.response.output,call=output.find((item:Json)=>item.call_id),input=[{role:'user',content:'keep task-2d76'},...output,{type:'custom_tool_call_output',call_id:call.call_id,output:'saved-evidence-682e'}],store=new SignatureStore(root),before=store.getTurn(call.call_id,scope);
+ for(const tools of [[],[{type:'function',name:'different_tool',parameters:{type:'object',properties:{}}}]]){
+  const request=toGemini({input,tools},store,scope).request;
+  assert(!request.contents.some((content:Json)=>content.parts.some((part:Json)=>part.functionCall||part.functionResponse)));
+  for(const text of ['task-2d76','saved-evidence-682e','exec'])assert(JSON.stringify(request.contents).includes(text));
+  assert(!JSON.stringify(request).includes('private-signature'));assert.deepEqual(store.getTurn(call.call_id,scope),before);
+  if(!tools.length){assert.equal(request.tools,undefined);assert.equal(request.toolConfig.functionCallingConfig.mode,'NONE');}
+ }
+ const restored=toGemini({input,tools:[tool]},store,scope).request;
+ assert.deepEqual(restored.contents[1].parts,raw);assert.equal(restored.contents[2].parts[0].functionResponse.response.output,'saved-evidence-682e');
+ const legacy=new SignatureStore(temp());legacy.set(call.call_id,raw[1],scope);
+ const converted=toGemini({input,tools:[]},legacy,scope).request;
+ assert(!converted.contents.some((content:Json)=>content.parts.some((part:Json)=>part.functionCall||part.functionResponse)));assert(JSON.stringify(converted.contents).includes('saved-evidence-682e'));
+});
+
+test('text-only Vertex requests explicitly disable tools and reject a provider tool call without replay',async()=>{
+ let calls=0;
+ const result=await run(async(_url:any,options:any)=>{calls++;const request=JSON.parse(options.body);assert.equal(request.tools,undefined);assert.equal(request.toolConfig.functionCallingConfig.mode,'NONE');return stream([{candidates:[{content:{parts:[{functionCall:{name:'old_undeclared_tool',args:{}}}]},finishReason:'STOP'}]}]);},{},{model,input:'Summarize this history.',tools:[]});
+ assert.equal(calls,1);assert.equal(result.events.at(-1)!.type,'response.failed');assert.match(result.events.at(-1)!.response.error.message,/纯文本请求意外返回了工具调用/);assert(!result.events.some(event=>event.item?.type==='function_call'||event.item?.type==='custom_tool_call'));
 });
 test('Vertex streaming deadlines close a stalled connection and never replay partial output',async()=>{
  let count=0;const server=http.createServer((_req,res)=>{count++;res.writeHead(200,{'content-type':'text/event-stream'});res.write('data: '+JSON.stringify({candidates:[{content:{parts:[{text:'partial'}]}}]})+'\n\n');});

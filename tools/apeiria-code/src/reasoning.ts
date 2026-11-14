@@ -12,7 +12,8 @@ export function reasoningProfile(provider:Provider,model:string):Profile{
   if(preset==='low-medium-high-xhigh')return direct(['low','medium','high','xhigh']);
   if(preset==='gemini-budget')return {mode:'gemini-budget',levels:['low','medium','high'],defaultEffort:'medium'};
   if(provider.type==='vertex'){
-    if(/^gemini-4-argon(?:-|$)/.test(model))return direct(['low','medium','high'],model.includes('cyber-permissive')?'high':'medium');
+    if(/^gemini-4-(?:argon|carbon)(?:-|$)/.test(model))return direct(['low','medium','high'],model.includes('cyber-permissive')?'high':'medium');
+    if(/^gemini-4-hydrogen(?:-|$)/.test(model))return direct(['low','medium','high','xhigh'],'high');
     if(/^gemini-3\.[78]-flash(?:-|$)/.test(model))return direct(['low','medium','high']);
     if(/^gemini-3\.1-pro(?:-|$)/.test(model))return direct(['low','medium','high'],'high');
     if(/^gemini-3-pro(?:-|$)/.test(model))return direct(['low','high'],'high');
