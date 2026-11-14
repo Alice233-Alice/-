@@ -1257,7 +1257,7 @@ onBeforeUnmount(() => {
   grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
   color: var(--text-primary);
-  background: var(--reading-surface);
+  background: var(--reading-veil);
   isolation: isolate;
 }
 
@@ -1272,7 +1272,7 @@ onBeforeUnmount(() => {
   inset: 0;
   z-index: 0;
   background: var(--reading-material);
-  opacity: 0.82;
+  opacity: 0.68;
   pointer-events: none;
 }
 
@@ -1288,7 +1288,7 @@ onBeforeUnmount(() => {
 .timeline-scroll {
   position: relative;
   height: 100%;
-  padding: clamp(18px, 3vw, 42px) clamp(14px, 5vw, 72px) 80px;
+  padding: clamp(18px, 3vw, 40px) clamp(20px, 4.6vw, 68px) 80px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1303,22 +1303,27 @@ onBeforeUnmount(() => {
 
 .timeline-entry {
   width: min(100%, var(--reading-measure));
-  margin: 0 auto clamp(28px, 5vw, 62px);
+  margin: 0 auto clamp(28px, 4.6vw, 56px);
 }
 
 .story-entry {
   position: relative;
-  padding: clamp(18px, 3.8vw, 38px);
-  border: 1px solid color-mix(in srgb, var(--line-subtle) 78%, transparent);
+  padding: clamp(20px, 3.6vw, 40px) clamp(22px, 4.2vw, 48px);
+  border: 1px solid var(--paper-border);
   border-radius: var(--radius-lg, 12px);
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--surface-raised) 56%, transparent), transparent 22%),
-    color-mix(in srgb, var(--reading-surface) 90%, transparent);
-  box-shadow: var(--card-shadow, 0 14px 36px rgba(0, 0, 0, 0.2));
+  background: var(--paper-surface);
+  box-shadow:
+    var(--card-shadow, 0 14px 36px rgba(0, 0, 0, 0.2)),
+    inset 0 1px 0 var(--paper-highlight);
+
+  :deep(.affairs-actions.inline) {
+    width: 100%;
+    max-width: 100%;
+  }
 }
 
 .story-entry.latest {
-  border-color: color-mix(in srgb, var(--gold) 42%, var(--line-subtle));
+  border-color: color-mix(in srgb, var(--gold) 44%, var(--paper-border));
 }
 
 .interlude-thread-list {
@@ -1504,9 +1509,12 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr);
   gap: 10px;
+  border: 1px solid color-mix(in srgb, var(--jade) 22%, var(--line-subtle));
   border-left: 3px solid var(--jade);
   border-radius: 0 var(--radius-sm, 8px) var(--radius-sm, 8px) 0;
-  background: color-mix(in srgb, var(--jade) 6%, var(--surface-inset));
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--jade) 10%, transparent), transparent 68%),
+    var(--choice-surface);
 }
 
 .action-avatar {
@@ -1651,7 +1659,8 @@ onBeforeUnmount(() => {
 }
 
 .story-prose {
-  max-width: var(--reading-measure);
+  width: 100%;
+  max-width: 100%;
   margin: 0 auto;
   color: var(--text-primary);
   font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
@@ -2044,14 +2053,16 @@ onBeforeUnmount(() => {
 
 .dialogue-entry {
   overflow: visible;
-  border: 1px solid var(--line-subtle);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--surface-raised) 76%, transparent);
-  box-shadow: 0 18px 42px color-mix(in srgb, var(--stage-shadow) 18%, transparent);
+  border: 1px solid var(--paper-border);
+  border-radius: var(--radius-md, 10px);
+  background: var(--paper-surface);
+  box-shadow:
+    var(--card-shadow, 0 16px 38px rgba(0, 0, 0, 0.2)),
+    inset 0 1px 0 var(--paper-highlight);
 }
 
 .dialogue-entry.latest {
-  border-color: color-mix(in srgb, var(--jade) 42%, var(--line-subtle));
+  border-color: color-mix(in srgb, var(--jade) 44%, var(--paper-border));
 }
 
 .dialogue-block-heading {
@@ -2411,15 +2422,16 @@ onBeforeUnmount(() => {
 
 @media screen and (max-width: 760px) {
   .timeline-scroll {
-    padding: 12px 8px 66px;
+    padding: 10px 0 66px;
   }
 
   .timeline-entry {
-    margin-bottom: 22px;
+    width: 100%;
+    margin-bottom: 18px;
   }
 
   .story-entry {
-    padding: 16px 13px 20px;
+    padding: 18px 15px 22px;
     border-right: 0;
     border-left: 0;
     border-radius: 0;

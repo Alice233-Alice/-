@@ -1,8 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 800" preserveAspectRatio="none">
   <defs>
-    <filter id="lampGlow" x="-500%" y="-500%" width="1000%" height="1000%">
-      <feGaussianBlur stdDeviation="10"/>
-    </filter>
+    <radialGradient id="lampHalo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffbe66" stop-opacity="0.56"/>
+      <stop offset="42%" stop-color="#edaa4e" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#edaa4e" stop-opacity="0"/>
+    </radialGradient>
     <linearGradient id="house" x1="0" y1="0" x2="0" y2="1">
       <stop stop-color="#17343d" stop-opacity=".48"/>
       <stop offset="1" stop-color="#03121a" stop-opacity=".86"/>
@@ -41,14 +43,14 @@
   <path d="M105 566C337 537 530 563 736 544C963 523 1195 557 1496 516" fill="none" stroke="url(#mist)" stroke-width="42" opacity=".5"/>
 
   <!-- 疏灯与倒影。 -->
+  <g fill="url(#lampHalo)">
+    <circle cx="101" cy="457" r="34"/><circle cx="274" cy="492" r="28"/>
+    <circle cx="1329" cy="452" r="34"/><circle cx="1457" cy="428" r="38"/><circle cx="1557" cy="469" r="28"/>
+  </g>
   <g fill="#efb762">
     <circle cx="101" cy="457" r="4"/><circle cx="274" cy="492" r="3.5"/>
     <circle cx="1329" cy="452" r="4"/><circle cx="1457" cy="428" r="4.5"/><circle cx="1557" cy="469" r="3.5"/>
     <circle cx="465" cy="601" r="2.5" opacity=".55"/><circle cx="1118" cy="593" r="2.5" opacity=".5"/>
-  </g>
-  <g fill="#edaa4e" filter="url(#lampGlow)" opacity=".55">
-    <circle cx="101" cy="457" r="18"/><circle cx="274" cy="492" r="15"/>
-    <circle cx="1329" cy="452" r="18"/><circle cx="1457" cy="428" r="20"/><circle cx="1557" cy="469" r="15"/>
   </g>
   <g fill="none" stroke="#d99b48" stroke-linecap="round">
     <path d="M101 466l-8 228M101 466l10 183M274 500l-7 157M1329 460l-9 211M1457 437l10 238M1557 477l-5 175" stroke-width="5" opacity=".08"/>

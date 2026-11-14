@@ -178,8 +178,8 @@ watch(
   gap: 10px;
   padding: 14px 16px;
   border-left: 1px solid color-mix(in srgb, var(--line-subtle) 65%, transparent);
-  background: var(--portrait-material), color-mix(in srgb, var(--surface) 74%, transparent);
-  box-shadow: inset 12px 0 28px color-mix(in srgb, var(--stage-shadow) 12%, transparent);
+  background: var(--portrait-material), color-mix(in srgb, var(--stage-veil) 64%, transparent);
+  box-shadow: inset 12px 0 28px color-mix(in srgb, var(--stage-shadow) 10%, transparent);
 }
 
 .portrait-rail:not(:has(.portrait-tabs)) {
@@ -263,12 +263,12 @@ watch(
 
 .portrait-backdrop-echo {
   position: absolute;
-  inset: -18px;
+  inset: -10px;
   z-index: 0;
   background-position: center;
   background-size: cover;
-  filter: blur(22px) saturate(0.8) brightness(0.52);
-  opacity: 0.65;
+  filter: blur(12px) saturate(0.86) brightness(0.56);
+  opacity: 0.58;
   pointer-events: none;
 }
 
@@ -281,11 +281,10 @@ watch(
   align-items: center;
   gap: 5px;
   padding: 3px 8px;
-  border: 1px solid color-mix(in srgb, var(--gold) 34%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gold) 36%, var(--line-subtle));
   border-radius: 999px;
-  color: #f4eee5;
-  background: rgba(6, 16, 22, 0.58);
-  backdrop-filter: blur(6px);
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--choice-surface) 90%, var(--surface-raised));
   font-size: 9px;
   letter-spacing: 0.06em;
   pointer-events: none;
@@ -304,11 +303,10 @@ watch(
   align-items: center;
   gap: 4px;
   padding: 3px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid color-mix(in srgb, var(--line-strong) 48%, var(--line-subtle));
   border-radius: 999px;
-  background: rgba(8, 16, 24, 0.56);
-  backdrop-filter: blur(8px);
-  opacity: 0.78;
+  background: color-mix(in srgb, var(--choice-surface) 88%, var(--surface-raised));
+  opacity: 0.84;
   transform: translateY(-1px);
   transition: all 0.18s ease;
 
@@ -320,7 +318,7 @@ watch(
     padding: 0;
     border: 0;
     border-radius: 50%;
-    color: rgba(244, 238, 229, 0.88);
+    color: var(--text-primary);
     background: transparent;
     font-size: 10px;
     cursor: pointer;
@@ -329,7 +327,7 @@ watch(
     &:hover,
     &.active {
       color: var(--gold);
-      background: rgba(255, 255, 255, 0.14);
+      background: var(--button-hover);
     }
   }
 }
@@ -345,14 +343,15 @@ watch(
   align-items: flex-start;
   gap: 2px;
   padding: 40px 14px 11px;
-  color: #f4eee5;
-  background: linear-gradient(to top, rgba(4, 12, 18, 0.92), rgba(4, 12, 18, 0.35) 62%, transparent);
+  color: var(--text-primary);
+  background: var(--portrait-scrim);
   text-align: left;
   pointer-events: none;
 
   small {
-    color: #e6bd76;
+    color: var(--gold);
     font-size: 9px;
+    font-weight: 600;
     letter-spacing: 0.08em;
   }
   strong {
@@ -366,11 +365,12 @@ watch(
   padding: 9px 11px;
   display: grid;
   gap: 6px;
-  border: 1px solid var(--line-subtle);
+  border: 1px solid var(--paper-border);
   border-radius: var(--radius-md, 10px);
   background:
-    linear-gradient(120deg, color-mix(in srgb, var(--gold) 6%, transparent), transparent 60%),
-    color-mix(in srgb, var(--surface-inset) 82%, transparent);
+    linear-gradient(120deg, color-mix(in srgb, var(--gold) 7%, transparent), transparent 60%),
+    var(--choice-surface);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--paper-highlight) 55%, transparent);
 }
 
 .persona-tags {

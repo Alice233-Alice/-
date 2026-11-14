@@ -34,15 +34,20 @@ const affairs = useAffairsStore();
 <style scoped lang="scss">
 .journey-trail {
   margin: 18px auto;
-  padding: 8px 13px;
-  border: 1px solid color-mix(in srgb, var(--line-subtle) 75%, transparent);
+  padding: 9px 14px;
+  border: 1px solid color-mix(in srgb, var(--gold) 22%, var(--line-subtle));
   border-radius: var(--radius-md, 10px);
-  background: color-mix(in srgb, var(--surface-inset) 52%, transparent);
+  background:
+    linear-gradient(105deg, color-mix(in srgb, var(--gold) 7%, transparent), transparent 62%),
+    var(--choice-surface, var(--surface-inset));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--paper-highlight) 48%, transparent);
   transition: border-color 0.16s ease, background 0.16s ease;
 
   &:hover {
     border-color: var(--line-strong);
-    background: color-mix(in srgb, var(--surface-inset) 78%, transparent);
+    background:
+      linear-gradient(105deg, color-mix(in srgb, var(--gold) 12%, transparent), transparent 68%),
+      color-mix(in srgb, var(--gold) 5%, var(--choice-surface, var(--surface-inset)));
   }
 }
 .trail-heading {

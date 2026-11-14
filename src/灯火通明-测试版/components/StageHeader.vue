@@ -404,8 +404,9 @@ watch(
   padding: 6px 14px;
   border-bottom: 1px solid var(--line-subtle);
   background: var(--header-bg);
-  backdrop-filter: var(--stage-blur, blur(8px));
-  box-shadow: 0 4px 18px color-mix(in srgb, var(--stage-shadow) 32%, transparent);
+  box-shadow:
+    0 4px 18px color-mix(in srgb, var(--stage-shadow) 28%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--paper-highlight) 38%, transparent);
   overflow: visible;
   z-index: 15;
 

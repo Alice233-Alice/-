@@ -54,8 +54,10 @@ const choose = (letter: string, text: string) => {
   color: var(--text-primary);
   background:
     radial-gradient(circle at 72% 4%, color-mix(in srgb, var(--gold) 10%, transparent), transparent 26%),
-    color-mix(in srgb, var(--surface-inset) 80%, transparent);
-  box-shadow: var(--card-shadow, 0 12px 32px rgba(0, 0, 0, 0.28));
+    var(--choice-surface);
+  box-shadow:
+    var(--card-shadow, 0 12px 32px rgba(0, 0, 0, 0.28)),
+    inset 0 1px 0 color-mix(in srgb, var(--paper-highlight) 52%, transparent);
 }
 
 .branch-choice-panel > summary {

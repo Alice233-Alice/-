@@ -155,114 +155,116 @@
           @pointerup.passive="handleStreamPointerUp"
           @pointercancel.passive="handleStreamPointerUp"
         >
-          <div v-if="isStoryGenerating && !pseudo.streamText && !pseudo.liveReasoning" class="story-waiting">
-            <i class="fa-solid fa-feather-pointed"></i>
-            <span>气机正在汇聚，等待第一缕回响……</span>
-          </div>
-          <template v-else>
-            <section
-              v-if="reasoningText && !reasoningUsesOwnDisclosure"
-              class="story-inline-context reasoning-inline-context"
-            >
-              <div class="reasoning-rail">
-                <button
-                  type="button"
-                  class="reasoning-trigger"
-                  :aria-expanded="contextPanel === 'reasoning'"
-                  title="展开灵台观照"
-                  @click="toggleContext('reasoning')"
-                >
-                  <span class="reasoning-trigger-glyph"><i class="fa-solid fa-fire-flame-curved"></i></span>
-                  <span class="reasoning-title">
-                    <strong>灵台观照</strong>
-                    <small>一念入定 · 照见推演脉络</small>
-                  </span>
-                  <span class="reasoning-ornament" aria-hidden="true"><i></i><b>◇</b><i></i></span>
-                  <span v-if="liveReasoningStreaming" class="reasoning-state">
-                    <i class="fa-solid fa-circle-notch fa-spin"></i>
-                    观照流转中<span v-if="reasoningTime"> · {{ reasoningTime }}</span>
-                  </span>
-                  <span v-else class="reasoning-state">观照已成</span>
-                  <i class="fa-solid fa-chevron-down context-chevron"></i>
-                </button>
-              </div>
-              <div v-if="contextPanel === 'reasoning'" class="inline-context-detail reasoning-inline-detail">
+          <div class="story-sheet">
+            <div v-if="isStoryGenerating && !pseudo.streamText && !pseudo.liveReasoning" class="story-waiting">
+              <i class="fa-solid fa-feather-pointed"></i>
+              <span>气机正在汇聚，等待第一缕回响……</span>
+            </div>
+            <template v-else>
+              <section
+                v-if="reasoningText && !reasoningUsesOwnDisclosure"
+                class="story-inline-context reasoning-inline-context"
+              >
+                <div class="reasoning-rail">
+                  <button
+                    type="button"
+                    class="reasoning-trigger"
+                    :aria-expanded="contextPanel === 'reasoning'"
+                    title="展开灵台观照"
+                    @click="toggleContext('reasoning')"
+                  >
+                    <span class="reasoning-trigger-glyph"><i class="fa-solid fa-fire-flame-curved"></i></span>
+                    <span class="reasoning-title">
+                      <strong>灵台观照</strong>
+                      <small>一念入定 · 照见推演脉络</small>
+                    </span>
+                    <span class="reasoning-ornament" aria-hidden="true"><i></i><b>◇</b><i></i></span>
+                    <span v-if="liveReasoningStreaming" class="reasoning-state">
+                      <i class="fa-solid fa-circle-notch fa-spin"></i>
+                      观照流转中<span v-if="reasoningTime"> · {{ reasoningTime }}</span>
+                    </span>
+                    <span v-else class="reasoning-state">观照已成</span>
+                    <i class="fa-solid fa-chevron-down context-chevron"></i>
+                  </button>
+                </div>
+                <div v-if="contextPanel === 'reasoning'" class="inline-context-detail reasoning-inline-detail">
+                  <ReasoningDisplay
+                    :text="reasoningText"
+                    :raw-message="reasoningRawMessage"
+                    :message-id="storyMessageId"
+                    :streaming="liveReasoningStreaming"
+                    :editable="!isStoryGenerating && pseudo.storyFloorReasoningEditable"
+                  />
+                </div>
+              </section>
+
+              <section v-else-if="reasoningText" class="inline-preset-reasoning">
                 <ReasoningDisplay
                   :text="reasoningText"
                   :raw-message="reasoningRawMessage"
                   :message-id="storyMessageId"
+                  :open-preset-disclosure="false"
                   :streaming="liveReasoningStreaming"
                   :editable="!isStoryGenerating && pseudo.storyFloorReasoningEditable"
                 />
-              </div>
-            </section>
+              </section>
 
-            <section v-else-if="reasoningText" class="inline-preset-reasoning">
-              <ReasoningDisplay
-                :text="reasoningText"
-                :raw-message="reasoningRawMessage"
+              <!-- eslint-disable-next-line vue/no-v-html -->
+              <article v-if="storyHtml" class="story-copy" v-html="storyHtml"></article>
+              <GenerationRecoveryPanel
+                v-if="!isStoryGenerating && (pseudo.storyFloorNotice || (!storyHtml && !branchChoices.length))"
                 :message-id="storyMessageId"
-                :open-preset-disclosure="false"
-                :streaming="liveReasoningStreaming"
-                :editable="!isStoryGenerating && pseudo.storyFloorReasoningEditable"
+                :raw-message="currentRawMessage"
+                :notice="pseudo.storyFloorNotice"
               />
-            </section>
+              <BranchChoicePanel v-if="branchChoices.length" :choices="branchChoices" />
+              <InlineActionChoices v-if="!isStoryGenerating" :raw-message="currentRawMessage" />
 
-            <!-- eslint-disable-next-line vue/no-v-html -->
-            <article v-if="storyHtml" class="story-copy" v-html="storyHtml"></article>
-            <GenerationRecoveryPanel
-              v-if="!isStoryGenerating && (pseudo.storyFloorNotice || (!storyHtml && !branchChoices.length))"
-              :message-id="storyMessageId"
-              :raw-message="currentRawMessage"
-              :notice="pseudo.storyFloorNotice"
-            />
-            <BranchChoicePanel v-if="branchChoices.length" :choices="branchChoices" />
-            <InlineActionChoices v-if="!isStoryGenerating" :raw-message="currentRawMessage" />
+              <section v-if="variableDiagnostics" class="story-inline-context variable-inline-context">
+                <button
+                  type="button"
+                  class="variable-trigger variable-inline-trigger"
+                  :class="{ 'has-error': variableDiagnostics.parseError }"
+                  :aria-expanded="contextPanel === 'variable'"
+                  title="查看本回变量更新诊断"
+                  @click="toggleContext('variable')"
+                >
+                  <i class="fa-solid fa-code-branch"></i>
+                  <span class="variable-label">天道推演</span>
+                  <span v-if="contextPanel !== 'variable' && variableSummaryPills.length" class="variable-inline-pills">
+                    <em v-for="pill in variableSummaryPills" :key="pill" class="variable-inline-pill">{{ pill }}</em>
+                  </span>
+                  <span class="variable-count">{{ variableStatusLabel }}</span>
+                  <i class="fa-solid fa-chevron-down context-chevron"></i>
+                </button>
+                <VariableDiagnosticsPanel
+                  v-if="contextPanel === 'variable'"
+                  class="inline-context-detail variable-inline-detail"
+                  :diagnostics="variableDiagnostics"
+                />
+              </section>
 
-            <section v-if="variableDiagnostics" class="story-inline-context variable-inline-context">
-              <button
-                type="button"
-                class="variable-trigger variable-inline-trigger"
-                :class="{ 'has-error': variableDiagnostics.parseError }"
-                :aria-expanded="contextPanel === 'variable'"
-                title="查看本回变量更新诊断"
-                @click="toggleContext('variable')"
-              >
-                <i class="fa-solid fa-code-branch"></i>
-                <span class="variable-label">天道推演</span>
-                <span v-if="contextPanel !== 'variable' && variableSummaryPills.length" class="variable-inline-pills">
-                  <em v-for="pill in variableSummaryPills" :key="pill" class="variable-inline-pill">{{ pill }}</em>
-                </span>
-                <span class="variable-count">{{ variableStatusLabel }}</span>
-                <i class="fa-solid fa-chevron-down context-chevron"></i>
-              </button>
-              <VariableDiagnosticsPanel
-                v-if="contextPanel === 'variable'"
-                class="inline-context-detail variable-inline-detail"
-                :diagnostics="variableDiagnostics"
-              />
-            </section>
-
-            <section v-if="!isStoryGenerating && pseudo.dialogueThreads.length" class="story-interludes">
-              <span class="interlude-heading"><i class="fa-solid fa-bookmark"></i> 此回幕间</span>
-              <button
-                v-for="thread in pseudo.dialogueThreads"
-                :key="thread.sessionId"
-                type="button"
-                @click="pseudo.openDialogueThread(thread)"
-              >
-                <i
-                  class="fa-solid"
-                  :class="thread.channel === 'transmission' ? 'fa-feather-pointed' : 'fa-comments'"
-                ></i>
-                <span>
-                  <small>{{ thread.channel === 'transmission' ? '远程传讯' : '当面交谈' }}</small>
-                  <strong>与{{ thread.targetName }}交谈 · {{ thread.turnCount }}轮</strong>
-                </span>
-                <i class="fa-solid fa-chevron-right"></i>
-              </button>
-            </section>
-          </template>
+              <section v-if="!isStoryGenerating && pseudo.dialogueThreads.length" class="story-interludes">
+                <span class="interlude-heading"><i class="fa-solid fa-bookmark"></i> 此回幕间</span>
+                <button
+                  v-for="thread in pseudo.dialogueThreads"
+                  :key="thread.sessionId"
+                  type="button"
+                  @click="pseudo.openDialogueThread(thread)"
+                >
+                  <i
+                    class="fa-solid"
+                    :class="thread.channel === 'transmission' ? 'fa-feather-pointed' : 'fa-comments'"
+                  ></i>
+                  <span>
+                    <small>{{ thread.channel === 'transmission' ? '远程传讯' : '当面交谈' }}</small>
+                    <strong>与{{ thread.targetName }}交谈 · {{ thread.turnCount }}轮</strong>
+                  </span>
+                  <i class="fa-solid fa-chevron-right"></i>
+                </button>
+              </section>
+            </template>
+          </div>
         </div>
         <button
           v-if="isStoryGenerating && !isFollowingStream"
@@ -581,8 +583,7 @@ defineExpose({ scrollElement: scrollRef });
   display: flex;
   flex-direction: column;
   isolation: isolate;
-  background: var(--reading-surface);
-  box-shadow: inset 0 0 70px color-mix(in srgb, var(--stage-shadow) 18%, transparent);
+  background: var(--reading-veil);
 }
 
 .story-reader::before {
@@ -591,7 +592,7 @@ defineExpose({ scrollElement: scrollRef });
   z-index: 0;
   inset: 0;
   background: var(--reading-material);
-  opacity: 0.9;
+  opacity: 0.72;
   pointer-events: none;
 }
 .story-reader > * {
@@ -606,7 +607,7 @@ defineExpose({ scrollElement: scrollRef });
   display: flex;
   align-items: stretch;
   border-bottom: 1px solid var(--line-subtle);
-  background: color-mix(in srgb, var(--surface-inset) 62%, transparent);
+  background: color-mix(in srgb, var(--choice-surface) 84%, transparent);
 }
 
 .turn-intro-badge {
@@ -785,7 +786,7 @@ defineExpose({ scrollElement: scrollRef });
 
 .story-inline-context,
 .inline-preset-reasoning {
-  width: min(100%, var(--reading-measure));
+  width: 100%;
   min-width: 0;
   margin-inline: auto;
 }
@@ -1354,14 +1355,39 @@ defineExpose({ scrollElement: scrollRef });
 }
 
 .story-scroll {
+  box-sizing: border-box;
   width: 100%;
   height: 100%;
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  padding: clamp(24px, 4vh, 46px) clamp(24px, 5vw, 72px) 48px;
+  padding: clamp(20px, 3.2vh, 38px) clamp(22px, 4.6vw, 68px) 44px;
   scrollbar-color: var(--line-strong) transparent;
   scrollbar-width: thin;
+}
+
+.story-sheet {
+  box-sizing: border-box;
+  width: min(100%, var(--reading-measure));
+  margin: 0 auto;
+  padding: clamp(22px, 3.6vw, 40px) clamp(24px, 4.2vw, 48px);
+  border: 1px solid var(--paper-border);
+  border-radius: var(--radius-lg, 12px);
+  background: var(--paper-surface);
+  box-shadow:
+    var(--card-shadow, 0 14px 36px rgba(0, 0, 0, 0.22)),
+    inset 0 1px 0 var(--paper-highlight);
+
+  &:has(> .story-waiting) {
+    min-height: min(100%, 280px);
+    display: grid;
+    place-items: center;
+  }
+
+  :deep(.affairs-actions.inline) {
+    width: 100%;
+    max-width: 100%;
+  }
 }
 
 .resume-stream-follow {
@@ -1391,7 +1417,8 @@ defineExpose({ scrollElement: scrollRef });
 }
 
 .story-copy {
-  max-width: var(--reading-measure);
+  width: 100%;
+  max-width: 100%;
   margin: 0 auto;
   color: var(--text-primary);
   font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', STSong, serif;
@@ -1427,7 +1454,7 @@ defineExpose({ scrollElement: scrollRef });
 
 .story-waiting,
 .story-empty {
-  height: 100%;
+  min-height: 180px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1436,8 +1463,8 @@ defineExpose({ scrollElement: scrollRef });
 }
 
 .story-interludes {
-  width: min(100%, 820px);
-  margin: 24px auto 8px;
+  width: 100%;
+  margin: 24px auto 4px;
   display: grid;
   gap: 7px;
 }
@@ -1508,9 +1535,18 @@ defineExpose({ scrollElement: scrollRef });
   }
 
   .story-scroll {
-    padding: 22px 16px 42px;
+    padding: 0;
     overscroll-behavior-y: contain;
     -webkit-overflow-scrolling: touch;
+  }
+
+  .story-sheet {
+    width: 100%;
+    min-height: 100%;
+    padding: 20px 16px 42px;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
   }
 
   .turn-context-bar {

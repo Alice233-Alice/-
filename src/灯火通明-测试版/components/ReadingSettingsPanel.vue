@@ -40,7 +40,7 @@
         <div class="theme-setting">
           <div class="setting-heading">
             <span>界面主题</span>
-            <small>六境随心 · 古韵、软萌与流光一键切换</small>
+            <small>六境随心 · 古韵、手账、星穹与歌剧一键切换</small>
           </div>
           <div class="theme-grid">
             <button
@@ -300,29 +300,29 @@ const DIALOGUE_COLOR_PRESETS: Record<ThemeId, DialogueColorPreset[]> = {
     { label: '深金', color: '#72561F' },
     { label: '朱砂', color: '#843C35' },
   ],
-  starAltar: [
-    { label: '星玉', color: '#63D9C8', recommended: true },
-    { label: '星金', color: '#D2AE65' },
-    { label: '霜白', color: '#D7E7E2' },
-    { label: '苍蓝', color: '#6AB8D0' },
-    { label: '绯紫', color: '#CF83B1' },
-    { label: '银紫', color: '#AAA6D8' },
-  ],
   peachPudding: [
-    { label: '莓果豆沙', color: '#B84666', recommended: true },
-    { label: '焦糖可可', color: '#8A5240' },
-    { label: '森系抹茶', color: '#2F7D63' },
-    { label: '蜜柑暖棕', color: '#B0622B' },
-    { label: '梅子浆果', color: '#7D4B7A' },
-    { label: '海盐雾蓝', color: '#3E6F94' },
+    { label: '莓果豆沙', color: '#AD3B5B', recommended: true },
+    { label: '焦糖可可', color: '#824936' },
+    { label: '森系抹茶', color: '#266E56' },
+    { label: '蜜柑暖棕', color: '#9E521E' },
+    { label: '梅子浆果', color: '#744072' },
+    { label: '海盐雾蓝', color: '#316286' },
   ],
   starrailGlass: [
     { label: '星海冰青', color: '#7AE7E2', recommended: true },
-    { label: '月华浅紫', color: '#C8B6FF' },
-    { label: '流光暖金', color: '#F2C97D' },
-    { label: '霜雪银白', color: '#E2EAFF' },
-    { label: '樱霞柔粉', color: '#F49AC2' },
-    { label: '天穹晴蓝', color: '#84C2FF' },
+    { label: '月华浅紫', color: '#CBB9FF' },
+    { label: '流光暖金', color: '#F4CE82' },
+    { label: '霜雪银白', color: '#E4ECFF' },
+    { label: '樱霞柔粉', color: '#F7A3C8' },
+    { label: '天穹晴蓝', color: '#88C5FF' },
+  ],
+  velvetOpera: [
+    { label: '蔷薇绯粉', color: '#F29CB3', recommended: true },
+    { label: '歌剧流金', color: '#EDD09D' },
+    { label: '月光银紫', color: '#C9B8F5' },
+    { label: '绯红酒心', color: '#F06A82' },
+    { label: '薄荷冰晶', color: '#86E3CE' },
+    { label: '象牙暖白', color: '#F5E8DC' },
   ],
 };
 const currentReadingMode = computed(() => appearance.readingModes[props.viewportMode]);

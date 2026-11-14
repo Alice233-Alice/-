@@ -403,14 +403,12 @@ watch(
 
 .reasoning-theme-card::before {
   inset: 0;
-  background:
-    repeating-linear-gradient(
-      90deg,
-      transparent 0 44px,
-      color-mix(in srgb, var(--gold) 4%, transparent) 45px,
-      transparent 46px
-    ),
-    var(--grain-material);
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 44px,
+    color-mix(in srgb, var(--gold) 4%, transparent) 45px,
+    transparent 46px
+  );
   opacity: 0.72;
 }
 

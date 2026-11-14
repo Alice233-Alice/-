@@ -318,12 +318,13 @@ select {
   --choice-color: var(--gold);
   min-width: 0;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--choice-color) 24%, var(--line-subtle));
-  border-left: 3px solid color-mix(in srgb, var(--choice-color) 72%, var(--line-strong));
+  border: 1px solid color-mix(in srgb, var(--choice-color) 26%, var(--line-subtle));
+  border-left: 3px solid color-mix(in srgb, var(--choice-color) 74%, var(--line-strong));
   border-radius: var(--radius-md, 10px);
   background:
-    linear-gradient(115deg, color-mix(in srgb, var(--choice-color) 7%, transparent), transparent 62%),
-    color-mix(in srgb, var(--surface-inset) 72%, transparent);
+    linear-gradient(115deg, color-mix(in srgb, var(--choice-color) 8%, transparent), transparent 62%),
+    var(--choice-surface, var(--surface-inset));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--paper-highlight) 50%, transparent);
   transition:
     border-color 170ms ease,
     background 170ms ease,
@@ -332,11 +333,11 @@ select {
 }
 .action-card:hover:has(.action-choice:not(:disabled)) {
   transform: translateY(-1px);
-  border-color: color-mix(in srgb, var(--choice-color) 52%, var(--line-strong));
+  border-color: color-mix(in srgb, var(--choice-color) 54%, var(--line-strong));
   background:
-    linear-gradient(115deg, color-mix(in srgb, var(--choice-color) 12%, transparent), transparent 68%),
-    color-mix(in srgb, var(--surface-inset) 84%, transparent);
-  box-shadow: 0 8px 22px color-mix(in srgb, var(--stage-shadow) 22%, transparent);
+    linear-gradient(115deg, color-mix(in srgb, var(--choice-color) 14%, transparent), transparent 68%),
+    color-mix(in srgb, var(--choice-color) 6%, var(--choice-surface, var(--surface-inset)));
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--stage-shadow) 20%, transparent);
 }
 .type-探索 {
   --choice-color: var(--jade);
@@ -504,7 +505,8 @@ button:disabled {
   line-height: 1.9;
 }
 .inline {
-  width: min(100%, var(--reading-measure));
+  width: 100%;
+  max-width: var(--reading-measure);
   margin: 24px auto 8px;
 }
 .inline-heading {

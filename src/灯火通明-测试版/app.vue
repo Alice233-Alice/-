@@ -158,8 +158,8 @@ import duskInkArt from './assets/dusk-ink-landscape.svg?url';
 import lanternArt from './assets/lantern-water-town.svg?url';
 import peachPuddingArt from './assets/peach-pudding-doodle.svg?url';
 import shanhaiArt from './assets/shanhai-scroll.svg?url';
-import starAltarArt from './assets/star-altar-chart.svg?url';
 import starrailGlassArt from './assets/starrail-glass-aurora.svg?url';
+import velvetOperaArt from './assets/velvet-opera-rose.svg?url';
 import { resolveMapAnchor } from '../灯火阑珊/map-system';
 import { createMovingPanelFit } from './moving-panel-fit';
 import { loadReadingPosition, saveReadingPosition } from './reading-position';
@@ -295,9 +295,9 @@ const themeArtMap: Record<ThemeId, string> = {
   lantern: lanternArt,
   duskInk: duskInkArt,
   shanhai: shanhaiArt,
-  starAltar: starAltarArt,
   peachPudding: peachPuddingArt,
   starrailGlass: starrailGlassArt,
+  velvetOpera: velvetOperaArt,
 };
 const updateViewport = () => {
   const parentChat = window.parent.document.querySelector<HTMLElement>('#chat');
@@ -400,6 +400,13 @@ const themeStyles = computed(() => {
     '--surface-raised': colors.surfaceRaised,
     '--surface-inset': colors.surfaceInset,
     '--reading-surface': colors.readingSurface,
+    '--stage-veil': colors.stageVeil,
+    '--reading-veil': colors.readingVeil,
+    '--paper-surface': colors.paperSurface,
+    '--paper-border': colors.paperBorder,
+    '--paper-highlight': colors.paperHighlight,
+    '--choice-surface': colors.choiceSurface,
+    '--portrait-scrim': colors.portraitScrim,
     '--line-subtle': colors.lineSubtle,
     '--line-strong': colors.lineStrong,
     '--gold': colors.gold,
@@ -739,6 +746,7 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0;
   z-index: 0;
+  contain: paint;
   pointer-events: none;
 }
 
@@ -774,13 +782,14 @@ onBeforeUnmount(() => {
   min-height: 0;
   flex: 1;
   overflow-y: auto;
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  background: var(--stage-veil);
   scrollbar-color: var(--line-strong) transparent;
   scrollbar-width: thin;
   transition: background 0.25s ease;
 }
 .stage-viewport.reading-mode {
   overflow: hidden;
+  background: transparent;
 }
 .stage-viewport > :deep(.panel) {
   box-sizing: border-box;
@@ -893,26 +902,8 @@ onBeforeUnmount(() => {
 .cultivation-status[data-theme='lantern'] .frame-overlay {
   opacity: 0.36;
 }
-.cultivation-status[data-theme='lantern'] :deep(.story-reader) {
-  box-shadow:
-    inset 0 0 90px rgba(0, 0, 0, 0.28),
-    inset 0 -30px 80px rgba(8, 64, 76, 0.12);
-}
-.cultivation-status[data-theme='lantern'] :deep(.story-reader)::before {
-  background: var(--reading-material);
-  opacity: 1;
-}
-.cultivation-status[data-theme='lantern'] :deep(.story-scroll) {
-  background:
-    linear-gradient(90deg, rgba(2, 15, 23, 0.15), rgba(2, 15, 23, 0.48) 20% 80%, rgba(2, 15, 23, 0.16)),
-    linear-gradient(180deg, rgba(2, 15, 23, 0.34), rgba(2, 15, 23, 0.55)),
-    var(--theme-art) center bottom / cover no-repeat;
-}
-.cultivation-status[data-theme='lantern'] .stage-viewport {
-  background: rgba(2, 16, 24, 0.7);
-}
 .cultivation-status[data-theme='lantern'] :deep(.tab-btn.active) {
-  border-color: color-mix(in srgb, var(--gold) 26%, transparent);
+  border-color: color-mix(in srgb, var(--gold) 28%, transparent);
   box-shadow:
     inset 0 8px 20px color-mix(in srgb, var(--gold) 11%, transparent),
     0 0 14px color-mix(in srgb, var(--gold) 5%, transparent);
@@ -925,21 +916,6 @@ onBeforeUnmount(() => {
 .cultivation-status[data-theme='duskInk'] .frame-overlay {
   opacity: 0.34;
 }
-.cultivation-status[data-theme='duskInk'] :deep(.story-reader)::before {
-  background:
-    var(--reading-material),
-    var(--theme-art) center bottom / 100% 100% no-repeat;
-}
-.cultivation-status[data-theme='duskInk'] :deep(.story-scroll) {
-  background:
-    radial-gradient(circle at 7% 74%, rgba(242, 183, 86, 0.36) 0 2px, transparent 24px),
-    radial-gradient(circle at 93% 68%, rgba(242, 183, 86, 0.3) 0 2px, transparent 22px),
-    linear-gradient(180deg, rgba(25, 49, 51, 0.25), rgba(12, 34, 38, 0.42)),
-    var(--theme-art) center bottom / cover no-repeat;
-}
-.cultivation-status[data-theme='duskInk'] .stage-viewport {
-  background: rgba(22, 44, 46, 0.72);
-}
 .cultivation-status[data-theme='shanhai'] {
   border-color: color-mix(in srgb, var(--jade) 68%, #132d2d);
   box-shadow:
@@ -949,116 +925,92 @@ onBeforeUnmount(() => {
 .cultivation-status[data-theme='shanhai'] :deep(.story-copy) {
   text-shadow: none;
 }
-.cultivation-status[data-theme='shanhai'] :deep(.story-reader) {
-  box-shadow:
-    inset 0 0 70px rgba(72, 64, 45, 0.1),
-    inset 0 0 0 1px rgba(255, 250, 229, 0.2);
-}
-.cultivation-status[data-theme='shanhai'] :deep(.story-reader)::before {
-  background:
-    var(--reading-material),
-    var(--theme-art) center bottom / cover no-repeat;
-  opacity: 1;
-}
-.cultivation-status[data-theme='shanhai'] :deep(.story-scroll) {
-  background:
-    repeating-linear-gradient(2deg, transparent 0 5px, rgba(57, 66, 57, 0.025) 6px),
-    repeating-linear-gradient(88deg, transparent 0 7px, rgba(84, 66, 43, 0.018) 8px),
-    linear-gradient(rgba(216, 206, 181, 0.46), rgba(196, 191, 170, 0.5)),
-    linear-gradient(90deg, rgba(35, 79, 74, 0.07), transparent 12%, transparent 88%, rgba(35, 79, 74, 0.07)),
-    var(--theme-art) center bottom / cover no-repeat;
-  background-position:
-    0 0,
-    0 0,
-    0 0,
-    0 0,
-    center bottom;
-  background-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat;
-  background-size:
-    auto,
-    auto,
-    auto,
-    auto,
-    100% 68%;
-}
-.cultivation-status[data-theme='shanhai'] .stage-viewport {
-  background: rgba(198, 192, 170, 0.7);
-}
-.cultivation-status[data-theme='shanhai'] :deep(.portrait-caption) {
-  color: #f3ead7;
-  background: linear-gradient(to top, rgba(24, 49, 48, 0.92), rgba(34, 64, 61, 0.28) 62%, transparent);
-}
 .cultivation-status[data-theme='shanhai'] :deep(textarea::-webkit-scrollbar-button) {
   display: none;
 }
-.cultivation-status[data-theme='starAltar'] .frame-overlay {
-  opacity: 0.35;
-}
-.cultivation-status[data-theme='starAltar'] :deep(.story-reader)::before {
-  background: var(--reading-material);
-}
-.cultivation-status[data-theme='starAltar'] :deep(.story-scroll) {
-  background:
-    radial-gradient(circle at 82% 18%, rgba(81, 205, 190, 0.07), transparent 24%),
-    linear-gradient(90deg, rgba(2, 15, 23, 0.18), rgba(2, 15, 23, 0.48) 22% 78%, rgba(2, 15, 23, 0.2)),
-    linear-gradient(180deg, rgba(2, 15, 23, 0.28), rgba(1, 9, 15, 0.46)),
-    var(--theme-art) center / cover no-repeat;
-}
-.cultivation-status[data-theme='starAltar'] .stage-viewport {
-  background: rgba(2, 16, 24, 0.74);
-}
-.cultivation-status[data-theme='starAltar'] :deep(.tab-btn.active i) {
-  filter: drop-shadow(0 0 7px var(--jade));
-}
-.cultivation-status[data-theme='starAltar'] :deep(.stage-header)::after {
-  width: 140px;
-  background: linear-gradient(90deg, transparent, var(--jade), var(--gold), var(--jade), transparent);
-}
-.cultivation-status[data-theme='starAltar'] :deep(.portrait-stage) {
-  border-color: color-mix(in srgb, var(--jade) 28%, var(--line-subtle));
-  box-shadow:
-    0 12px 34px var(--stage-shadow),
-    0 0 24px color-mix(in srgb, var(--jade) 8%, transparent);
-}
 .cultivation-status[data-theme='peachPudding'] {
-  border-color: rgba(226, 152, 168, 0.55);
+  border-color: rgba(226, 146, 166, 0.56);
   box-shadow:
-    0 16px 46px rgba(176, 126, 120, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.85);
-}
-.cultivation-status[data-theme='peachPudding'] .stage-viewport {
-  background: rgba(255, 252, 248, 0.82);
+    0 16px 46px rgba(166, 110, 104, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 .cultivation-status[data-theme='peachPudding'] :deep(.story-copy) {
   text-shadow: none;
 }
 .cultivation-status[data-theme='peachPudding'] :deep(.crane-mark) {
-  filter: drop-shadow(0 2px 5px rgba(190, 120, 130, 0.25)) saturate(0.85);
+  filter: drop-shadow(0 2px 5px rgba(190, 120, 130, 0.24)) saturate(0.86);
 }
-.cultivation-status[data-theme='peachPudding'] :deep(.story-entry),
-.cultivation-status[data-theme='peachPudding'] :deep(.portrait-persona-card) {
-  box-shadow: var(--card-shadow);
-  border-color: rgba(224, 160, 174, 0.34);
+.cultivation-status[data-theme='peachPudding'] :deep(.stage-header) {
+  border-bottom-color: rgba(224, 146, 166, 0.34);
+  box-shadow:
+    0 4px 16px rgba(166, 110, 104, 0.1),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.72);
+}
+.cultivation-status[data-theme='peachPudding'] :deep(.tab-btn.active),
+.cultivation-status[data-theme='peachPudding'] :deep(.reading-mode-switch button.active),
+.cultivation-status[data-theme='peachPudding'] :deep(.interaction-segments button.active),
+.cultivation-status[data-theme='peachPudding'] :deep(.primary-command:not(.stop)) {
+  color: #5a3430;
+  border-color: rgba(222, 132, 156, 0.52);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78);
+}
+.cultivation-status[data-theme='peachPudding'] :deep(.tab-btn.active i),
+.cultivation-status[data-theme='peachPudding'] :deep(.primary-command:not(.stop) i) {
+  color: var(--gold);
 }
 .cultivation-status[data-theme='starrailGlass'] {
-  border-color: rgba(126, 176, 255, 0.34);
+  border-color: rgba(114, 186, 248, 0.38);
   box-shadow:
     0 22px 60px rgba(4, 8, 22, 0.62),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    inset 0 1px 0 rgba(214, 246, 255, 0.16);
 }
-.cultivation-status[data-theme='starrailGlass'] .stage-viewport {
-  background: rgba(12, 19, 38, 0.68);
+.cultivation-status[data-theme='starrailGlass'] :deep(.stage-header)::after {
+  width: 148px;
+  background: linear-gradient(90deg, transparent, var(--jade), #b49bff, var(--gold), transparent);
+  opacity: 0.72;
 }
 .cultivation-status[data-theme='starrailGlass'] :deep(.stage-header),
 .cultivation-status[data-theme='starrailGlass'] :deep(.tab-nav),
-.cultivation-status[data-theme='starrailGlass'] :deep(.command-dock),
-.cultivation-status[data-theme='starrailGlass'] :deep(.portrait-rail) {
-  backdrop-filter: blur(16px) saturate(1.22);
+.cultivation-status[data-theme='starrailGlass'] :deep(.command-dock) {
+  box-shadow: inset 0 1px 0 rgba(214, 246, 255, 0.1);
 }
-.cultivation-status[data-theme='starrailGlass'] :deep(.story-entry) {
+.cultivation-status[data-theme='starrailGlass'] :deep(.tab-btn.active) {
+  border-color: rgba(92, 225, 230, 0.38);
+  color: var(--jade);
+  box-shadow: inset 0 1px 0 rgba(214, 246, 255, 0.16);
+}
+.cultivation-status[data-theme='starrailGlass'] :deep(.tab-btn.active)::after {
+  background: linear-gradient(90deg, transparent, var(--jade) 20%, #b49bff 80%, transparent);
+}
+.cultivation-status[data-theme='velvetOpera'] {
+  border-color: rgba(232, 74, 111, 0.4);
   box-shadow:
-    var(--card-shadow),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    0 22px 60px rgba(5, 2, 8, 0.68),
+    inset 0 1px 0 rgba(237, 208, 157, 0.16);
+}
+.cultivation-status[data-theme='velvetOpera'] .frame-overlay {
+  opacity: 0.4;
+}
+.cultivation-status[data-theme='velvetOpera'] :deep(.stage-header)::after {
+  width: 152px;
+  background: linear-gradient(90deg, transparent, var(--jade), var(--gold), var(--jade), transparent);
+  opacity: 0.75;
+}
+.cultivation-status[data-theme='velvetOpera'] :deep(.tab-btn.active) {
+  border-color: rgba(232, 74, 111, 0.44);
+  box-shadow:
+    inset 0 1px 0 rgba(237, 208, 157, 0.18),
+    inset 0 -8px 18px rgba(232, 74, 111, 0.14);
+}
+.cultivation-status[data-theme='velvetOpera'] :deep(.primary-command:not(.stop)) {
+  border-color: rgba(237, 208, 157, 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(237, 208, 157, 0.2),
+    0 4px 14px rgba(232, 74, 111, 0.16);
+}
+.light-theme :deep(.portrait-backdrop-echo) {
+  filter: blur(12px) saturate(0.92) brightness(0.98);
+  opacity: 0.36;
 }
 
 .cultivation-status.immersive :deep(.stage-header) {
@@ -1090,8 +1042,8 @@ onBeforeUnmount(() => {
   padding: 0.8em 1em;
   border-block: 1px solid var(--line-subtle);
   border-inline-start: 2px solid color-mix(in srgb, var(--gold) 60%, var(--line-subtle));
-  border-radius: 0 6px 6px 0;
-  background: linear-gradient(105deg, color-mix(in srgb, var(--gold) 6%, var(--surface-inset)), var(--surface-inset));
+  border-radius: 0 var(--radius-sm, 6px) var(--radius-sm, 6px) 0;
+  background: linear-gradient(105deg, color-mix(in srgb, var(--gold) 8%, var(--choice-surface)), var(--choice-surface));
   color: var(--text-primary);
   font-family: inherit;
   font-size: inherit;
