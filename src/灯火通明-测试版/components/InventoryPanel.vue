@@ -3,6 +3,8 @@
     <section v-for="section in sections" :key="section.key" class="inventory-section">
       <div class="section-header">
         <div class="section-title"><i :class="section.icon"></i> {{ section.title }}</div>
+        <span class="section-rule" aria-hidden="true"></span>
+        <span class="section-count">{{ section.items.length }} 件</span>
       </div>
       <div v-if="section.items.length" class="items-list">
         <div
@@ -13,14 +15,19 @@
           tabindex="-1"
           :class="`tier-${item.tier}`"
         >
-          <div class="item-topline">
-            <div class="item-title-group">
-              <span class="item-name">{{ item.name }}</span
-              ><span class="item-rank">{{ item.rankLabel }}</span>
-            </div>
-            <span v-if="section.key !== 'treasure' || item.count > 1" class="item-count">×{{ item.count }}</span>
+          <div class="item-emblem" aria-hidden="true">
+            <i :class="item.icon"></i>
           </div>
-          <div class="item-desc">{{ item.description }}</div>
+          <div class="item-body">
+            <div class="item-topline">
+              <div class="item-title-group">
+                <span class="item-name">{{ item.name }}</span
+                ><span class="item-rank">{{ item.rankLabel }}</span>
+              </div>
+              <span v-if="section.key !== 'treasure' || item.count > 1" class="item-count">×{{ item.count }}</span>
+            </div>
+            <div class="item-desc">{{ item.description }}</div>
+          </div>
         </div>
       </div>
       <div v-else class="empty-hint">空空如也</div>
@@ -29,6 +36,7 @@
       <details class="spirit-stone-valuation">
         <summary class="section-header spirit-stone-summary" :title="'折算说明：' + stoneRateText">
           <span class="section-title"><i class="fa-solid fa-coins" aria-hidden="true"></i> 灵石</span>
+          <span class="section-rule" aria-hidden="true"></span>
           <span class="spirit-stone-tag">
             <span class="spirit-stone-valuation-label">折合下品</span>
             <strong>{{ formatNumber(getSpiritStoneTotal(store.本尊.灵石)) }}</strong>
@@ -94,6 +102,7 @@ interface ParsedInventoryItem {
   rankLabel: string;
   count: number;
   tier: ItemTier;
+  icon: string;
 }
 
 const store = useDataStore();
@@ -110,6 +119,20 @@ function resolveItemTier(rankRaw: string, isTreasure: boolean): ItemTier {
   if (/灵器|玄|中品/u.test(text)) return 'mystic';
   if (/法器|黄|下品/u.test(text)) return 'yellow';
   return isTreasure ? 'mystic' : 'mortal';
+}
+
+function resolveItemIcon(name: string, category: 'treasure' | 'ring' | 'misc'): string {
+  if (/符|箓|咒/u.test(name)) return 'fa-solid fa-scroll';
+  if (/丹|药|液|露|散|膏|酒|茶|果|髓/u.test(name)) return 'fa-solid fa-flask';
+  if (/图|卷|简|册|书|经|谱|诀|贴/u.test(name)) return 'fa-solid fa-map';
+  if (/印|玺|令|牌|章/u.test(name)) return 'fa-solid fa-stamp';
+  if (/剑|刀|刃|枪|戟|锥|针|刺/u.test(name)) return 'fa-solid fa-khanda';
+  if (/杖|木|竹|枝|藤|叶|花|莲|松|草/u.test(name)) return 'fa-solid fa-seedling';
+  if (/镜|珠|玉|石|晶|佩|环|镯|簪/u.test(name)) return 'fa-solid fa-gem';
+  if (/钟|鼎|炉|塔|瓶|壶|钵|匣|盒/u.test(name)) return 'fa-solid fa-gopuram';
+  if (category === 'treasure') return 'fa-solid fa-wand-sparkles';
+  if (category === 'misc') return 'fa-solid fa-feather-pointed';
+  return 'fa-solid fa-dice-d6';
 }
 
 function extractSectionItems(
@@ -131,6 +154,7 @@ function extractSectionItems(
         rankLabel: rankRaw || '凡',
         count,
         tier: resolveItemTier(rankRaw, category === 'treasure'),
+        icon: resolveItemIcon(name, category),
       };
     });
 }
@@ -182,20 +206,44 @@ function formatNumber(value: number): string {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
 }
 
 .section-title {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 14px;
-  font-weight: 600;
+  gap: 8px;
+  font:
+    600 16px 'Noto Serif SC',
+    'Songti SC',
+    STSong,
+    serif;
+  letter-spacing: 0.05em;
   color: var(--text-accent);
 
   i {
     color: var(--gold);
+    font-size: 14px;
   }
+}
+
+.section-rule {
+  flex: 1;
+  min-width: 24px;
+  height: 1px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 28%, var(--line-subtle)), transparent);
+}
+
+.section-count {
+  flex: none;
+  padding: 2px 9px;
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-pill, 999px);
+  background: color-mix(in srgb, var(--surface-raised) 68%, transparent);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 .spirit-stone-valuation {
@@ -204,7 +252,7 @@ function formatNumber(value: number): string {
 
 .spirit-stone-summary {
   padding: 2px 0;
-  border-radius: 5px;
+  border-radius: var(--radius-sm, 8px);
   list-style: none;
   cursor: pointer;
 
@@ -229,10 +277,12 @@ function formatNumber(value: number): string {
   justify-content: flex-end;
   gap: 6px;
   min-width: 0;
-  padding: 4px 10px;
-  border: 1px solid color-mix(in srgb, var(--gold) 28%, transparent);
-  border-radius: 6px;
-  background: linear-gradient(120deg, color-mix(in srgb, var(--gold) 7%, transparent), transparent);
+  padding: 4px 12px;
+  border: 1px solid color-mix(in srgb, var(--gold) 34%, var(--line-subtle));
+  border-radius: var(--radius-pill, 999px);
+  background:
+    linear-gradient(120deg, color-mix(in srgb, var(--gold) 10%, transparent), transparent),
+    color-mix(in srgb, var(--choice-surface) 88%, transparent);
   color: var(--gold);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -273,10 +323,12 @@ function formatNumber(value: number): string {
 
 .spirit-stone-conversion {
   margin-top: 10px;
-  padding: 10px 13px;
-  border: 1px solid color-mix(in srgb, var(--gold) 19%, transparent);
-  border-radius: 6px;
-  background: linear-gradient(100deg, color-mix(in srgb, var(--gold) 4%, transparent), transparent);
+  padding: 11px 14px;
+  border: 1px solid color-mix(in srgb, var(--gold) 24%, var(--line-subtle));
+  border-radius: var(--radius-md, 10px);
+  background:
+    linear-gradient(100deg, color-mix(in srgb, var(--gold) 6%, transparent), transparent),
+    var(--choice-surface);
 }
 
 .spirit-stone-rate {
@@ -312,7 +364,7 @@ function formatNumber(value: number): string {
 }
 
 .spirit-stone-balance {
-  --stone-color: var(--jade-soft);
+  --stone-color: var(--tier-earth, var(--jade-soft));
   --stone-tint: 8%;
   --stone-rim: 34%;
 
@@ -322,16 +374,17 @@ function formatNumber(value: number): string {
   flex-direction: column;
   gap: 17px;
   min-width: 0;
-  padding: 12px;
+  padding: 13px 14px;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--stone-color) var(--stone-rim), transparent);
-  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--stone-color) var(--stone-rim), var(--line-subtle));
+  border-radius: var(--radius-md, 10px);
   background:
-    linear-gradient(145deg, color-mix(in srgb, var(--stone-color) var(--stone-tint), transparent), transparent 65%),
-    linear-gradient(0deg, color-mix(in srgb, var(--surface-inset) 18%, transparent), transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--stone-color) 13%, transparent);
+    linear-gradient(145deg, color-mix(in srgb, var(--stone-color) var(--stone-tint), transparent), transparent 62%),
+    var(--choice-surface, var(--surface-inset));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--paper-highlight) 52%, transparent);
   transition:
     border-color 180ms ease,
+    transform 180ms ease,
     box-shadow 180ms ease;
 
   &::before,
@@ -362,15 +415,15 @@ function formatNumber(value: number): string {
   }
 
   &[data-grade='中品灵石'] {
-    --stone-color: var(--jade);
+    --stone-color: var(--tier-earth, var(--jade));
   }
 
   &[data-grade='上品灵石'] {
-    --stone-color: color-mix(in srgb, #b39ad8 80%, var(--text-primary));
+    --stone-color: var(--tier-mystic, #b39ad8);
   }
 
   &[data-grade='极品灵石'] {
-    --stone-color: var(--gold);
+    --stone-color: var(--tier-heaven, var(--gold));
   }
 
   &.is-empty {
@@ -402,10 +455,6 @@ function formatNumber(value: number): string {
     outline: 2px solid var(--stone-color);
     outline-offset: 3px;
   }
-}
-
-.light-theme .spirit-stone-balance[data-grade='上品灵石'] {
-  --stone-color: #77558f;
 }
 
 .spirit-stone-caption {
@@ -490,39 +539,81 @@ function formatNumber(value: number): string {
 .items-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
 .item-strip {
-  --tier-color: var(--text-secondary);
+  --tier-color: var(--tier-mortal, var(--text-secondary));
 
-  padding: 11px 14px;
-  border: 1px solid color-mix(in srgb, var(--line-subtle) 55%, transparent);
-  border-left: 2px solid color-mix(in srgb, var(--tier-color) 48%, transparent);
-  border-radius: 5px;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 12px 15px;
+  border: 1px solid color-mix(in srgb, var(--tier-color) 26%, var(--line-subtle));
+  border-left: 3px solid color-mix(in srgb, var(--tier-color) 74%, var(--line-strong));
+  border-radius: var(--radius-md, 10px);
   background:
-    linear-gradient(100deg, color-mix(in srgb, var(--tier-color) 4%, transparent), transparent 44%),
-    linear-gradient(90deg, color-mix(in srgb, var(--surface-inset) 24%, transparent), transparent);
+    radial-gradient(circle at 98% 0%, color-mix(in srgb, var(--tier-color) 8%, transparent), transparent 36%),
+    linear-gradient(115deg, color-mix(in srgb, var(--tier-color) 8%, transparent), transparent 60%),
+    var(--choice-surface, var(--surface-inset));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--paper-highlight) 52%, transparent);
+  transition:
+    border-color 170ms ease,
+    background 170ms ease,
+    transform 170ms ease,
+    box-shadow 170ms ease;
+
+  &:hover {
+    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--tier-color) 50%, var(--line-strong));
+    box-shadow:
+      0 9px 22px color-mix(in srgb, var(--stage-shadow) 18%, transparent),
+      inset 0 1px 0 color-mix(in srgb, var(--paper-highlight) 66%, transparent);
+  }
+
   &:focus {
-    outline: 1px solid var(--gold);
-    outline-offset: 3px;
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
   }
 
   &.tier-heaven {
-    --tier-color: var(--gold);
+    --tier-color: var(--tier-heaven, var(--gold));
   }
   &.tier-earth {
-    --tier-color: var(--jade);
+    --tier-color: var(--tier-earth, var(--jade));
   }
   &.tier-mystic {
-    --tier-color: var(--semantic-info);
+    --tier-color: var(--tier-mystic, var(--semantic-info));
   }
   &.tier-yellow {
-    --tier-color: var(--semantic-warning);
+    --tier-color: var(--tier-yellow, var(--semantic-warning));
   }
   &.tier-mortal {
-    --tier-color: var(--text-secondary);
+    --tier-color: var(--tier-mortal, var(--text-secondary));
   }
+}
+
+.item-emblem {
+  width: 34px;
+  height: 34px;
+  margin-top: 1px;
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--tier-color) 32%, transparent);
+  border-radius: var(--radius-sm, 8px);
+  background:
+    radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--tier-color) 18%, transparent), transparent 70%),
+    color-mix(in srgb, var(--tier-color) 9%, var(--surface-raised));
+  color: var(--tier-color);
+  font-size: 13px;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--paper-highlight) 42%, transparent);
+}
+
+.item-body {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
 }
 
 .item-topline {
@@ -535,46 +626,58 @@ function formatNumber(value: number): string {
 .item-title-group {
   min-width: 0;
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
 }
 
 .item-name {
-  font-size: 14px;
-  font-weight: 600;
+  font:
+    600 14.5px 'Noto Serif SC',
+    'Songti SC',
+    STSong,
+    serif;
+  letter-spacing: 0.025em;
   color: var(--text-primary);
 }
 
 .item-rank {
-  padding: 0 5px;
-  border-radius: 3px;
-  font-size: 11px;
+  padding: 1px 8px;
+  border: 1px solid color-mix(in srgb, var(--tier-color) 34%, transparent);
+  border-radius: var(--radius-pill, 999px);
+  font-size: 10.5px;
+  font-weight: 600;
   color: var(--tier-color);
-  background: color-mix(in srgb, var(--tier-color) 8%, transparent);
+  background: color-mix(in srgb, var(--tier-color) 11%, transparent);
 }
 
 .item-count {
   flex: none;
-  font-size: 12px;
+  padding: 1px 8px;
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-pill, 999px);
+  background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
+  font-size: 11.5px;
+  font-weight: 600;
   color: var(--gold-soft);
   font-variant-numeric: tabular-nums;
 }
 
 .item-desc {
-  margin-top: 5px;
-  font-size: 12px;
-  line-height: 1.6;
+  font-size: 12.5px;
+  line-height: 1.65;
   color: var(--text-secondary);
 }
 
 .empty-hint {
-  padding: 16px 0;
+  padding: 18px 14px;
+  border: 1px dashed var(--line-subtle);
+  border-radius: var(--radius-md, 10px);
+  background: color-mix(in srgb, var(--choice-surface) 45%, transparent);
   text-align: center;
   font-size: 12px;
-  font-style: italic;
   color: var(--text-secondary);
-  opacity: 0.65;
+  opacity: 0.78;
 }
 
 @media screen and (max-width: 480px) {
@@ -594,7 +697,15 @@ function formatNumber(value: number): string {
   }
 
   .item-strip {
-    padding: 9px 12px;
+    grid-template-columns: 30px minmax(0, 1fr);
+    gap: 9px;
+    padding: 10px 12px;
+  }
+
+  .item-emblem {
+    width: 30px;
+    height: 30px;
+    font-size: 11.5px;
   }
 
   .item-name {

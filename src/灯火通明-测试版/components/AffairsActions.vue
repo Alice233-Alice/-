@@ -238,8 +238,8 @@ summary {
   margin-top: 10px;
   padding: 13px;
   border: 1px solid var(--line-subtle);
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--surface-inset) 55%, transparent);
+  border-radius: var(--radius-md, 10px);
+  background: var(--choice-surface, color-mix(in srgb, var(--surface-inset) 55%, transparent));
 }
 .preferences-body label:last-child {
   grid-column: 1 / -1;
@@ -259,7 +259,7 @@ select {
   min-width: 0;
   padding: 6px;
   border: 1px solid var(--line-subtle);
-  border-radius: 3px;
+  border-radius: var(--radius-sm, 6px);
   background: var(--surface-inset);
   color: var(--text-primary);
   font: inherit;
@@ -476,18 +476,20 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 10px;
+  padding: 7px 12px;
   border: 1px solid var(--line-subtle);
-  border-radius: 3px;
-  background: transparent;
+  border-radius: var(--radius-pill, 999px);
+  background: color-mix(in srgb, var(--choice-surface) 74%, transparent);
   color: var(--text-secondary);
   font-size: 12px;
   line-height: 1.5;
   cursor: pointer;
+  transition: all 0.16s ease;
 }
 .quick-actions button:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--gold) 40%, var(--line-subtle));
   color: var(--gold);
+  background: var(--button-hover);
 }
 button:focus-visible,
 summary:focus-visible,

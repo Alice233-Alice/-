@@ -415,7 +415,7 @@ button:disabled {
   gap: 8px;
   padding: 9px 13px;
   border: 1px solid var(--line-subtle);
-  border-radius: 3px;
+  border-radius: var(--radius-pill, 999px);
   background: transparent;
   font-size: 12px;
   line-height: 1.5;
@@ -439,8 +439,8 @@ select:focus-visible {
   margin-top: 18px;
   padding: 18px;
   border: 1px solid var(--line-subtle);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--surface-inset) 65%, transparent);
+  border-radius: var(--radius-md, 10px);
+  background: var(--choice-surface, color-mix(in srgb, var(--surface-inset) 65%, transparent));
 }
 .field-label {
   display: grid;
@@ -453,7 +453,7 @@ textarea {
   box-sizing: border-box;
   padding: 10px 12px;
   border: 1px solid var(--line-subtle);
-  border-radius: 5px;
+  border-radius: var(--radius-sm, 8px);
   background: var(--surface);
   color: var(--text-primary);
   resize: vertical;
@@ -471,7 +471,7 @@ textarea {
 select {
   padding: 7px;
   border: 1px solid var(--line-subtle);
-  border-radius: 4px;
+  border-radius: var(--radius-sm, 6px);
   background: var(--surface-raised);
 }
 .seeking-note,
@@ -498,8 +498,10 @@ select {
   gap: 12px;
   padding: 18px 14px;
   border: 1px solid var(--line-subtle);
-  border-radius: 5px;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--surface-inset) 65%, transparent), transparent);
+  border-radius: var(--radius-md, 10px);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--gold) 6%, transparent), transparent 65%),
+    var(--choice-surface, color-mix(in srgb, var(--surface-inset) 65%, transparent));
   overflow-wrap: anywhere;
 }
 .proposal .eyebrow {
@@ -526,12 +528,12 @@ select {
   padding: 22px 18px;
   background: linear-gradient(
     120deg,
-    color-mix(in srgb, var(--gold) 4%, var(--surface-inset)),
-    color-mix(in srgb, var(--surface-inset) 55%, transparent)
+    color-mix(in srgb, var(--gold) 7%, var(--choice-surface)),
+    var(--choice-surface)
   );
   border: 1px solid color-mix(in srgb, var(--gold) 20%, var(--line-subtle));
-  border-radius: 6px;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gold) 8%, transparent);
+  border-radius: var(--radius-md, 10px);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--paper-highlight) 52%, transparent);
 }
 .current-heading h3 {
   margin-top: 7px;
@@ -544,9 +546,9 @@ select {
   color: var(--gold);
 }
 .journey-state {
-  padding: 3px 8px;
+  padding: 3px 10px;
   border: 1px solid color-mix(in srgb, var(--gold) 25%, transparent);
-  border-radius: 2px;
+  border-radius: var(--radius-pill, 999px);
 }
 .longing {
   margin-top: 16px;

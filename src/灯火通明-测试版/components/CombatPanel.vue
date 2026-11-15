@@ -64,7 +64,14 @@ const isInRecovery = computed(() => {
 
   const burdens = props.combatState?.负荷;
   const burdened = burdens?.真元 !== '充盈' || burdens?.神识 !== '澄明' || burdens?.肉身 !== '无恙';
-  const battleAftermath = props.combatState?.阶段 === '余波';
+  const recentResult = props.combatState?.最近战果;
+  const hasBattleResult =
+    recentResult != null &&
+    (recentResult.结果 !== '无' ||
+      (recentResult.代价?.length ?? 0) > 0 ||
+      (recentResult.后患?.length ?? 0) > 0 ||
+      Boolean(recentResult.达成?.trim()));
+  const battleAftermath = props.combatState?.阶段 === '余波' && hasBattleResult;
   const tribAftermath = (props.tribulationState?.劫力承受 ?? 100) < 100;
   const usedProtection = (props.tribulationState?.已用护道?.length ?? 0) > 0;
   const recentTribResult = props.tribulationState?.上次渡劫结果 != null && props.tribulationState.上次渡劫结果 !== '无';

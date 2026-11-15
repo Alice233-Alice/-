@@ -699,11 +699,12 @@ button:focus-visible,
   gap: 8px;
   padding: 5px 10px 5px 5px;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: var(--radius-sm, 8px);
   color: var(--companion-muted);
   background: transparent;
   transition:
     color 0.18s,
+    background 0.18s,
     border-color 0.18s;
 }
 .roster-chip:hover {
@@ -826,7 +827,7 @@ button:focus-visible,
   display: grid;
   place-items: center;
   border: 1px solid color-mix(in srgb, var(--gold) 35%, var(--line-subtle));
-  border-radius: 3px;
+  border-radius: var(--radius-md, 8px);
   color: var(--romance);
   background: var(--romance-faint);
 }
@@ -961,13 +962,13 @@ button:focus-visible,
   min-width: 0;
   flex: 1;
   min-height: 36px;
-  padding: 7px 10px;
+  padding: 7px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
   border: 1px solid var(--romance-line);
-  border-radius: 6px;
+  border-radius: var(--radius-sm, 8px);
   color: var(--text-primary);
   background: var(--romance-faint);
   font-size: 12px;
@@ -1159,11 +1160,11 @@ button:focus-visible,
   gap: 6px;
 }
 .skill-tags span {
-  padding: 3px 7px;
+  padding: 3px 9px;
   border: 1px solid color-mix(in srgb, var(--jade) 26%, var(--line-subtle));
-  border-radius: 3px;
+  border-radius: var(--radius-pill, 999px);
   color: var(--jade);
-  background: color-mix(in srgb, var(--jade) 5%, transparent);
+  background: color-mix(in srgb, var(--jade) 8%, transparent);
   font-size: 11px;
   line-height: 1.5;
 }
@@ -1307,7 +1308,7 @@ button:focus-visible,
   max-height: calc(100% - 32px);
   padding: 22px;
   border: 1px solid var(--romance-line);
-  border-radius: 8px;
+  border-radius: var(--radius-lg, 12px);
   color: var(--text-primary);
   background: var(--surface);
   box-shadow: 0 16px 48px color-mix(in srgb, var(--stage-shadow) 45%, transparent);

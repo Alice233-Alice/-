@@ -135,27 +135,47 @@ export const getBurdenTone = (value: string): BurdenTone => {
   return inferredTone ?? 'strained';
 };
 
+export const getBurdenSegments = (tone: BurdenTone): number => {
+  const map: Record<BurdenTone, number> = {
+    clear: 4,
+    steady: 3,
+    strained: 2,
+    critical: 1,
+  };
+  return map[tone];
+};
+
+export const getBurdenStatusLabel = (tone: BurdenTone): string => {
+  const map: Record<BurdenTone, string> = {
+    clear: '安然',
+    steady: '微耗',
+    strained: '吃紧',
+    critical: '危殆',
+  };
+  return map[tone];
+};
+
 export const getTribulationTypeColor = (type: string) => {
   const colors: Record<string, string> = {
-    无: '#888888',
-    雷劫: '#8844ff',
-    心劫: '#ff44aa',
-    天劫: '#ffdd00',
-    情劫: '#ff6b9d',
-    因果劫: '#44aaff',
-    红尘劫: '#ff8844',
-    轮回劫: '#44ffaa',
+    无: 'var(--text-secondary)',
+    雷劫: 'var(--tier-mystic, var(--semantic-info))',
+    心劫: 'var(--semantic-relation)',
+    天劫: 'var(--tier-heaven, var(--gold))',
+    情劫: 'var(--semantic-relation)',
+    因果劫: 'var(--semantic-info)',
+    红尘劫: 'var(--tier-yellow, var(--semantic-warning))',
+    轮回劫: 'var(--tier-earth, var(--jade))',
   };
-  return colors[type] || '#888888';
+  return colors[type] || 'var(--tier-mystic, var(--gold))';
 };
 
 export const getTribulationLevelColor = (level: string) => {
   const colors: Record<string, string> = {
-    无: '#888888',
-    小劫: '#44aa44',
-    中劫: '#ffcc00',
-    大劫: '#ff8800',
-    天罚: '#ff0000',
+    无: 'var(--text-secondary)',
+    小劫: 'var(--tier-earth, var(--jade))',
+    中劫: 'var(--tier-yellow, var(--semantic-warning))',
+    大劫: 'var(--tier-heaven, var(--gold))',
+    天罚: 'var(--semantic-danger)',
   };
-  return colors[level] || '#888888';
+  return colors[level] || 'var(--gold)';
 };

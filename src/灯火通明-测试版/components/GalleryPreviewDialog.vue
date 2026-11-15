@@ -99,6 +99,7 @@ const previewThemeStyles = computed(() => {
     '--button-bg': colors.buttonBg,
     '--button-active': colors.buttonActive,
     '--button-hover': colors.buttonHover,
+    '--portrait-scrim': colors.portraitScrim,
     '--preview-material': materials.stage,
     '--radius-sm': tokens.radiusSm,
     '--radius-md': tokens.radiusMd,
@@ -158,7 +159,7 @@ onBeforeUnmount(() => {
   padding: 14px;
   overflow: hidden;
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-lg, 12px);
   background: var(--preview-material), var(--surface-raised);
   box-shadow: 0 28px 80px var(--stage-shadow);
 }
@@ -182,7 +183,7 @@ onBeforeUnmount(() => {
   display: inline-grid;
   place-items: center;
   border: 1px solid var(--line-subtle);
-  border-radius: 6px;
+  border-radius: var(--radius-sm, 8px);
   color: var(--text-accent);
   background: var(--button-bg);
   cursor: pointer;
@@ -199,16 +200,16 @@ onBeforeUnmount(() => {
   min-height: 30px;
   padding: 5px 12px;
   border: 1px solid var(--line-subtle);
-  border-radius: 5px;
+  border-radius: var(--radius-pill, 999px);
   color: var(--text-secondary);
   background: var(--surface-inset);
   cursor: pointer;
 }
 
 .preview-character-tabs button.active { border-color: var(--line-strong); color: var(--gold); background: var(--button-active); }
-.preview-media { position: relative; min-width: 0; min-height: 0; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--line-subtle); border-radius: 6px; background: var(--surface-inset); }
+.preview-media { position: relative; min-width: 0; min-height: 0; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--line-subtle); border-radius: var(--radius-md, 10px); background: var(--surface-inset); }
 .preview-image { display: block; min-width: 0; min-height: 0; width: 100%; height: 100%; object-fit: contain; object-position: center; }
-.preview-thought { position: absolute; right: 12px; bottom: 12px; left: 12px; padding: 32px 14px 12px; color: #f4eee5; background: linear-gradient(to top, rgba(5, 7, 10, 0.94), transparent); text-align: center; }
+.preview-thought { position: absolute; right: 12px; bottom: 12px; left: 12px; padding: 32px 14px 12px; color: var(--text-primary); background: var(--portrait-scrim); text-align: center; }
 .preview-actions { justify-content: center; gap: 6px; }
 .preview-close:hover, .preview-actions button:hover { border-color: var(--line-strong); color: var(--gold); background: var(--button-hover); }
 .preview-fade-enter-active, .preview-fade-leave-active { transition: opacity 0.2s ease; }

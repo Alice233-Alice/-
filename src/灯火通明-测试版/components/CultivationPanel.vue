@@ -562,11 +562,13 @@ async function saveArchive(): Promise<void> {
   gap: 12px;
   padding: 12px 14px;
   border: 1px solid var(--line-subtle);
-  border-radius: 9px;
+  border-radius: var(--radius-md, 10px);
   background:
     linear-gradient(125deg, color-mix(in srgb, var(--surface-raised) 82%, transparent), transparent 72%),
-    color-mix(in srgb, var(--surface) 88%, transparent);
-  box-shadow: 0 8px 22px color-mix(in srgb, var(--stage-shadow) 18%, transparent);
+    var(--choice-surface, color-mix(in srgb, var(--surface) 88%, transparent));
+  box-shadow:
+    0 8px 22px color-mix(in srgb, var(--stage-shadow) 18%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--paper-highlight) 50%, transparent);
 }
 
 .foundation-icon {
@@ -759,9 +761,9 @@ async function saveArchive(): Promise<void> {
   align-items: center;
   gap: 7px;
   min-height: 28px;
-  padding: 4px 10px;
+  padding: 4px 12px;
   border: 1px solid color-mix(in srgb, var(--gold) 34%, var(--line-subtle));
-  border-radius: 4px;
+  border-radius: var(--radius-pill, 999px);
   color: var(--text-accent);
   background: color-mix(in srgb, var(--surface-raised) 84%, transparent);
   font-size: 12px;

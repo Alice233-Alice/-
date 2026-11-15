@@ -293,9 +293,10 @@ watch(
   line-height: 1.8;
   color: var(--text-secondary);
   font-size: 14px;
-  background: var(--surface-inset);
+  background: var(--choice-surface, var(--surface-inset));
   border: 1px solid var(--line-subtle);
-  border-radius: 6px;
+  border-radius: var(--radius-md, 10px);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--paper-highlight) 48%, transparent);
 }
 .brief-desc i {
   color: var(--gold);
@@ -373,16 +374,19 @@ h2 > span {
   padding: 16px;
   margin-bottom: 12px;
   border: 1px solid color-mix(in srgb, var(--line-subtle) 80%, transparent);
-  border-radius: 6px;
-  background: linear-gradient(115deg, color-mix(in srgb, var(--surface-inset) 62%, transparent), transparent 85%);
+  border-radius: var(--radius-md, 10px);
+  background:
+    linear-gradient(115deg, color-mix(in srgb, var(--gold) 5%, transparent), transparent 64%),
+    var(--choice-surface, color-mix(in srgb, var(--surface-inset) 62%, transparent));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--paper-highlight) 50%, transparent);
   overflow-wrap: anywhere;
 }
 .ledger-card.tracked {
-  border-left: 2px solid color-mix(in srgb, var(--gold) 65%, var(--line-subtle));
+  border-left: 3px solid color-mix(in srgb, var(--gold) 72%, var(--line-strong));
   background: linear-gradient(
     115deg,
-    color-mix(in srgb, var(--gold) 4%, var(--surface-inset)),
-    color-mix(in srgb, var(--surface-inset) 40%, transparent)
+    color-mix(in srgb, var(--gold) 10%, var(--choice-surface)),
+    var(--choice-surface)
   );
 }
 .ledger-card.tracked h3 {
@@ -413,9 +417,10 @@ h3 {
 }
 .type-label {
   flex: none;
-  padding: 2px 6px;
-  border: 1px solid color-mix(in srgb, var(--gold) 20%, transparent);
-  border-radius: 2px;
+  padding: 2px 9px;
+  border: 1px solid color-mix(in srgb, var(--gold) 28%, transparent);
+  border-radius: var(--radius-pill, 999px);
+  background: color-mix(in srgb, var(--gold) 9%, transparent);
   color: var(--gold);
   font-size: 11px;
   white-space: nowrap;
@@ -457,9 +462,9 @@ h3 {
   align-items: center;
   gap: 6px;
   margin-left: auto;
-  padding: 5px 8px;
+  padding: 4px 10px;
   border: 1px solid var(--line-subtle);
-  border-radius: 3px;
+  border-radius: var(--radius-pill, 999px);
   color: var(--text-secondary);
   background: transparent;
   font-size: 11px;
