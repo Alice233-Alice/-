@@ -50,8 +50,8 @@ test('cancellation during Vertex cooldown stops inference without retry or logou
  await runAdapter(p,p.models[0],{model,input:'fixture'},e=>events.push(e),controller.signal,{signatures:new SignatureStore(temp()),vertexAuth:{getToken:async()=> 'token'} as any,fetcher:async()=>{calls++;return error(429);},sleep:async(_ms,signal)=>{controller.abort();signal.throwIfAborted();}});
  assert.equal(calls,1);assert(!events.some(e=>e.type==='response.failed'||e.type==='response.completed'||e.method));
 });
-test('in-stream errors retry only before model content; partial text/tools and truncated streams never replay',async()=>{
- let calls=0;const early=await run(async()=>++calls===1?stream([{error:{code:503,status:'UNAVAILABLE',message:'Overload'}}]):success());assert.equal(calls,2);assert.equal(early.events.at(-1)!.type,'response.completed');
+test('accepted Vertex streams never replay, including in-stream errors before content',async()=>{
+ let calls=0;const early=await run(async()=>{calls++;return stream([{error:{code:503,status:'UNAVAILABLE',message:'Overload'}}]);});assert.equal(calls,1);assert.equal(early.events.at(-1)!.type,'response.failed');assert.equal(early.diagnostics[0].accepted,true);
  const tool={type:'function',name:'fixture_tool',parameters:{type:'object',properties:{}}},wire=bindings([tool])[0].wireName;
  for(const part of [{text:'partial'},{functionCall:{name:wire,args:{}},thoughtSignature:'partial-signature'},{thought:true,text:'private thinking'}]){
   calls=0;const result=await run(async()=>{calls++;return stream([{candidates:[{content:{parts:[part]}}]},{error:{code:503,status:'UNAVAILABLE'}}]);},{},{model,input:'fixture',tools:[tool]});assert.equal(calls,1);assert.equal(result.events.at(-1)!.type,'response.failed');
@@ -103,11 +103,11 @@ test('text-only Vertex requests explicitly disable tools and reject a provider t
 test('Vertex streaming deadlines close a stalled connection and never replay partial output',async()=>{
  let count=0;const server=http.createServer((_req,res)=>{count++;res.writeHead(200,{'content-type':'text/event-stream'});res.write('data: '+JSON.stringify({candidates:[{content:{parts:[{text:'partial'}]}}]})+'\n\n');});
  await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));
- try{const result=await run(async(_url:any,opts:any)=>fetch(`http://127.0.0.1:${(server.address() as any).port}`,opts),{idleTimeoutMs:30,headerTimeoutMs:1000});assert.equal(count,1);assert.match(result.events.at(-1)!.response.error.message,/NETWORK_ERROR/);}
+ try{const result=await run(async(_url:any,opts:any)=>fetch(`http://127.0.0.1:${(server.address() as any).port}`,opts),{idleTimeoutMs:30,headerTimeoutMs:1000});assert.equal(count,1);assert.match(result.events.at(-1)!.response.error.message,/LOCAL_TIMEOUT/);}
  finally{server.closeAllConnections();await new Promise<void>(r=>server.close(()=>r()));}
 });
-test('Vertex header deadlines abort and retry a stalled server with a bounded attempt count',async()=>{
+test('explicit Vertex header deadlines abort once without replaying an uncertain request',async()=>{
  let count=0;const server=http.createServer(()=>{count++;});await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));
- try{const result=await run(async(_url:any,opts:any)=>fetch(`http://127.0.0.1:${(server.address() as any).port}`,opts),{headerTimeoutMs:50});assert.equal(count,3);assert.equal(result.delays.length,2);assert.match(result.events.at(-1)!.response.error.message,/NETWORK_ERROR/);}
+ try{const result=await run(async(_url:any,opts:any)=>fetch(`http://127.0.0.1:${(server.address() as any).port}`,opts),{headerTimeoutMs:50});assert.equal(count,1);assert.equal(result.delays.length,0);assert.match(result.events.at(-1)!.response.error.message,/LOCAL_TIMEOUT/);assert(!result.events.at(-1)!.response.error.message.includes('HTTP 503'));}
  finally{server.closeAllConnections();await new Promise<void>(r=>server.close(()=>r()));}
 });

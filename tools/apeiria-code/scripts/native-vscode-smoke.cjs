@@ -98,11 +98,15 @@ if(require.main===module)(async()=>{
         assert.ok(['fixture-native-a','fixture-native-b'].includes(body.model),'known fixture model');
         assert.equal(req.headers.authorization,undefined,'no official or local bridge authorization reaches fixture upstream');
         requests.push({receivedAt:Date.now(),model:body.model,inputItems:body.input?.length,instructionLength:body.instructions?.length||0,tools:body.tools?.length||0,toolTypes:(body.tools||[]).map(tool=>({type:tool.type,name:tool.name,tools:tool.tools?.map(item=>({type:item.type,name:item.name}))})),authorizationPresent:!!req.headers.authorization,...(process.argv.includes('--legacy-fixture')?{lastUserText}:{} )});writeRequests();
+        if(process.argv.includes('--continue-fixture')){requests.at(-1).continuationUserPrompts=body.input.filter(item=>item.role==='user'&&/APEIRIA_CONTINUE_(?:FAIL|STOP)/.test(JSON.stringify(item.content))).map(item=>JSON.stringify(item.content));writeRequests();}
         if(process.argv.includes('--retry-fixture')&&requests.length<=2){const status=requests.length===1?429:503;requests.at(-1).simulatedStatus=status;writeRequests();res.writeHead(status,{'content-type':'application/json','retry-after':'1'});res.end(JSON.stringify({error:{code:status===429?'rate_limit_exceeded':'server_error',message:'Local capacity retry fixture'}}));return;}
         if(process.argv.includes('--legacy-fixture')&&lastUserText.includes('HISTORY_NETWORK_FAILURE')){res.writeHead(503,{'content-type':'application/json'});res.end('{"error":{"message":"Simulated history network interruption"}}');return;}
         res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache'});
         const emitter=new ResponseEmitter(body.model,event=>res.write('event: '+event.type+'\ndata: '+JSON.stringify(event)+'\n\n'));
-        emitter.start();emitter.text('Apeiria native UI fixture reply');emitter.finish({input_tokens:42,output_tokens:8,total_tokens:50});res.end();
+        emitter.start();
+        if(process.argv.includes('--continue-fixture')&&requests.length===1){emitter.text('Apeiria interrupted partial reply');emitter.fail('Vertex 请求失败（HTTP 503 / NETWORK_ERROR，已尝试 1 次）。Google 连接超时或中断。');res.end();return;}
+        if(process.argv.includes('--continue-fixture')&&requests.length===3){emitter.text('Apeiria stoppable partial reply');return;}
+        emitter.text('Apeiria native UI fixture reply');emitter.finish({input_tokens:42,output_tokens:8,total_tokens:50});res.end();
       }catch(error){requests.push({error:error.message});writeRequests();if(!res.headersSent)res.writeHead(500,{'content-type':'application/json'});res.end(JSON.stringify({error:{message:error.message}}));}
     });
     await new Promise((resolve,reject)=>{fixtureServer.once('error',reject);fixtureServer.listen(0,'127.0.0.1',resolve);});
@@ -134,7 +138,14 @@ if(require.main===module)(async()=>{
   if(installed){
     const own=path.join(testRoot,'extensions',ID+'-'+JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version);fs.mkdirSync(own,{recursive:true});fs.copyFileSync(path.join(root,'package.json'),path.join(own,'package.json'));
     const dist=path.join(own,'dist');if(fs.existsSync(dist)&&fs.lstatSync(dist).isSymbolicLink()){if(path.resolve(fs.realpathSync(dist))!==path.resolve(path.join(root,'dist')))throw Error('Unexpected installed test bundle target.');fs.unlinkSync(dist);}
-    fs.cpSync(path.join(root,'dist'),dist,{recursive:true});for(const folder of ['engine','native','media'])junction(path.join(own,folder),path.join(root,folder));
+    fs.cpSync(path.join(root,'dist'),dist,{recursive:true});for(const folder of ['engine','media'])junction(path.join(own,folder),path.join(root,folder));
+    // Real installed webviews load physical files. Keep that layout in this
+    // fixture so VS Code's resource allowlist does not cross a native junction.
+    const nativeCopy=path.join(own,'native'),nativeSource=path.join(root,'native');
+    if(!path.resolve(nativeCopy).startsWith(path.resolve(testRoot)+path.sep))throw Error('Native fixture copy escaped its test directory.');
+    if(fs.existsSync(nativeCopy)&&fs.lstatSync(nativeCopy).isSymbolicLink()){if(path.resolve(fs.realpathSync(nativeCopy))!==path.resolve(nativeSource))throw Error('Unexpected native fixture junction.');fs.unlinkSync(nativeCopy);}
+    const provenance=path.join(nativeCopy,'provenance.json');
+    if(!fs.existsSync(provenance)||fs.readFileSync(provenance,'utf8')!==fs.readFileSync(path.join(nativeSource,'provenance.json'),'utf8'))fs.cpSync(nativeSource,nativeCopy,{recursive:true});
     developmentPath=path.join(testRoot,'runner-extension');fs.mkdirSync(developmentPath,{recursive:true});
     fs.writeFileSync(path.join(developmentPath,'package.json'),JSON.stringify({name:'native-test-runner',publisher:'ayanami-test',version:'0.0.1',engines:{vscode:'^1.96.2'},main:'index.cjs'}));fs.writeFileSync(path.join(developmentPath,'index.cjs'),'exports.activate=()=>{};');
   }

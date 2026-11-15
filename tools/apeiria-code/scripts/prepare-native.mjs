@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {isolateNativeName,nativeContainerId} from '../src/native-names.ts';
+import {canResumeProviderErrorMessage} from '../src/native-resume-policy.ts';
 
 export const supportedNativeVersion='26.1021.22027';
 export const nativeProfileMenu='webview/assets/profile-dropdown-items-31555d8c5bbd.js';
@@ -11,6 +12,7 @@ export const nativeMessageBus='webview/assets/message-bus-4113ba7287d7.js';
 export const nativeHostServices='webview/assets/initialize-app-host-services.extension-f722db488e05.js';
 export const nativeConversationState='webview/assets/src-622b307a9baf.js';
 export const nativeConversationUi='webview/assets/local-conversation-thread-a37d62aef644.js';
+export const nativeComposerContent='webview/assets/composer-content-8ab21f1a1982.js';
 const digest=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 
 function mapContributions(value){
@@ -73,6 +75,12 @@ export function patchNativeConversationState(source){
   return replaceExactlyOnce(patched,'e.sessionId=a.sessionId,e.paginatedHistory={itemsBackwardsCursor:s}','e.historyMode=a.historyMode,e.sessionId=a.sessionId,e.paginatedHistory={itemsBackwardsCursor:s}','edited history contract');
 }
 export function patchNativeConversationUi(source){return replaceExactlyOnce(source,'V=mt(`1937538638`)','V=!0','earlier message editing');}
+
+/** Keep the native empty-turn resume, including its draft checks and duplicate-click guard. */
+export function patchNativeComposerContinuation(source){
+  const patched=replaceExactlyOnce(source,'r===`other`&&!zP.test(i)&&RP.test(i)','r===`other`&&(!zP.test(i)&&RP.test(i)||canResumeProviderErrorMessage(i))','provider interrupted-task resume');
+  return patched+'\n'+canResumeProviderErrorMessage.toString()+'\n';
+}
 
 /** Retain RPC semantics for platform values crossing this private VM boundary. */
 export function patchNativeRpc(source){
@@ -181,9 +189,9 @@ export function prepareNative(sourceRoot,targetRoot){
   const hostOriginal=fs.readFileSync(path.join(source,'out/extension.js'),'utf8');
   const modelsOriginal=fs.readFileSync(path.join(source,nativeModelsQuery),'utf8');
   const servicesOriginal=fs.readFileSync(path.join(source,nativeHostServices),'utf8');
-  const conversationOriginal=fs.readFileSync(path.join(source,nativeConversationState),'utf8'),conversationUiOriginal=fs.readFileSync(path.join(source,nativeConversationUi),'utf8');
+  const conversationOriginal=fs.readFileSync(path.join(source,nativeConversationState),'utf8'),conversationUiOriginal=fs.readFileSync(path.join(source,nativeConversationUi),'utf8'),composerOriginal=fs.readFileSync(path.join(source,nativeComposerContent),'utf8');
   const profilePatched=patchNativeProfileMenu(profileOriginal),hostPatched=patchNativeHost(hostOriginal),modelsPatched=patchNativeModelQueries(modelsOriginal),servicesPatched=patchNativeOfflineEvaluations(servicesOriginal);
-  const conversationPatched=patchNativeConversationState(conversationOriginal),conversationUiPatched=patchNativeConversationUi(conversationUiOriginal);
+  const conversationPatched=patchNativeConversationState(conversationOriginal),conversationUiPatched=patchNativeConversationUi(conversationUiOriginal),composerPatched=patchNativeComposerContinuation(composerOriginal);
   // Verify every planned source and patch before creating or modifying the destination.
   for(const relative of ['out','webview','resources','syntaxes','LICENSE.md','package.json',nativeMessageBus])if(!fs.existsSync(path.join(source,relative)))throw Error('Native source is incomplete: '+relative);
   fs.mkdirSync(target,{recursive:true});
@@ -204,6 +212,7 @@ export function prepareNative(sourceRoot,targetRoot){
     else if(normalized===nativeHostServices)after=Buffer.from(servicesPatched);
     else if(normalized===nativeConversationState)after=Buffer.from(conversationPatched);
     else if(normalized===nativeConversationUi)after=Buffer.from(conversationUiPatched);
+    else if(normalized===nativeComposerContent)after=Buffer.from(composerPatched);
     else if(normalized==='out/extension.js')after=Buffer.from(hostPatched);
     else if(normalized==='syntaxes/starlark.tmLanguage.json'){
       const grammar=JSON.parse(before.toString('utf8'));

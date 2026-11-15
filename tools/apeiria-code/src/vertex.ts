@@ -1,13 +1,13 @@
 import type {Json,Provider} from './config.ts';
 import {VertexAuth} from './auth.ts';
-import {request} from './network.ts';
+import {request,requestStreaming} from './network.ts';
 import {sseEvents} from './sse.ts';
 import {ResponseEmitter,SignatureStore,toGemini} from './conversion.ts';
 import {applyReasoning} from './reasoning.ts';
-import {VertexFailure,googleFailure,readGoogleFailure,retryDelay,networkFailure,abortableDelay} from './vertex-errors.ts';
+import {VertexFailure,VertexTimeout,googleFailure,readGoogleFailure,retryDelay,networkFailure,abortableDelay} from './vertex-errors.ts';
 import type {VertexMeter} from './vertex-billing.ts';
 
-export interface VertexDiagnostic {model:string;attempt:number;status:number;googleStatus:string;retryInMs:number|null;fields:string[];detail:string;partial:boolean;}
+export interface VertexDiagnostic {model:string;attempt:number;status:number;googleStatus:string;retryInMs:number|null;fields:string[];detail:string;partial:boolean;accepted:boolean;elapsedMs:number;}
 export interface VertexDependencies {
   fetcher?:typeof request;vertexAuth?:VertexAuth;signatures:SignatureStore;
   sleep?:(ms:number,signal:AbortSignal)=>Promise<void>;random?:()=>number;
@@ -26,33 +26,36 @@ export async function runVertex(provider:Provider,model:string,body:Json,emitter
   const limit=provider.modelMetadata?.[model]?.maxOutputTokens;
   const scope=vertexScope(provider,model),converted=toGemini(limit?{...body,max_output_tokens:Math.min(body.max_output_tokens||limit,limit)}:body,deps.signatures,scope);
   applyReasoning(provider,model,body,converted.request);
-  const fetcher=deps.fetcher||request,auth=deps.vertexAuth||new VertexAuth(fetcher),sleep=deps.sleep||abortableDelay;
+  const fetcher=deps.fetcher||requestStreaming,auth=deps.vertexAuth||new VertexAuth(request),sleep=deps.sleep||abortableDelay;
   const payload=JSON.stringify(converted.request);
   let retries=0,attempts=0,refreshed=false;
   while(true){
     signal.throwIfAborted();attempts++;
     const controller=new AbortController(),linked=AbortSignal.any([signal,controller.signal]);
-    let timer:ReturnType<typeof setTimeout>|undefined,partial=false,token='',billing:VertexMeter|undefined,billingCompleted=false;
+    let timer:ReturnType<typeof setTimeout>|undefined,partial=false,token='',billing:VertexMeter|undefined,billingCompleted=false,httpRejected=false,accepted=false;
+    const attemptStarted=performance.now();
     const meter=(action:(value:VertexMeter)=>void)=>{try{if(billing)action(billing);}catch{}};
-    const watch=(ms:number)=>{clearTimeout(timer);timer=setTimeout(()=>controller.abort(new DOMException('Vertex response timeout','TimeoutError')),ms);timer.unref();};
+    const watch=(ms:number,phase:VertexTimeout['phase'])=>{clearTimeout(timer);if(ms>0){timer=setTimeout(()=>controller.abort(new VertexTimeout(phase,ms)),ms);timer.unref();}};
     try{
-      watch(deps.headerTimeoutMs??300000);
+      watch(deps.headerTimeoutMs??0,'headers');
       token=await auth.getToken(provider,linked);
       try{billing=deps.onVertexAttempt?.();}catch{}
       const response=await fetcher(vertexUrl(provider,model),{method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},body:payload,signal:linked});
       meter(value=>value.response(response.status));
       if(!response.ok){
+        httpRejected=true;
         // Keep the watchdog active while reading bounded error bodies.
         const failure=await readGoogleFailure(response,[token,provider.project||'']);
         if(failure.status===401&&!refreshed){auth.invalidate(provider);refreshed=true;continue;}
         throw failure;
       }
-      // Thinking may delay the first byte after HTTP headers. Heartbeats count
-      // as activity too; use a shorter idle deadline only after bytes arrive.
-      watch(deps.headerTimeoutMs??300000);
+      accepted=true;
+      // Kilo only adds chunk deadlines when explicitly configured. Long Gemini
+      // thinking can remain silent; an accepted stream is never auto-replayed.
+      watch(deps.headerTimeoutMs??0,'first-byte');
       let usage:Json|undefined,received=false,finished=false;
       const parts:Json[]=[];
-      const monitored={async *[Symbol.asyncIterator](){for await(const chunk of response.body){watch(deps.idleTimeoutMs??120000);yield chunk;}}};
+      const monitored={async *[Symbol.asyncIterator](){for await(const chunk of response.body){watch(deps.idleTimeoutMs??0,'stream-idle');yield chunk;}}};
       for await(const event of sseEvents(monitored)){
         if(event.usageMetadata)meter(value=>value.observe(event.usageMetadata));
         if(event.error)throw googleFailure(event,Number(event.error.code)||500,undefined,[token,provider.project||'']);
@@ -86,8 +89,8 @@ export async function runVertex(provider:Provider,model:string,body:Json,emitter
       const failure=error instanceof VertexFailure?error:error instanceof SyntaxError?new VertexFailure(503,'INVALID_STREAM','Google 返回了不完整的流数据。'):networkFailure(controller.signal.aborted?controller.signal.reason:error);
       if(!failure)throw error;
       const delay=retryDelay(retries,failure,deps.random?.()??Math.random());
-      const retry=failure.retryable&&!partial&&retries<2&&delay<=30000;
-      try{deps.onDiagnostic?.({model:body.model,attempt:attempts,status:failure.status,googleStatus:failure.googleStatus,fields:failure.fields,detail:failure.detail,retryInMs:retry?delay:null,partial});}catch{}
+      const retry=httpRejected&&failure.retryable&&!partial&&retries<2&&delay<=30000;
+      try{deps.onDiagnostic?.({model:body.model,attempt:attempts,status:failure.status,googleStatus:failure.googleStatus,fields:failure.fields,detail:failure.detail,retryInMs:retry?delay:null,partial,accepted,elapsedMs:Math.round(performance.now()-attemptStarted)});}catch{}
       if(!retry)throw new Error(failure.display(attempts));
       retries++;
       clearTimeout(timer);controller.abort();

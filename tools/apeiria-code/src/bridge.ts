@@ -5,7 +5,7 @@ import zlib from 'node:zlib';
 import type {Json} from './config.ts';
 import {resolveModel} from './config.ts';
 import type {ProviderStore} from './providers.ts';
-import {request} from './network.ts';
+import {request,requestStreaming} from './network.ts';
 import {VertexAuth,parseServiceAccount} from './auth.ts';
 import {SignatureStore} from './conversion.ts';
 import {runAdapter} from './adapters.ts';
@@ -13,9 +13,10 @@ import {usageAttempt,saveProviderQuota} from './usage.ts';
 import {CompactionCodec,isCompaction,runCompaction} from './compaction.ts';
 import type {RetryNotice} from './upstream-retry.ts';
 import type {VertexBilling} from './vertex-billing.ts';
+import type {VertexDiagnostic} from './vertex.ts';
 
 export interface BridgeTiming {model:string;phase:'upstream-start'|'upstream-headers'|'first-output'|'finished';elapsedMs:number;}
-export interface BridgeOptions {root:string;store:ProviderStore;fetcher?:typeof request;vertexAuth?:VertexAuth;onRetry?:(notice:RetryNotice)=>void;heartbeatMs?:number;onTiming?:(timing:BridgeTiming)=>void;billing?:VertexBilling;}
+export interface BridgeOptions {root:string;store:ProviderStore;fetcher?:typeof request;vertexAuth?:VertexAuth;onRetry?:(notice:RetryNotice)=>void;heartbeatMs?:number;onTiming?:(timing:BridgeTiming)=>void;billing?:VertexBilling;onVertexDiagnostic?:(diagnostic:VertexDiagnostic)=>void;}
 export interface Bridge {url:string;backendUrl:string;token:string;close():Promise<void>;}
 const maxBody=64*1024*1024;
 function authorized(input:string|undefined,token:string):boolean {
@@ -65,7 +66,8 @@ export async function createBridge(options:BridgeOptions):Promise<Bridge> {
       // Cross-provider reasoning ciphertext and transport state never leave this process.
       if(Array.isArray(body.input))body={...body,input:body.input.filter((i:Json)=>i.type!=='reasoning')};
       const sessionHeader=req.headers['thread-id']||req.headers['x-codex-thread-id']||req.headers['session-id']||req.headers['session_id'],sessionId=typeof sessionHeader==='string'&&/^[\w-]{1,128}$/.test(sessionHeader)?sessionHeader:undefined;
-      const deps={fetcher:async(...args:Parameters<typeof request>)=>{timing('upstream-start');const response=await fetcher(...args);timing('upstream-headers');saveProviderQuota(body.model,response.headers,root);return response;},vertexAuth:auth,signatures,onRetry:options.onRetry,getKey:async(p:typeof resolved.provider)=>(await store.credentials(p)).apiKey||'',getHeaders:async(p:typeof resolved.provider)=>(await store.credentials(p)).headers,safeError:(error:unknown)=>store.safeError(error),onVertexAttempt:()=>options.billing?.begin({model:body.model,modelId:resolved.model,providerLabel:resolved.provider.label,location:resolved.provider.location||'global',sessionId})};
+      const modelFetch=options.fetcher||(resolved.provider.type==='vertex'?requestStreaming:request);
+      const deps={fetcher:async(...args:Parameters<typeof request>)=>{timing('upstream-start');const response=await modelFetch(...args);timing('upstream-headers');saveProviderQuota(body.model,response.headers,root);return response;},vertexAuth:auth,signatures,onRetry:options.onRetry,onDiagnostic:options.onVertexDiagnostic,getKey:async(p:typeof resolved.provider)=>(await store.credentials(p)).apiKey||'',getHeaders:async(p:typeof resolved.provider)=>(await store.credentials(p)).headers,safeError:(error:unknown)=>store.safeError(error),onVertexAttempt:()=>options.billing?.begin({model:body.model,modelId:resolved.model,providerLabel:resolved.provider.label,location:resolved.provider.location||'global',sessionId})};
       if(body.generate!==false)meter=usageAttempt(body.model,root);
       res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache','x-accel-buffering':'no'});
       res.flushHeaders();

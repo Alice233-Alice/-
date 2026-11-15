@@ -12,6 +12,7 @@ const configureFixtureMode = process.argv.includes('--configure-fixture');
 const resaveFixtureMode = process.argv.includes('--resave-fixture');
 const requireNoStatsigErrors = process.argv.includes('--no-statsig-errors');
 const historyEditMode = process.argv.includes('--history-edit');
+const continuationMode = process.argv.includes('--continue-fixture');
 const retryFixtureMode = process.argv.includes('--retry-fixture');
 const fixtureMode = process.argv.includes('--fixture') || configureFixtureMode || resaveFixtureMode;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -441,6 +442,33 @@ async function editLegacyFixture(document) {
   return document;
 }
 
+async function exerciseContinuation(document){
+  if(/Apeiria native UI fixture reply|APEIRIA_CONTINUE_/.test(document.text)){check('continuation fixture leaves the previous test conversation',(await clickText(document,'New chat')).clicked);document=await refreshDocument(document);}
+  const requests=async()=>JSON.parse(await fs.readFile(path.join(output,'fixture-requests.json'),'utf8'));
+  const wait=async(predicate,label)=>{for(let i=0;i<120;i++){await delay(150);document=await refreshDocument(document);if(await predicate(document))return;}throw Error('Continuation fixture timed out: '+label);};
+  const button=async(label,twice=false)=>evaluate(sessionOf(document),`(${function(label,twice){const visible=e=>e.getBoundingClientRect().width&&e.getBoundingClientRect().height;const names={resume:/^(Resume|恢复|繼續|继续)$/i,stop:/^(Stop|停止|中断)$/i,send:/^(Send|Submit|发送|發送)$/i};const buttons=[...document.querySelectorAll('button')].filter(e=>visible(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true'),found=buttons.find(e=>names[label].test(e.getAttribute('aria-label')||''));if(!found)return {clicked:false,labels:buttons.map(e=>e.getAttribute('aria-label'))};found.click();if(twice)found.click();return {clicked:true};}.toString()})(${JSON.stringify(label)},${twice})`,document.contextId);
+  const hasResume=()=>evaluate(sessionOf(document),`[...document.querySelectorAll('button')].some(e=>!e.disabled&&/^(Resume|恢复|繼續|继续)$/i.test(e.getAttribute('aria-label')||''))`,document.contextId);
+  const send=async(prompt)=>{
+    await escape(document);const focused=await evaluate(sessionOf(document),`(()=>{const e=[...document.querySelectorAll('[contenteditable="true"],textarea')].find(e=>e.getBoundingClientRect().width&&e.getBoundingClientRect().height);if(!e)return false;e.focus();return true;})()`,document.contextId);check('continuation fixture can focus the original composer',focused);
+    await cdp.send('Input.insertText',{text:prompt},document.sessionId);await delay(150);check('continuation fixture sends through the original button',(await button('send')).clicked);
+  };
+  const modelClick=await clickControl(document,'model');check('continuation fixture opens native model selection',modelClick.clicked);document=await refreshDocument(document);await chooseFixtureB(document);await escape(document);
+  await send('APEIRIA_CONTINUE_FAIL');await wait(async current=>current.text.includes('Apeiria interrupted partial reply')&&await hasResume(),'failed turn exposes Resume');
+  check('a third-party stream failure enables the original Resume button',true);check('failed stream was not silently replayed',(await requests()).length===1);
+  const firstResume=await button('resume',true);check('empty composer can resume with a double click',firstResume.clicked);
+  await wait(async current=>(await requests()).length>=2&&current.text.includes('Apeiria native UI fixture reply'),'failed turn continuation succeeds');
+  await delay(300);let records=await requests();check('double click creates exactly one continuation request',records.length===2);check('continuation keeps original model B',records.every(request=>request.model==='fixture-native-b'));
+  check('continuation retains the original prompt without appending a duplicate',records[1].continuationUserPrompts.length===1&&records[1].continuationUserPrompts[0].includes('APEIRIA_CONTINUE_FAIL'));
+  check('completed turns do not expose an idle Resume action',!(await hasResume()));
+  await send('APEIRIA_CONTINUE_STOP');await wait(async current=>(await requests()).length===3&&current.text.includes('Apeiria stoppable partial reply'),'stoppable stream is visible');
+  check('manual Stop is the native stop button',(await button('stop')).clicked);await wait(async()=>await hasResume(),'manual stop exposes Resume');
+  check('manual stop does not start another model request',(await requests()).length===3);check('manually stopped turn resumes on click',(await button('resume')).clicked);
+  await wait(async current=>(await requests()).length===4&&current.text.split('Apeiria native UI fixture reply').length-1>=2,'manual stop continuation succeeds');
+  records=await requests();check('manual continuation preserves both earlier user turns',records[3].continuationUserPrompts.length===2);check('continuations carry no official account authorization',records.every(request=>!request.authorizationPresent));
+  report.continuation={requests:records.length,failedResume:true,manualStopResume:true,duplicateClickGuard:true,keptModel:'fixture-native-b',keptUserPrompts:records[3].continuationUserPrompts.length};
+  return document;
+}
+
 try {
   await fs.mkdir(output, { recursive: true });
   if (resaveFixtureMode) {
@@ -501,6 +529,10 @@ try {
     await fs.writeFile(path.join(output,'native-history-edit.png'),Buffer.from(screenshot.data,'base64'));
     check('native history editing has no uncaught runtime exception',!report.runtimeErrors.some(error=>error.sessionId===native.sessionId));
     report.passed=true;
+  } else if(continuationMode){
+    native=await exerciseContinuation(native);
+    const workbench=[...sessions.values()].find(session=>/workbench.*\.html/i.test(session.targetInfo.url));const screenshot=await cdp.send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false},workbench?.sessionId||native.sessionId);await fs.writeFile(path.join(output,'native-continuation.png'),Buffer.from(screenshot.data,'base64'));
+    check('native continuation has no uncaught runtime exception',!report.runtimeErrors.some(error=>error.sessionId===native.sessionId));report.passed=true;
   } else {
   if (fixtureMode && !resaveFixtureMode && native.text.includes('Apeiria native UI fixture reply')) {
     check('previous fixture conversation can be left through New chat', (await clickText(native, 'New chat')).clicked);

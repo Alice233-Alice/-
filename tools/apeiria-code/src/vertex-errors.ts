@@ -12,9 +12,13 @@ export class VertexFailure extends Error{
   constructor(readonly status:number,readonly googleStatus:string,readonly detail:string,readonly fields:string[]=[],readonly retryAfterMs=0){super(detail);this.name='VertexFailure';}
   get retryable(){return [408,429,500,502,503,504].includes(this.status);}
   display(attempts:number){
+    const local=this.googleStatus==='LOCAL_TIMEOUT'||this.googleStatus==='NETWORK_ERROR';
     const hint=this.status===429?'Google 当前容量不足或触及项目配额。':this.status===400?'Google 拒绝了请求格式或参数。':this.status===403?'请检查该项目的 Vertex 权限和 API 是否启用。':this.status===401?'Google 服务账号令牌无法通过认证。':'Vertex 服务或网络暂时异常。';
-    return `Vertex 请求失败（HTTP ${this.status}${this.googleStatus?' / '+this.googleStatus:''}，已尝试 ${attempts} 次）。${hint}${this.detail?'\nGoogle：'+this.detail:''}${this.fields.length?'\n字段：'+this.fields.join('；'):''}${this.retryAfterMs?'\n建议等待至少 '+Math.ceil(this.retryAfterMs/1000)+' 秒后重试。':''}`;
+    return `Vertex 请求失败（${local?(this.googleStatus==='LOCAL_TIMEOUT'?'本机超时':'连接错误'):'HTTP '+this.status}${this.googleStatus?' / '+this.googleStatus:''}，已尝试 ${attempts} 次）。${hint}${this.detail?'\n'+(local?'连接诊断：':'Google：')+this.detail:''}${this.fields.length?'\n字段：'+this.fields.join('；'):''}${this.retryAfterMs?'\n建议等待至少 '+Math.ceil(this.retryAfterMs/1000)+' 秒后重试。':''}`;
   }
+}
+export class VertexTimeout extends Error {
+  constructor(readonly phase:'headers'|'first-byte'|'stream-idle',readonly milliseconds:number){super('Vertex local '+phase+' timeout');this.name='TimeoutError';}
 }
 const header=(headers:any,key:string)=>headers?.get?.(key)??headers?.[key];
 export function googleFailure(raw:Json,status:number,headers?:any,secrets:string[]=[]):VertexFailure{
@@ -48,8 +52,11 @@ export function retryDelay(attempt:number,error:VertexFailure,random=Math.random
   return Math.max(error.retryAfterMs,Math.ceil(1000*2**attempt*(1+.25*Math.max(0,Math.min(1,random)))));
 }
 export function networkFailure(error:unknown):VertexFailure|undefined{
+  if(error instanceof VertexTimeout){const stage={'headers':'等待上游响应头','first-byte':'等待第一段流数据','stream-idle':'等待后续流数据'}[error.phase];return new VertexFailure(503,'LOCAL_TIMEOUT',`本机${stage}超过 ${error.milliseconds/1000} 秒，触发了显式设置的超时。`);}
   const e=error as any,code=e?.cause?.code||e?.code;
-  if(['ECONNRESET','ECONNREFUSED','ETIMEDOUT','EAI_AGAIN','UND_ERR_CONNECT_TIMEOUT','UND_ERR_HEADERS_TIMEOUT','UND_ERR_BODY_TIMEOUT','UND_ERR_SOCKET'].includes(code)||e?.name==='TimeoutError'||(e instanceof TypeError&&/fetch failed|terminated/i.test(e.message)))return new VertexFailure(503,'NETWORK_ERROR','Google 连接超时或中断。');
+  const detail:Record<string,string>={ECONNRESET:'上游或代理重置了连接',ECONNREFUSED:'上游或代理拒绝连接',ETIMEDOUT:'建立连接超时',EAI_AGAIN:'域名解析暂时失败',UND_ERR_CONNECT_TIMEOUT:'建立连接超时',UND_ERR_HEADERS_TIMEOUT:'等待响应头超时',UND_ERR_BODY_TIMEOUT:'传输层等待流数据超时',UND_ERR_SOCKET:'上游或代理关闭了连接'};
+  if(detail[code])return new VertexFailure(503,'NETWORK_ERROR',`${detail[code]}（${code}）。`);
+  if(e?.name==='TimeoutError'||e instanceof TypeError&&/fetch failed|terminated/i.test(e.message))return new VertexFailure(503,'NETWORK_ERROR','连接超时或被关闭，传输层未提供更具体的原因。');
 }
 export function abortableDelay(ms:number,signal:AbortSignal):Promise<void>{
   return new Promise((resolve,reject)=>{if(signal.aborted){reject(signal.reason);return;}const cancel=()=>{clearTimeout(timer);signal.removeEventListener('abort',cancel);reject(signal.reason);};const timer=setTimeout(()=>{signal.removeEventListener('abort',cancel);resolve();},ms);signal.addEventListener('abort',cancel,{once:true});});

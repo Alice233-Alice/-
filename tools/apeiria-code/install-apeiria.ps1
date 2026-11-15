@@ -5,7 +5,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $extensionId = 'ayanami-local.apeiria-code'
-$vsix = Join-Path $PSScriptRoot 'apeiria-code-0.3.3-win32-x64.vsix'
+$vsix = Join-Path $PSScriptRoot 'apeiria-code-0.3.4-win32-x64.vsix'
 if (!(Test-Path -LiteralPath $vsix -PathType Leaf)) { throw "Missing package: $vsix" }
 if (!$CodeCommand) { $CodeCommand = (Get-Command code.cmd -ErrorAction Stop).Source }
 if (!$CodeExecutable) {

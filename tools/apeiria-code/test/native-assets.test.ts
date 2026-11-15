@@ -9,7 +9,7 @@ import {transformSync} from 'esbuild';
 import {isolateNativeName,restoreNativeName} from '../src/native-names.ts';
 
 const utility='../scripts/prepare-native.mjs';
-const {nativeContributions,patchNativeHost,patchNativeRpc,patchNativeProfileMenu,patchNativeModelQueries,patchNativeOfflineEvaluations,patchNativeConversationState,patchNativeConversationUi,prepareNative,supportedNativeVersion,nativeProfileMenu,nativeModelsQuery,nativeMessageBus,nativeHostServices,nativeConversationState,nativeConversationUi}=await import(utility);
+const {nativeContributions,patchNativeHost,patchNativeRpc,patchNativeProfileMenu,patchNativeModelQueries,patchNativeOfflineEvaluations,patchNativeConversationState,patchNativeConversationUi,prepareNative,supportedNativeVersion,nativeProfileMenu,nativeModelsQuery,nativeMessageBus,nativeHostServices,nativeConversationState,nativeConversationUi,nativeComposerContent}=await import(utility);
 const rpcClassifier='function fixtureRpc(t){return t instanceof lI?"rpc-target":t instanceof Error?"error":"unsupported"}';
 const originalStatsigOptions='function jT(e){let t={...GT,enableLiveValuesAutoRefresh:!0,...e===!0&&!Pr()?{}:{disableStorage:!0,loggingEnabled:`disabled`}};return t.networkConfig={...GT.networkConfig,preventAllNetworkTraffic:!1,networkOverrideFunc:(e,n)=>cT(e,n,t.loggingEnabled!==`disabled`)},t}';
 const hash=(bytes:string|Buffer)=>crypto.createHash('sha256').update(bytes).digest('hex');
@@ -55,6 +55,7 @@ test('native preparation retains runtime and licensing, namespaces IPC and adds 
   write(source,nativeHostServices,originalStatsigOptions);
   write(source,nativeConversationState,'d=c.historyMode===`paginated`&&H(e.requestClient.getAppServerVersion(),`threadRevert`);e.sessionId=a.sessionId,e.paginatedHistory={itemsBackwardsCursor:s}');
   write(source,nativeConversationUi,'const V=mt(`1937538638`);');
+  write(source,nativeComposerContent,'const resume=r===`other`&&!zP.test(i)&&RP.test(i);');
   write(source,'webview/assets/unchanged-page.js','export const originalFeature=true;');
   write(source,'webview/assets/debug.js.map','debugging text');write(source,'resources/icon.svg','<svg/>');
   write(source,'syntaxes/starlark.tmLanguage.json',JSON.stringify({scopeName:'source.codex-rules',patterns:[]}));
@@ -73,7 +74,7 @@ test('native preparation retains runtime and licensing, namespaces IPC and adds 
   assert.deepEqual(provenance.enabledApiProposals,['chatSessionsProvider','languageModelProxy']);
   assert.match(provenance.license,/not covered/);
   for(const entry of result.files)assert.equal(hash(fs.readFileSync(path.join(target,entry.path))),entry.sha256);
-  assert.equal(result.files.filter((f:any)=>f.modified).length,7);
+  assert.equal(result.files.filter((f:any)=>f.modified).length,8);
 });
 
 test('native experiment SDK explicitly uses offline defaults with no initialization, refresh, log or exception traffic',()=>{

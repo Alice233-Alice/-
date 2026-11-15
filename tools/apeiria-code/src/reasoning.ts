@@ -28,8 +28,8 @@ export function applyReasoning(provider:Provider,model:string,body:Json,request:
   if(!profile.levels.includes(effort))throw new Error(`该模型不支持思考强度 ${effort}，可选：${profile.levels.join(', ')}。`);
   if(provider.type==='vertex'){
     if(profile.mode==='gemini-budget'){
-      const budgets={low:1024,medium:8192,high:24576};request.generationConfig.thinkingConfig={thinkingBudget:budgets[effort as keyof typeof budgets]};
-    }else request.generationConfig.thinkingConfig={thinkingLevel:String(effort).toUpperCase()};
+      const budgets={low:1024,medium:8192,high:24576};request.generationConfig.thinkingConfig={includeThoughts:true,thinkingBudget:budgets[effort as keyof typeof budgets]};
+    }else request.generationConfig.thinkingConfig={includeThoughts:true,thinkingLevel:String(effort).toUpperCase()};
   }else if(provider.type==='chat-completions')request.reasoning_effort=effort;
   else request.reasoning={...body.reasoning,effort};
 }

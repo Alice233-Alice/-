@@ -1,8 +1,17 @@
-﻿# Apeiria Code 0.3.3
+﻿# Apeiria Code 0.3.4
 
 在同一个 VS Code 窗口中使用独立的 Codex 原生客户端，连接自己的第三方模型。活动栏保留官方 Codex，另有 Apeiria Code 入口，分别维护渠道、凭证、配置和会话。
 
 0.3 使用固定版本 `26.1021.22027` 的 Codex 扩展客户端与网页资源，保留原生聊天界面、会话菜单、编辑器引用、工具卡片、审批、文件差异、设置与快捷操作。自写界面仅负责第三方模型提供商管理。原先 0.1 的自写聊天面板已经退出运行入口。
+
+## 0.3.4 续接与 Vertex 流式等待
+
+- 修复原生续接按钮未识别第三方临时错误的问题。手动停止或 Vertex 网络失败后，输入框为空且没有待发附件时，可点击原来的 Resume（恢复）按钮，沿用同一对话继续；保留模型、协作模式、审批及原生快速连点保护。正常完成的对话继续使用原来的发送行为。
+- 对照 [Kilo 的流式 fetch 包装](https://github.com/Kilo-Org/kilocode/blob/main/packages/core/src/aisdk.ts)和 [Kilo 的 chunk timeout 策略](https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/kilocode/session/llm.ts)，取消 Vertex 适配器默认的首段与流静默期限。Vertex 专用 HTTP dispatcher 同时关闭传输库默认的响应头与 body 空闲计时，保留用户停止与显式内部超时参数。其余渠道的传输配置保持原样。
+- 对照 [Kilo 的 Google 思考参数转换](https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/provider/transform.ts)，请求包含 `includeThoughts: true`，将 Google 提供的思考摘要送入原生思考展示。用户选择的 High 继续使用 `thinkingLevel: "HIGH"`，原有签名保留。
+- 只对收到明确 HTTP 拒绝的临时错误执行退避重试。上游已接受生成、流内失败及结果不确定的网络故障均保留现状，交由用户续接，避免静默重放已计费生成。429、503 等明确拒绝仍保留自动重试。
+- 连接错误显示本机超时或连接中断及传输错误码，输出频道记录本次耗时、上游是否已接受和是否已输出内容；本机网络错误不再标成 Google 实际返回 HTTP 503。
+- 验证使用本机模型夹具：对比复现 120 秒旧限制，模拟七分钟静默后继续输出，检查原生界面的断流续接、手动停止续接、同一模型与历史保留和快速连点。未调用真实 Vertex 生成。
 
 ## 0.3.3 Vertex 实时费用
 
@@ -39,7 +48,7 @@
 
 ## 安装与开始
 
-1. 在此目录运行 `powershell -ExecutionPolicy Bypass -File ./install-apeiria.ps1`，安装 `apeiria-code-0.3.3-win32-x64.vsix` 并启用该独立扩展需要的原生 API。安装脚本先备份 `argv.json`，只在 `enable-proposed-api` 列表加入 `ayanami-local.apeiria-code`，保留其他启动选项。
+1. 在此目录运行 `powershell -ExecutionPolicy Bypass -File ./install-apeiria.ps1`，安装 `apeiria-code-0.3.4-win32-x64.vsix` 并启用该独立扩展需要的原生 API。安装脚本先备份 `argv.json`，只在 `enable-proposed-api` 列表加入 `ayanami-local.apeiria-code`，保留其他启动选项。
 2. 完全退出并重新打开 VS Code，点击左侧 Apeiria Code 图标，或运行 `Apeiria Code：打开原生聊天`。
 3. 点击齿轮中的“模型提供商”，添加 OpenAI 兼容或 Google Vertex Gemini 渠道。侧栏标题栏也提供管理齿轮。
 4. 回到原生聊天，从输入框底部原有模型菜单选择已保存的模型。

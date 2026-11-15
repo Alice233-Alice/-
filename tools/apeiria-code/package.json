@@ -2,7 +2,7 @@
   "name": "apeiria-code",
   "displayName": "Apeiria Code",
   "description": "同一 VS Code 中的独立 Codex 原生客户端，使用第三方模型与独立数据。",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "publisher": "ayanami-local",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
