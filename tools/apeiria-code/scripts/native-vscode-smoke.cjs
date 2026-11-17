@@ -97,6 +97,11 @@ if(require.main===module)(async()=>{
         const lastUser=body.input?.filter(item=>item.role==='user').at(-1),lastUserText=JSON.stringify(lastUser?.content||'');
         assert.ok(['fixture-native-a','fixture-native-b'].includes(body.model),'known fixture model');
         assert.equal(req.headers.authorization,undefined,'no official or local bridge authorization reaches fixture upstream');
+        if(process.argv.includes('--continue-fixture')&&lastUserText.includes('Generate a concise UI title')){
+          res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache'});
+          const title=new ResponseEmitter(body.model,event=>res.write('event: '+event.type+'\ndata: '+JSON.stringify(event)+'\n\n'));
+          title.start();title.text(JSON.stringify({title:'Continuation fixture',description:'Local continuation fixture'}));title.finish({input_tokens:10,output_tokens:5,total_tokens:15});res.end();return;
+        }
         requests.push({receivedAt:Date.now(),model:body.model,inputItems:body.input?.length,instructionLength:body.instructions?.length||0,tools:body.tools?.length||0,toolTypes:(body.tools||[]).map(tool=>({type:tool.type,name:tool.name,tools:tool.tools?.map(item=>({type:item.type,name:item.name}))})),authorizationPresent:!!req.headers.authorization,...(process.argv.includes('--legacy-fixture')?{lastUserText}:{} )});writeRequests();
         if(process.argv.includes('--continue-fixture')){requests.at(-1).continuationUserPrompts=body.input.filter(item=>item.role==='user'&&/APEIRIA_CONTINUE_(?:FAIL|STOP)/.test(JSON.stringify(item.content))).map(item=>JSON.stringify(item.content));writeRequests();}
         if(process.argv.includes('--retry-fixture')&&requests.length<=2){const status=requests.length===1?429:503;requests.at(-1).simulatedStatus=status;writeRequests();res.writeHead(status,{'content-type':'application/json','retry-after':'1'});res.end(JSON.stringify({error:{code:status===429?'rate_limit_exceeded':'server_error',message:'Local capacity retry fixture'}}));return;}
@@ -115,7 +120,7 @@ if(require.main===module)(async()=>{
     // Only the isolated text-only fixture skips the first-use Windows sandbox setup.
     // Its upstream cannot emit tools and never reaches any real model service.
     fs.writeFileSync(path.join(fixtureHome,'config.toml'),'sandbox_mode = "danger-full-access"\napproval_policy = "on-request"\n');
-    const fixtureProvider={id:'native-smoke',label:'Native Fixture',type:'responses',enabled:true,baseUrl:'http://127.0.0.1:'+fixtureServer.address().port+'/v1',models:['fixture-native-a','fixture-native-b'],modelMetadata:{'fixture-native-a':{displayName:'Fixture Native A',contextWindow:64000,maxOutputTokens:4096,imageInput:true},'fixture-native-b':{displayName:'Fixture Native B',contextWindow:64000,maxOutputTokens:4096,imageInput:true}},reasoning:{'fixture-native-a':'default','fixture-native-b':'default'}};
+    const fixtureProvider={id:'native-smoke',label:'Native Fixture',type:'responses',enabled:true,baseUrl:'http://127.0.0.1:'+fixtureServer.address().port+'/v1',models:process.argv.includes('--continue-fixture')?['fixture-native-b','fixture-native-a']:['fixture-native-a','fixture-native-b'],modelMetadata:{'fixture-native-a':{displayName:'Fixture Native A',contextWindow:64000,maxOutputTokens:4096,imageInput:true},'fixture-native-b':{displayName:'Fixture Native B',contextWindow:64000,maxOutputTokens:4096,imageInput:true}},reasoning:{'fixture-native-a':'default','fixture-native-b':'default'}};
     fs.writeFileSync(path.join(testRoot,'fixture-config.json'),JSON.stringify(fixtureProvider));
     fs.writeFileSync(path.join(providerDirectory,'providers.json'),JSON.stringify({version:1,providers:process.argv.includes('--empty')?[]:[fixtureProvider]}));
     if(process.argv.includes('--legacy-fixture')){

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import http from 'node:http';
+import {crc32,deflateSync} from 'node:zlib';
 import {Engine} from '../src/engine.ts';
 import {ProviderStore} from '../src/providers.ts';
 import {createBridge} from '../src/bridge.ts';
@@ -17,7 +18,12 @@ function sse(response:http.ServerResponse,events:Json[]){response.writeHead(200,
 test('native binary model baseline runs all three protocols with full instructions and native code-mode tools',{skip:process.platform!=='win32'||!fs.existsSync(cli)||!fs.existsSync(baselinePath),timeout:120000},async t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'apeiria-native-baseline-')),workspace=path.join(root,'workspace'),home=path.join(root,'engine-home'),data=path.join(root,'data');fs.mkdirSync(workspace);fs.mkdirSync(home);
   const secrets=new Map<string,string>(),requests:Json[]=[],events:Json[]=[],approvals:Json[]=[],errors:string[]=[],rounds=new Map<string,number>(),completedTools=new Set<string>();
-  const code=(protocol:string)=>`const result = await tools.exec_command(${JSON.stringify({cmd:`Write-Output native-code-mode-${protocol}`,workdir:workspace,sandbox_permissions:'require_escalated',justification:'Local native code-mode approval fixture.',max_output_tokens:1000})}); text(result.output);`;
+  const chunk=(type:string,data:Buffer)=>{const header=Buffer.alloc(4),checksum=Buffer.alloc(4),payload=Buffer.concat([Buffer.from(type),data]);header.writeUInt32BE(data.length);checksum.writeUInt32BE(crc32(payload));return Buffer.concat([header,payload,checksum]);};
+  const dimensions=Buffer.alloc(13);dimensions.writeUInt32BE(16,0);dimensions.writeUInt32BE(16,4);dimensions[8]=8;dimensions[9]=6;
+  const row=Buffer.concat([Buffer.from([0]),Buffer.from(Array.from({length:16},()=>[40,100,200,255]).flat())]);
+  const pixels=Buffer.concat(Array.from({length:16},()=>row));
+  const imageFixture=Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',dimensions),chunk('IDAT',deflateSync(pixels)),chunk('IEND',Buffer.alloc(0))]).toString('base64');
+  const code=(protocol:string)=>`const result = await tools.exec_command(${JSON.stringify({cmd:`Write-Output native-code-mode-${protocol}`,workdir:workspace,sandbox_permissions:'require_escalated',justification:'Local native code-mode approval fixture.',max_output_tokens:1000})}); text(result.output);`+(protocol==='vertex'?`image(${JSON.stringify({type:'image',data:imageFixture,mimeType:'image/png'})});`:'');
   let engine!:Engine,bridge!:Awaited<ReturnType<typeof createBridge>>;
   const server=http.createServer(async(request,response)=>{
     try{
@@ -29,6 +35,7 @@ test('native binary model baseline runs all three protocols with full instructio
       if(round>0){
         const toolResults=protocol==='responses'?body.input?.filter((item:Json)=>item.type==='custom_tool_call_output'):protocol==='chat'?body.messages?.filter((item:Json)=>item.role==='tool'):body.contents?.flatMap((content:Json)=>content.parts||[]).filter((part:Json)=>part.functionResponse);
         assert(JSON.stringify(toolResults).includes(`native-code-mode-${protocol}`),`${protocol} did not receive the executed command result: ${JSON.stringify(toolResults)}`);completedTools.add(protocol);
+        if(protocol==='vertex'){assert(toolResults.some((part:Json)=>part.functionResponse?.parts?.some((image:Json)=>image.inlineData?.data===imageFixture)),'The real native image() result must reach Vertex as image data: '+JSON.stringify(toolResults.map((part:Json)=>({text:JSON.stringify(part.functionResponse.response).slice(0,600),media:(part.functionResponse.parts||[]).map((image:Json)=>({mime:image.inlineData?.mimeType,bytes:image.inlineData?.data?.length}))}))));assert(!toolResults.some((part:Json)=>JSON.stringify(part.functionResponse.response).includes(imageFixture)));}
       }
       if(protocol==='responses'){
         response.writeHead(200,{'content-type':'text/event-stream'});const emitter=new ResponseEmitter(body.model,event=>response.write(`data: ${JSON.stringify(event)}\n\n`));emitter.start();
@@ -47,7 +54,7 @@ test('native binary model baseline runs all three protocols with full instructio
   const store=new ProviderStore(data,{get:async key=>secrets.get(key),store:async(key,value)=>{secrets.set(key,value);},delete:async key=>{secrets.delete(key);}});
   await store.save({id:'responses',label:'Responses',type:'responses',models:['native-responses'],baseUrl:origin+'/v1',apiKey:'responses-local-fixture'});
   await store.save({id:'chat',label:'Chat',type:'chat-completions',models:['native-chat'],baseUrl:origin+'/v1',apiKey:'chat-local-fixture'});
-  const settings=store.read();settings.providers.push({id:'vertex',label:'Vertex',type:'vertex',models:['gemini-fixture'],project:'fixture-project',location:'global'});fs.writeFileSync(path.join(data,'providers.json'),JSON.stringify(settings));
+  const settings=store.read();settings.providers.push({id:'vertex',label:'Vertex',type:'vertex',models:['gemini-fixture'],modelMetadata:{'gemini-fixture':{imageInput:true}},project:'fixture-project',location:'global'});fs.writeFileSync(path.join(data,'providers.json'),JSON.stringify(settings));
   const baseline=JSON.parse(fs.readFileSync(baselinePath,'utf8')),catalog=applyNativeModelBaseline(store.catalog(),baseline);
   for(const model of catalog.models){assert.equal(model.tool_mode,'code_mode_only');assert.equal(model.multi_agent_version,'v2');assert.equal(model.model_messages.instructions_template,baseline.model.model_messages.instructions_template);assert.equal(model.base_instructions,undefined);}
   bridge=await createBridge({root:data,store,vertexAuth:{getToken:async()=> 'google-local-fixture',invalidate(){}}as any,fetcher:async(url:any,options:any)=>{
@@ -62,6 +69,7 @@ test('native binary model baseline runs all three protocols with full instructio
     const count=events.filter(event=>event.method==='turn/completed').length;
     await engine.rpc('turn/start',{threadId:thread.thread.id,model:model.slug,effort:'medium',input:[{type:'text',text:'A short local baseline greeting.'}]});
     await until(()=>events.filter(event=>event.method==='turn/completed').length>count);
+    assert.deepEqual(errors,[],`${model.slug}: ${errors.join('\n')}`);
     assert.equal(events.filter(event=>event.method==='turn/completed').at(-1)?.params.turn.status,'completed',JSON.stringify(events.slice(-5)));
   }
   assert.deepEqual(errors,[]);

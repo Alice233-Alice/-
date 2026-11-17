@@ -4,7 +4,7 @@ import path from 'node:path';
 import type {Json,Provider} from './config.ts';
 import {runAdapter} from './adapters.ts';
 import type {AdapterDependencies} from './adapters.ts';
-import {ResponseEmitter,normalizeAgentMessage} from './conversion.ts';
+import {ResponseEmitter,normalizeAgentMessage,toolOutputParts} from './conversion.ts';
 
 const prefix='apeiria-compact:v1:';
 const maxSummaryBytes=256*1024;
@@ -68,6 +68,10 @@ function summaryInput(body:Json):Json[]{
       // real image parts so visual requests survive summarization too.
       const content=typeof item.content==='string'?[{type:'input_text',text:item.content}]:(item.content||[]).flatMap((p:Json)=>typeof p.text==='string'?[{type:'input_text',text:p.text}]:p.type==='input_image'?[{type:'input_image',image_url:p.image_url,...(p.detail?{detail:p.detail}:{})}]:[]);
       history.push({type:'message',role:'user',content:[{type:'input_text',text:`Historical ${item.role||'message'}:`},...content]});
+    }else if(['function_call_output','custom_tool_call_output'].includes(item.type)&&toolOutputParts(item.output).some((part:Json)=>part.type==='input_image')){
+      const {output,...metadata}=item;
+      const content=[{type:'input_text',text:'[Historical tool result]\n'+JSON.stringify(metadata)},...toolOutputParts(output).map((part:Json)=>part.type==='input_image'?part:{type:'input_text',text:part.text??JSON.stringify(part)})];
+      history.push({type:'message',role:'user',content});
     }else if(['function_call','custom_tool_call','function_call_output','custom_tool_call_output'].includes(item.type)){
       const safe={type:item.type,name:item.name,namespace:item.namespace,call_id:item.call_id,arguments:item.arguments,input:item.input,output:item.output};
       history.push({type:'message',role:'user',content:[{type:'input_text',text:JSON.stringify(safe)}]});

@@ -452,7 +452,8 @@ async function exerciseContinuation(document){
     await escape(document);const focused=await evaluate(sessionOf(document),`(()=>{const e=[...document.querySelectorAll('[contenteditable="true"],textarea')].find(e=>e.getBoundingClientRect().width&&e.getBoundingClientRect().height);if(!e)return false;e.focus();return true;})()`,document.contextId);check('continuation fixture can focus the original composer',focused);
     await cdp.send('Input.insertText',{text:prompt},document.sessionId);await delay(150);check('continuation fixture sends through the original button',(await button('send')).clicked);
   };
-  const modelClick=await clickControl(document,'model');check('continuation fixture opens native model selection',modelClick.clicked);document=await refreshDocument(document);await chooseFixtureB(document);await escape(document);
+  await wait(async()=>{await clickControl(document,'model');document=await refreshDocument(document);if(/Fixture Native [AB]/.test(document.text))return true;await escape(document);return false;},'the local model catalogue loads');
+  await chooseFixtureB(document);await escape(document);document=await refreshDocument(document);
   await send('APEIRIA_CONTINUE_FAIL');await wait(async current=>current.text.includes('Apeiria interrupted partial reply')&&await hasResume(),'failed turn exposes Resume');
   check('a third-party stream failure enables the original Resume button',true);check('failed stream was not silently replayed',(await requests()).length===1);
   const firstResume=await button('resume',true);check('empty composer can resume with a double click',firstResume.clicked);

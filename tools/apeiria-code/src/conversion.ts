@@ -74,6 +74,31 @@ function messageParts(content:any):Json[] {
     return [];
   });
 }
+export function toolOutputParts(output:any):Json[]{
+  const content=Array.isArray(output)?output:[{type:'input_text',text:contentText(output)}];
+  return content.flatMap((part:Json)=>{
+    if(part.type==='input_image')return [part];
+    if(typeof part.text!=='string'||!part.text.trimStart().startsWith('{'))return [part];
+    try{
+      const result=JSON.parse(part.text);if(!Array.isArray(result?.content))return [part];
+      const images:Json[]=[];
+      const normalized=result.content.map((item:Json)=>{
+        if(item?.type!=='image'||typeof item.mimeType!=='string'||!/^image\/[\w.+-]+$/.test(item.mimeType)||typeof item.data!=='string'||!item.data.length||!/^[A-Za-z0-9+/]+={0,2}$/.test(item.data))return item;
+        images.push({type:'input_image',image_url:`data:${item.mimeType};base64,${item.data}`});
+        return {type:'image',mimeType:item.mimeType,note:'Image attached as multimodal content.'};
+      });
+      return images.length?[{...part,text:JSON.stringify({...result,content:normalized})},...images]:[part];
+    }catch{return [part];}
+  });
+}
+function toolResult(output:any):{text:string;media:Json[]}{
+  const content=toolOutputParts(output),images=content.filter(part=>part.type==='input_image');
+  return {text:contentText(content.filter(part=>part.type!=='input_image')),media:messageParts(images)};
+}
+function functionResult(name:string,output:any):Json {
+  const result=toolResult(output);
+  return {functionResponse:{name,response:{output:result.text},...(result.media.length?{parts:result.media}:{})}};
+}
 export function toGemini(body:Json, store:SignatureStore,scope?:string): {request:Json; tools:Binding[]} {
   const tools=bindings(body.tools);
   const declared=new Set(tools.map(tool=>tool.wireName));
@@ -111,7 +136,7 @@ export function toGemini(body:Json, store:SignatureStore,scope?:string): {reques
       if(!replayed.has(turn.turnId)){
         append('model',turn.parts);replayed.add(turn.turnId);
         const functions=turn.parts.filter((p:Json)=>p.functionCall);
-        const responses=turn.callIds.map((key:string,index:number)=>{consumedResults.add(key);return {functionResponse:{name:functions[index].functionCall.name,response:{output:contentText(results.get(key)!.item.output)}}};});
+        const responses=turn.callIds.map((key:string,index:number)=>{consumedResults.add(key);return functionResult(functions[index].functionCall.name,results.get(key)!.item.output);});
         append('user',responses);
       }
       continue;
@@ -127,8 +152,8 @@ export function toGemini(body:Json, store:SignatureStore,scope?:string): {reques
       else append('model',[{text:`Previous tool call (${item.namespace ? item.namespace+'.' : ''}${item.name}):\n${item.arguments ?? item.input ?? ''}`}]);
     } else if (['function_call_output','custom_tool_call_output'].includes(item.type)) {
       const call=calls.get(item.call_id);
-      if (call?.native) append('user',[{functionResponse:{name:call.name,response:{output:contentText(item.output)}}}]);
-      else append('user',[{text:`Previous tool result (${call?.name || item.call_id}):\n${contentText(item.output)}`}]);
+      if (call?.native) append('user',[functionResult(call.name,item.output)]);
+      else {const result=toolResult(item.output);append('user',[{text:`Previous tool result (${call?.name || item.call_id}):\n${result.text}`},...result.media]);}
     } else if (['compaction','context_compaction'].includes(item.type) && item.content) {
       append('user',[{text:contentText(item.content)}]);
     }
@@ -142,7 +167,7 @@ export function toGemini(body:Json, store:SignatureStore,scope?:string): {reques
     if(!functions.length)continue;
     const responses=next?.parts.filter((p:Json)=>p.functionResponse)||[];
     const valid=next?.role==='user'&&responses.length===functions.length&&responses.length===next.parts.length&&functions.every((f:Json,i:number)=>f.functionCall.name===responses[i].functionResponse.name);
-    if(!valid){current.parts=current.parts.map((p:Json)=>p.functionCall?{text:`Previous tool call ${p.functionCall.name}: ${JSON.stringify(p.functionCall.args||{})}`}:p);if(next)next.parts=next.parts.map((p:Json)=>p.functionResponse?{text:`Previous tool result ${p.functionResponse.name}: ${JSON.stringify(p.functionResponse.response)}`}:p);}
+    if(!valid){current.parts=current.parts.map((p:Json)=>p.functionCall?{text:`Previous tool call ${p.functionCall.name}: ${JSON.stringify(p.functionCall.args||{})}`}:p);if(next)next.parts=next.parts.flatMap((p:Json)=>p.functionResponse?[{text:`Previous tool result ${p.functionResponse.name}: ${JSON.stringify(p.functionResponse.response)}`},...(p.functionResponse.parts||[])]:[p]);}
   }
   for(const content of contents)content.parts=content.parts.map((p:Json)=>p.functionResponse?{functionResponse:p.functionResponse}:p);
   if (!contents.length) contents.push({role:'user',parts:[{text:'Continue.'}]});
