@@ -60,7 +60,6 @@
           :immersive="isImmersive"
           :mobile-layout="isMobileViewport"
           :initial-position="reloadedReading"
-          @open-editor="openCurrentEditor"
         />
         <PresetPanel v-else-if="activeView === 'preset'" />
         <CultivationPanel v-else-if="activeView === 'cultivation'" />
@@ -114,7 +113,9 @@
       :reading-mode="readingMode"
       @open-view="openView"
     />
-    <DialogueDrawer v-if="!isDetachedMode && (pseudoLayerStore.dialogueDrawerOpen || pseudoLayerStore.isDialogueActive)" />
+    <DialogueDrawer
+      v-if="!isDetachedMode && (pseudoLayerStore.dialogueDrawerOpen || pseudoLayerStore.isDialogueActive)"
+    />
 
     <ReadingSettingsPanel
       v-if="showReadingSettings"

@@ -1513,8 +1513,7 @@ onBeforeUnmount(() => {
   border-left: 3px solid var(--jade);
   border-radius: 0 var(--radius-sm, 8px) var(--radius-sm, 8px) 0;
   background:
-    linear-gradient(90deg, color-mix(in srgb, var(--jade) 10%, transparent), transparent 68%),
-    var(--choice-surface);
+    linear-gradient(90deg, color-mix(in srgb, var(--jade) 10%, transparent), transparent 68%), var(--choice-surface);
 }
 
 .action-avatar {
@@ -1684,6 +1683,8 @@ onBeforeUnmount(() => {
 }
 
 .entry-context {
+  min-width: 0;
+  container-type: inline-size;
   margin-top: 24px;
   padding-top: 12px;
   display: flex;
@@ -1735,8 +1736,7 @@ onBeforeUnmount(() => {
   border-color: color-mix(in srgb, var(--jade) 32%, var(--line-subtle));
   border-radius: var(--radius-md, 10px);
   color: var(--text-accent);
-  background:
-    linear-gradient(110deg, color-mix(in srgb, var(--jade) 8%, var(--surface-raised)), var(--surface-inset));
+  background: linear-gradient(110deg, color-mix(in srgb, var(--jade) 8%, var(--surface-raised)), var(--surface-inset));
 }
 
 .entry-context button.reasoning-shell.active {
@@ -1858,9 +1858,12 @@ onBeforeUnmount(() => {
 
 .entry-context button.variable-shell {
   position: relative;
-  width: auto;
+  width: 100%;
   max-width: 100%;
-  min-width: 220px;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto max-content minmax(0, 1fr) auto auto;
+  grid-template-areas: 'glyph title pills count chevron';
   min-height: 40px;
   padding: 4px 12px 4px 5px;
   gap: 9px;
@@ -1868,23 +1871,26 @@ onBeforeUnmount(() => {
   border-color: color-mix(in srgb, var(--jade) 28%, var(--line-subtle));
   border-radius: var(--radius-pill, 999px);
   color: var(--text-accent);
-  background:
-    linear-gradient(
-      112deg,
-      color-mix(in srgb, var(--jade) 8%, var(--surface-raised)),
-      color-mix(in srgb, var(--surface-inset) 92%, transparent)
-    );
+  background: linear-gradient(
+    112deg,
+    color-mix(in srgb, var(--jade) 8%, var(--surface-raised)),
+    color-mix(in srgb, var(--surface-inset) 92%, transparent)
+  );
 }
 
 .variable-shell-pills {
+  grid-area: pills;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 5px;
-  margin-left: 4px;
+  margin-left: 0;
 }
 
 .variable-pill {
+  min-width: 0;
+  max-width: 100%;
   padding: 2px 8px;
   border: 1px solid color-mix(in srgb, var(--jade) 34%, var(--line-subtle));
   border-radius: 999px;
@@ -1893,10 +1899,13 @@ onBeforeUnmount(() => {
   font-size: 10px;
   font-style: normal;
   font-weight: 550;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: left;
 }
 
 .variable-shell-glyph {
+  grid-area: glyph;
   position: relative;
   width: 30px;
   height: 30px;
@@ -1910,6 +1919,7 @@ onBeforeUnmount(() => {
 }
 
 .variable-shell-title {
+  grid-area: title;
   min-width: 0;
   display: grid;
   gap: 1px;
@@ -1921,6 +1931,7 @@ onBeforeUnmount(() => {
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
+  white-space: nowrap;
 }
 
 .variable-shell-title small {
@@ -1934,6 +1945,7 @@ onBeforeUnmount(() => {
 }
 
 .variable-shell-count {
+  grid-area: count;
   min-width: 42px;
   margin-left: auto;
   padding: 4px 7px;
@@ -1948,6 +1960,7 @@ onBeforeUnmount(() => {
 }
 
 .variable-shell-chevron {
+  grid-area: chevron;
   flex: none;
   color: var(--text-secondary);
   font-size: 8px;
@@ -2455,7 +2468,7 @@ onBeforeUnmount(() => {
   }
 
   .entry-context button.variable-shell {
-    width: min(100%, 238px);
+    width: 100%;
     min-height: 43px;
     padding: 4px 8px 4px 4px;
     gap: 7px;
@@ -2527,6 +2540,17 @@ onBeforeUnmount(() => {
   .return-latest {
     right: 12px;
     bottom: 10px;
+  }
+}
+
+@container (max-width: 620px) {
+  .entry-context button.variable-shell {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'glyph title count chevron'
+      'pills pills pills pills';
+    padding: 8px;
+    border-radius: var(--radius-md, 10px);
   }
 }
 
