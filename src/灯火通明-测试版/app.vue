@@ -60,6 +60,7 @@
           :immersive="isImmersive"
           :mobile-layout="isMobileViewport"
           :initial-position="reloadedReading"
+          @open-editor="openCurrentEditor"
         />
         <PresetPanel v-else-if="activeView === 'preset'" />
         <CultivationPanel v-else-if="activeView === 'cultivation'" />

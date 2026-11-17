@@ -40,6 +40,16 @@
           <i class="fa-solid fa-rotate-right"></i>
           <span>重演</span>
         </button>
+        <button
+          type="button"
+          class="turn-raw-btn"
+          title="查看与编辑本回原文"
+          :disabled="!pseudo.canEditMessage"
+          @click="emit('open-editor')"
+        >
+          <i class="fa-solid fa-pen-to-square"></i>
+          <span>原文</span>
+        </button>
       </div>
     </div>
 
@@ -249,6 +259,7 @@ import ScenePortraitRail from './ScenePortraitRail.vue';
 import VariableDiagnosticsPanel from './VariableDiagnosticsPanel.vue';
 
 const props = defineProps<{ immersive?: boolean; mobileLayout?: boolean; initialPosition?: ReadingPosition | null }>();
+const emit = defineEmits<{ (event: 'open-editor'): void }>();
 let pendingInitialPosition = props.initialPosition?.view === 'story' ? props.initialPosition : null;
 const pseudo = usePseudoLayerStore();
 const data = useDataStore();
@@ -557,7 +568,8 @@ defineExpose({ scrollElement: scrollRef });
   gap: 5px;
 }
 
-.turn-reroll-btn {
+.turn-reroll-btn,
+.turn-raw-btn {
   height: 26px;
   padding: 0 9px;
   display: inline-flex;
@@ -570,6 +582,7 @@ defineExpose({ scrollElement: scrollRef });
   background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
   font: inherit;
   font-size: 11px;
+  white-space: nowrap;
   cursor: pointer;
   transition: all 0.15s ease;
 

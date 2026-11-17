@@ -215,7 +215,7 @@
                 <span class="item-icon"><i class="fa-solid fa-rotate-right"></i></span>
                 <span class="item-copy"><strong>重生成本回</strong><small>重新推演当前回合回应</small></span>
               </button>
-              <button type="button" role="menuitem" class="popover-item" :disabled="!pseudo.canEditMessage" @click="runMenu(() => $emit('open-editor'))">
+              <button v-if="activeView !== 'story'" type="button" role="menuitem" class="popover-item" :disabled="!pseudo.canEditMessage" @click="runMenu(() => $emit('open-editor'))">
                 <span class="item-icon"><i class="fa-solid fa-pen-to-square"></i></span>
                 <span class="item-copy"><strong>编辑楼层原文</strong><small>查看与修改原始消息</small></span>
               </button>
