@@ -134,6 +134,16 @@
       </button>
 
       <button
+        v-if="isOpeningFloor"
+        class="utility-pill opening-pick-pill"
+        type="button"
+        title="展开红颜画卷与开场白选定"
+        @click="$emit('open-greeting-index')"
+      >
+        <i class="fa-solid fa-book-bookmark"></i><span class="pill-label">选开局</span>
+      </button>
+
+      <button
         v-if="!isStatusSummary"
         class="utility-pill appearance-pill"
         type="button"
@@ -186,7 +196,7 @@
 
             <button type="button" role="menuitem" class="popover-item" @click="runMenu(() => $emit('open-greeting-index'))">
               <span class="item-icon"><i class="fa-solid fa-book-bookmark"></i></span>
-              <span class="item-copy"><strong>开场白索引</strong><small>浏览与切换开局序章</small></span>
+              <span class="item-copy"><strong>开场白索引</strong><small>红颜画卷与切换开局</small></span>
             </button>
 
             <button type="button" role="menuitem" class="popover-item" @click="runMenu(() => $emit('open-preset'))">
@@ -330,6 +340,23 @@ const modeBusy = computed(() => pseudo.isGenerating || pseudo.isDeleting || pseu
 const deleteDialogOpen = ref(false);
 const toolsOpen = ref(false);
 const toolMenuGroup = ref<HTMLElement | null>(null);
+const readCurrentLastFloorId = () => {
+  try {
+    const id = getLastMessageId();
+    return typeof id === 'number' && Number.isFinite(id) ? id : -1;
+  } catch {
+    return -1;
+  }
+};
+const lastFloorId = ref<number>(readCurrentLastFloorId());
+const syncLastFloorId = () => {
+  lastFloorId.value = readCurrentLastFloorId();
+};
+const isOpeningFloor = computed(() => {
+  if (props.detached) return lastFloorId.value === 0 && pseudo.messageId === 0;
+  if (pseudo.view.latestMessageId >= 0) return pseudo.view.latestMessageId === 0;
+  return lastFloorId.value === 0;
+});
 
 const historyKind = computed<PseudoLayerHistoryKind>(() =>
   props.activeView === 'dialogue' ? 'dialogue' : props.activeView === 'story' ? 'story' : pseudo.view.stage.kind,
@@ -391,6 +418,20 @@ watch(
     if (!canDelete && !pseudo.isDeleting) deleteDialogOpen.value = false;
   },
 );
+watch(
+  () => [pseudo.view.revision, pseudo.view.latestMessageId, pseudo.messageId],
+  () => syncLastFloorId(),
+);
+const floorEventStops = [
+  eventOn(tavern_events.MESSAGE_RECEIVED, syncLastFloorId).stop,
+  eventOn(tavern_events.MESSAGE_SENT, syncLastFloorId).stop,
+  eventOn(tavern_events.MESSAGE_DELETED, syncLastFloorId).stop,
+  eventOn(tavern_events.MESSAGE_SWIPED, syncLastFloorId).stop,
+  eventOn(tavern_events.CHAT_CHANGED, syncLastFloorId).stop,
+];
+onUnmounted(() => {
+  floorEventStops.forEach(stop => stop());
+});
 </script>
 
 <style lang="scss" scoped>
@@ -825,6 +866,19 @@ watch(
   background: color-mix(in srgb, var(--jade) 12%, var(--surface-inset));
   i {
     color: var(--jade);
+  }
+}
+
+.opening-pick-pill {
+  border-color: color-mix(in srgb, var(--gold) 52%, var(--line-strong));
+  color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 13%, var(--surface-inset));
+  i {
+    color: var(--gold);
+  }
+  &:hover:not(:disabled) {
+    border-color: var(--gold);
+    background: var(--button-hover);
   }
 }
 

@@ -122,7 +122,6 @@
       :viewport-mode="viewportMode"
       @close="showReadingSettings = false"
     />
-    <GreetingIndexDialog v-if="showGreetingIndex" :visible="showGreetingIndex" @close="showGreetingIndex = false" />
     <RawMessageEditor
       v-if="!isDetachedMode && showRawMessageEditor"
       :visible="showRawMessageEditor"
@@ -142,7 +141,6 @@ import CultivationPanel from './components/CultivationPanel.vue';
 import DialogueDrawer from './components/DialogueDrawer.vue';
 import GalleryPanel from './components/GalleryPanel.vue';
 import GalleryPreviewDialog from './components/GalleryPreviewDialog.vue';
-import GreetingIndexDialog from './components/GreetingIndexDialog.vue';
 import InventoryPanel from './components/InventoryPanel.vue';
 import PresetPanel from './components/PresetPanel.vue';
 import PseudoCommandDock from './components/PseudoCommandDock.vue';
@@ -161,6 +159,7 @@ import shanhaiArt from './assets/shanhai-scroll.svg?url';
 import starrailGlassArt from './assets/starrail-glass-aurora.svg?url';
 import velvetOperaArt from './assets/velvet-opera-rose.svg?url';
 import { resolveMapAnchor } from '../灯火阑珊/map-system';
+import { openStandaloneGreetingIndex } from './greeting-index-bridge';
 import { createMovingPanelFit } from './moving-panel-fit';
 import { loadReadingPosition, saveReadingPosition } from './reading-position';
 import { inferLayerFromTrack } from './region-utils';
@@ -219,7 +218,6 @@ window.frameElement?.removeAttribute('data-dhl-reload-view');
 const mapOpened = ref(reloadedView === 'map');
 const isImmersive = ref(readImmersivePreference(viewportMode.value));
 const showReadingSettings = ref(false);
-const showGreetingIndex = ref(false);
 const showRawMessageEditor = ref(false);
 const editorTarget = ref<{ messageId: number; label: string } | null>(null);
 const timelineAnchorMessageId = ref(reloadedReading.value?.messageId ?? -1);
@@ -253,8 +251,7 @@ const openReadingSettings = () => {
   showReadingSettings.value = true;
 };
 const openGreetingIndex = () => {
-  if (isDetachedMode.value && isStatusCollapsed.value) toggleStatusCollapsed();
-  showGreetingIndex.value = true;
+  void openStandaloneGreetingIndex();
 };
 watch([viewportMode, () => pseudoLayerStore.isNativeLatest], () => {
   isStatusCollapsed.value = readStatusCollapsedPreference();
@@ -472,7 +469,6 @@ watch(
       isImmersive.value = false;
       if (isReadingView(activeView.value)) activeView.value = 'gallery';
       showRawMessageEditor.value = false;
-      showGreetingIndex.value = false;
     } else {
       activeView.value = 'gallery';
       isImmersive.value = false;

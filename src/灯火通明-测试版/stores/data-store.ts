@@ -719,6 +719,15 @@ export const useDataStore = defineStore(
         }
       }).stop,
     );
+    // 监听本楼层的消息页（开场白 swipe）切换事件，保证多开局互跳时即时同步变量与立绘卡片
+    eventStops.push(
+      eventOn(tavern_events.MESSAGE_SWIPED, id => {
+        if (Number(id) === message_id || viewedMessageId.value === currentMessageIdNumber) {
+          cardCache.clear();
+          debouncedInitData(80);
+        }
+      }).stop,
+    );
     // 监听 MVU 变量更新事件
     // 此事件发生在楼层写回之前，且不携带楼层号。异步调度后读取所属楼层，
     // 避免读取旧值或把其他楼层的更新用于当前界面，也不阻塞 MVU 继续写回。

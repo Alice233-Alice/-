@@ -5194,6 +5194,10 @@ let __webpack_exports__ = {};
     const root = getStageRoot(false);
     root?.querySelectorAll(`:scope > .${FRAME_KEEPER_CLASS}`).forEach(keeper => {
       const messageId = Number(keeper.dataset.messageId);
+      const keptFrame = keeper.querySelector(":scope > iframe");
+      if (Number.isFinite(messageId) && keptFrame?.contentWindow && registrations.get(messageId) === keptFrame.contentWindow) {
+        registrations.delete(messageId);
+      }
       if (Number.isFinite(messageId)) getMessageElement(messageId)?.classList.remove(PARKED_FRAME_CLASS);
     });
     root?.remove();
@@ -5768,7 +5772,7 @@ let __webpack_exports__ = {};
     const frames = getMessageElement(messageId)?.querySelectorAll(".TH-render iframe");
     frames?.forEach(frame => parkCandidateFrame(frame, messageId));
   };
-  const reconcileStageFrame = () => {
+  const reconcileStageFrame = fallbackFrame => {
     if (controllerDisposed || detachedMode) return;
     installFrameObserver();
     const parkedId = getParkedMessageId();
@@ -5778,6 +5782,10 @@ let __webpack_exports__ = {};
     }
     invalidateStageSnapshot();
     parkLatestStageFrame();
+    const latestId = latestStoryStageId();
+    if (latestId !== undefined && fallbackFrame && fallbackFrame.dataset.dhlControllerOwned !== "true" && !getFrameKeeper(latestId, false)?.querySelector(":scope > iframe")) {
+      if (parkFrame(latestId, fallbackFrame)) scheduleViewRefresh(0);
+    }
     scheduleViewRefresh(FRAME_CANDIDATE_BATCH_MS);
   };
   const getSourceMessageId = source => {
@@ -5800,7 +5808,7 @@ let __webpack_exports__ = {};
     if (activeGeneration?.operation === "reroll" && getMessageElement(activeGeneration.baseMessageId)) {
       return activeGeneration.baseMessageId;
     }
-    return getRegisteredAssistantIds().filter(messageId => getMessageElement(messageId)).at(-1) ?? parkedMessageId;
+    return getRegisteredAssistantIds().filter(messageId => getMessageElement(messageId)).at(-1) ?? parkedMessageId ?? latestStoryStageId();
   };
   const makeView = (entries = getStageEntries()) => {
     const pendingInput = getPendingInput();
@@ -5967,7 +5975,13 @@ let __webpack_exports__ = {};
       }); else toastr.info(message);
       return;
     }
+    const sourceFrame = source ? getFrameForSource(source) : undefined;
+    if (source) {
+      const sourceMessageId = getSourceMessageId(source);
+      if (sourceMessageId !== undefined) registrations.set(sourceMessageId, source);
+    }
     if (detachedMode === detached) {
+      if (!detached) reconcileStageFrame(sourceFrame);
       broadcastView();
       return;
     }
@@ -5990,14 +6004,14 @@ let __webpack_exports__ = {};
       if (mobileStageAlignFrame !== null) tavernWindow.cancelAnimationFrame(mobileStageAlignFrame);
       mobileStageAlignFrame = null;
       releaseParkedFrames();
-      registrations.clear();
       applyStageVisibility();
       restoreNativeChatPosition();
     } else {
       (0, _reading_position__WEBPACK_IMPORTED_MODULE_6__.clearReadingPosition)(tavernWindow, getCurrentChatId());
       invalidateStageSnapshot();
-      installFrameObserver();
-      parkLatestStageFrame();
+      reconcileStageFrame(sourceFrame);
+      window.setTimeout(() => reconcileStageFrame(sourceFrame), 180);
+      window.setTimeout(() => reconcileStageFrame(sourceFrame), 700);
     }
     broadcastView();
     console.info(`[灯火阑珊·伪同层] 已切换至${detached ? "原生楼层状态栏" : "伪同层舞台"}模式`);
