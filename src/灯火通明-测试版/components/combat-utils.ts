@@ -172,7 +172,7 @@ export const getTribulationTypeColor = (type: string) => {
 export const getTribulationLevelColor = (level: string) => {
   const colors: Record<string, string> = {
     无: 'var(--text-secondary)',
-    小劫: 'var(--tier-earth, var(--jade))',
+    小劫: 'var(--jade)',
     中劫: 'var(--tier-yellow, var(--semantic-warning))',
     大劫: 'var(--tier-heaven, var(--gold))',
     天罚: 'var(--semantic-danger)',

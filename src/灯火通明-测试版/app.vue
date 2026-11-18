@@ -418,6 +418,7 @@ const themeStyles = computed(() => {
     '--semantic-warning': colors.warning,
     '--semantic-info': colors.info,
     '--semantic-relation': colors.relation,
+    '--tier-immortal': colors.tierImmortal,
     '--tier-heaven': colors.tierHeaven,
     '--tier-earth': colors.tierEarth,
     '--tier-mystic': colors.tierMystic,
@@ -964,8 +965,6 @@ onBeforeUnmount(() => {
 .cultivation-status[data-theme='peachPudding']
   :deep(
     :is(
-      .skill-strip,
-      .item-strip,
       .spirit-stone-balance,
       .ledger-card,
       .foundation-item,
@@ -1004,8 +1003,6 @@ onBeforeUnmount(() => {
 .cultivation-status[data-theme='starrailGlass']
   :deep(
     :is(
-      .skill-strip,
-      .item-strip,
       .spirit-stone-balance,
       .action-card,
       .ledger-card,
@@ -1049,8 +1046,6 @@ onBeforeUnmount(() => {
 .cultivation-status[data-theme='velvetOpera']
   :deep(
     :is(
-      .skill-strip,
-      .item-strip,
       .spirit-stone-balance,
       .ledger-card,
       .foundation-item,

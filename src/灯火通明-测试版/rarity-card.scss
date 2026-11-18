@@ -1,0 +1,774 @@
+@keyframes rarityImmortalFlow {
+  0%,
+  18% {
+    transform: translateX(-115%);
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.44;
+  }
+  82%,
+  100% {
+    transform: translateX(115%);
+    opacity: 0;
+  }
+}
+
+@keyframes rarityImmortalBorder {
+  0%,
+  100% {
+    background-position: 0% 0%, 0% 0%, 0% 0%, 0% 0%, 0% 50%;
+  }
+  50% {
+    background-position: 0% 0%, 0% 0%, 0% 0%, 0% 0%, 100% 50%;
+  }
+}
+
+@mixin rarity-card-system($card-sel, $emblem-sel, $rank-sel, $name-sel) {
+  #{$card-sel} {
+    --tier-color: var(--tier-mortal, var(--text-secondary));
+
+    position: relative;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--tier-color) 20%, var(--line-subtle));
+    border-left: 3px solid color-mix(in srgb, var(--tier-color) 48%, var(--line-subtle));
+    border-radius: var(--radius-md, 10px);
+    background: var(--choice-surface, var(--surface-inset));
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--paper-highlight) 38%, transparent);
+    transition:
+      border-color 180ms ease,
+      background 180ms ease,
+      transform 180ms ease,
+      box-shadow 180ms ease;
+
+    > :not(.rarity-corner-ornament, .rarity-border-frame) {
+      position: relative;
+      z-index: 2;
+    }
+
+    &:hover {
+      transform: translateY(-1px);
+      border-color: color-mix(in srgb, var(--tier-color) 46%, var(--line-strong));
+      box-shadow:
+        0 8px 20px color-mix(in srgb, var(--stage-shadow) 16%, transparent),
+        inset 0 1px 0 color-mix(in srgb, var(--paper-highlight) 58%, transparent);
+    }
+
+    &:is(.tier-mortal, .rank-tier-mortal) {
+      --tier-color: var(--tier-mortal, var(--text-secondary));
+
+      border-color: color-mix(in srgb, var(--tier-color) 18%, var(--line-subtle));
+      border-left-width: 2.5px;
+      border-left-color: color-mix(in srgb, var(--tier-color) 44%, var(--line-subtle));
+      background: var(--choice-surface, var(--surface-inset));
+      box-shadow: none;
+
+      #{$emblem-sel} {
+        border-color: color-mix(in srgb, var(--tier-color) 20%, var(--line-subtle));
+        background: color-mix(in srgb, var(--tier-color) 5%, var(--surface-raised));
+        box-shadow: none;
+      }
+
+      #{$rank-sel} {
+        border-color: color-mix(in srgb, var(--tier-color) 24%, var(--line-subtle));
+        background: color-mix(in srgb, var(--tier-color) 7%, transparent);
+      }
+    }
+
+    &:is(.tier-yellow, .rank-tier-yellow) {
+      --tier-color: var(--tier-yellow, var(--semantic-warning));
+
+      border-color: color-mix(in srgb, var(--tier-color) 28%, var(--line-subtle));
+      border-left-width: 3px;
+      border-left-color: color-mix(in srgb, var(--tier-color) 78%, var(--line-strong));
+      background:
+        linear-gradient(115deg, color-mix(in srgb, var(--tier-color) 6%, transparent), transparent 55%),
+        var(--choice-surface, var(--surface-inset));
+      box-shadow: inset 0 1px 0 color-mix(in srgb, var(--paper-highlight) 40%, transparent);
+
+      #{$emblem-sel} {
+        border-color: color-mix(in srgb, var(--tier-color) 32%, transparent);
+        background: color-mix(in srgb, var(--tier-color) 8%, var(--surface-raised));
+        box-shadow: none;
+      }
+
+      #{$rank-sel} {
+        border-color: color-mix(in srgb, var(--tier-color) 34%, transparent);
+        background: color-mix(in srgb, var(--tier-color) 11%, transparent);
+        box-shadow: none;
+      }
+    }
+
+    &:is(.tier-mystic, .rank-tier-mystic) {
+      --tier-color: var(--tier-mystic, var(--semantic-info));
+
+      border-color: color-mix(in srgb, var(--tier-color) 36%, var(--line-subtle));
+      border-left-width: 3px;
+      border-left-color: color-mix(in srgb, var(--tier-color) 86%, var(--line-strong));
+      background:
+        radial-gradient(circle at 96% 4%, color-mix(in srgb, var(--tier-color) 10%, transparent), transparent 42%),
+        linear-gradient(115deg, color-mix(in srgb, var(--tier-color) 8%, transparent), transparent 58%),
+        var(--choice-surface, var(--surface-inset));
+      box-shadow: inset 0 1px 0 color-mix(in srgb, var(--tier-color) 22%, var(--paper-highlight));
+
+      #{$emblem-sel} {
+        border-color: color-mix(in srgb, var(--tier-color) 38%, transparent);
+        background:
+          radial-gradient(circle at 35% 28%, color-mix(in srgb, var(--tier-color) 22%, transparent), transparent 72%),
+          color-mix(in srgb, var(--tier-color) 10%, var(--surface-raised));
+        box-shadow: inset 0 1px 0 color-mix(in srgb, var(--tier-color) 34%, var(--paper-highlight));
+      }
+
+      #{$rank-sel} {
+        border-color: color-mix(in srgb, var(--tier-color) 42%, transparent);
+        background: color-mix(in srgb, var(--tier-color) 12%, transparent);
+      }
+    }
+
+    &:is(.tier-earth, .rank-tier-earth) {
+      --tier-color: var(--tier-earth, var(--jade));
+
+      border: 1.5px solid color-mix(in srgb, var(--tier-color) 48%, var(--line-strong));
+      border-left-width: 3.5px;
+      border-left-color: var(--tier-color);
+      background:
+        linear-gradient(132deg, color-mix(in srgb, var(--tier-color) 11%, transparent), transparent 48%),
+        radial-gradient(circle at 95% 8%, color-mix(in srgb, var(--tier-color) 13%, transparent), transparent 46%),
+        var(--choice-surface, var(--surface-inset));
+      box-shadow:
+        0 4px 16px color-mix(in srgb, var(--tier-color) 10%, transparent),
+        inset 0 1px 0 color-mix(in srgb, var(--tier-color) 28%, var(--paper-highlight));
+
+      #{$name-sel} {
+        color: color-mix(in srgb, var(--tier-earth) 26%, #ffffff);
+        text-shadow:
+          0 1px 2px rgba(0, 0, 0, 0.68),
+          0 0 12px color-mix(in srgb, var(--tier-earth) 30%, transparent);
+      }
+
+      #{$emblem-sel} {
+        border-color: color-mix(in srgb, var(--tier-color) 46%, transparent);
+        background:
+          radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--tier-color) 26%, transparent), transparent 72%),
+          color-mix(in srgb, var(--tier-color) 13%, var(--surface-raised));
+        box-shadow:
+          0 0 12px color-mix(in srgb, var(--tier-color) 24%, transparent),
+          inset 0 1px 0 color-mix(in srgb, var(--tier-color) 36%, var(--paper-highlight));
+      }
+
+      #{$rank-sel} {
+        border-color: color-mix(in srgb, var(--tier-color) 46%, transparent);
+        background: linear-gradient(
+          120deg,
+          color-mix(in srgb, var(--tier-color) 17%, transparent),
+          color-mix(in srgb, var(--tier-color) 9%, transparent)
+        );
+        box-shadow:
+          0 1px 6px color-mix(in srgb, var(--tier-color) 16%, transparent),
+          inset 0 1px 0 color-mix(in srgb, var(--tier-color) 24%, transparent);
+      }
+    }
+
+    &:is(.tier-heaven, .rank-tier-heaven) {
+      --tier-color: var(--tier-heaven, var(--gold));
+
+      border: 1.5px solid color-mix(in srgb, var(--tier-color) 62%, var(--line-strong));
+      border-left-width: 4px;
+      border-left-color: var(--tier-color);
+      background:
+        radial-gradient(circle at 94% 6%, color-mix(in srgb, var(--tier-color) 13%, transparent), transparent 46%),
+        linear-gradient(122deg, color-mix(in srgb, var(--tier-color) 11%, transparent), transparent 58%),
+        var(--choice-surface, var(--surface-inset));
+      box-shadow:
+        0 6px 20px color-mix(in srgb, var(--tier-color) 16%, transparent),
+        0 0 18px color-mix(in srgb, var(--tier-color) 20%, transparent),
+        inset 0 0 0 1px color-mix(in srgb, var(--tier-color) 24%, transparent),
+        inset 0 1px 0 color-mix(in srgb, var(--tier-color) 48%, var(--paper-highlight));
+      outline: 1px solid color-mix(in srgb, var(--tier-color) 36%, transparent);
+      outline-offset: -4px;
+
+      &::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        pointer-events: none;
+        background: linear-gradient(
+          112deg,
+          transparent 28%,
+          color-mix(in srgb, var(--tier-color) 16%, rgba(255, 255, 255, 0.2)) 50%,
+          transparent 72%
+        );
+        opacity: 0.34;
+        transform: translateX(-65%);
+        transition:
+          transform 520ms ease,
+          opacity 320ms ease;
+      }
+
+      &:hover::after {
+        opacity: 0.72;
+        transform: translateX(65%);
+      }
+
+      #{$emblem-sel} {
+        border-color: color-mix(in srgb, var(--tier-color) 58%, transparent);
+        background: linear-gradient(
+          145deg,
+          color-mix(in srgb, var(--tier-color) 24%, transparent),
+          color-mix(in srgb, var(--tier-color) 8%, var(--surface-raised))
+        );
+        box-shadow:
+          0 0 0 1px color-mix(in srgb, var(--tier-color) 24%, transparent),
+          0 0 14px color-mix(in srgb, var(--tier-color) 28%, transparent),
+          inset 0 1px 0 color-mix(in srgb, var(--tier-color) 58%, #fff);
+      }
+
+      #{$name-sel} {
+        color: color-mix(in srgb, var(--tier-heaven) 42%, #ffffff);
+        text-shadow:
+          0 1px 2px rgba(0, 0, 0, 0.75),
+          0 0 14px color-mix(in srgb, var(--tier-heaven) 36%, transparent);
+      }
+
+      #{$rank-sel} {
+        border-color: color-mix(in srgb, var(--tier-color) 56%, transparent);
+        background: linear-gradient(
+          135deg,
+          color-mix(in srgb, var(--tier-color) 22%, transparent),
+          color-mix(in srgb, var(--tier-color) 10%, transparent)
+        );
+        box-shadow:
+          0 2px 8px color-mix(in srgb, var(--tier-color) 20%, transparent),
+          inset 0 1px 0 color-mix(in srgb, var(--tier-color) 40%, #fff);
+      }
+    }
+
+    &:is(.tier-immortal, .rank-tier-immortal) {
+      --tier-color: var(--tier-immortal, #ff6e8e);
+
+      border: 2px solid transparent;
+      padding-left: 18px;
+      background:
+        radial-gradient(circle at 92% 8%, color-mix(in srgb, var(--tier-immortal) 13%, transparent), transparent 46%),
+        radial-gradient(circle at 12% 94%, color-mix(in srgb, var(--tier-earth) 11%, transparent), transparent 48%),
+        linear-gradient(122deg, color-mix(in srgb, var(--tier-heaven) 9%, transparent), transparent 56%),
+        linear-gradient(var(--surface, var(--choice-surface)), var(--surface, var(--choice-surface))),
+        linear-gradient(125deg, var(--tier-immortal), var(--tier-heaven), var(--tier-earth), var(--tier-immortal));
+      background-clip: padding-box, padding-box, padding-box, padding-box, border-box;
+      background-origin: padding-box, padding-box, padding-box, padding-box, border-box;
+      background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 240% 240%;
+      background-position: 0% 0%, 0% 0%, 0% 0%, 0% 0%, 0% 50%;
+      box-shadow:
+        0 8px 24px color-mix(in srgb, var(--tier-immortal) 18%, transparent),
+        0 2px 12px color-mix(in srgb, var(--tier-heaven) 14%, transparent),
+        inset 0 0 0 1px color-mix(in srgb, var(--tier-heaven) 22%, transparent),
+        inset 0 1px 0 color-mix(in srgb, var(--tier-heaven) 42%, var(--paper-highlight));
+      outline: 1px solid color-mix(in srgb, var(--tier-heaven) 40%, transparent);
+      outline-offset: -5px;
+      animation: rarityImmortalBorder 8s ease-in-out infinite;
+
+      &::before {
+        content: '';
+        position: absolute;
+        inset-block: 0;
+        left: 0;
+        z-index: 2;
+        width: 4px;
+        pointer-events: none;
+        background: linear-gradient(180deg, var(--tier-immortal), var(--tier-heaven), var(--tier-earth));
+      }
+
+      &::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        pointer-events: none;
+        background: linear-gradient(
+          112deg,
+          transparent 30%,
+          color-mix(in srgb, var(--tier-heaven) 14%, rgba(255, 255, 255, 0.22)) 48%,
+          color-mix(in srgb, var(--tier-immortal) 14%, rgba(255, 255, 255, 0.16)) 56%,
+          transparent 74%
+        );
+        opacity: 0.44;
+        transform: translateX(-115%);
+        animation: rarityImmortalFlow 7s ease-in-out infinite;
+      }
+
+      #{$emblem-sel} {
+        border: 1px solid transparent;
+        background:
+          radial-gradient(circle at 32% 28%, color-mix(in srgb, var(--tier-heaven) 26%, transparent), transparent 70%),
+          linear-gradient(
+            135deg,
+            color-mix(in srgb, var(--tier-immortal) 18%, var(--surface-raised)),
+            color-mix(in srgb, var(--tier-earth) 16%, var(--surface-raised))
+          ),
+          linear-gradient(135deg, var(--tier-immortal), var(--tier-heaven), var(--tier-earth));
+        background-clip: padding-box, padding-box, border-box;
+        background-origin: padding-box, padding-box, border-box;
+        color: color-mix(in srgb, var(--tier-heaven) 46%, var(--tier-immortal));
+        box-shadow:
+          0 0 16px color-mix(in srgb, var(--tier-immortal) 28%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.34);
+      }
+
+      #{$name-sel} {
+        color: color-mix(in srgb, var(--tier-immortal) 28%, #fff8fa);
+        text-shadow:
+          0 1px 2px rgba(0, 0, 0, 0.78),
+          0 0 14px color-mix(in srgb, var(--tier-immortal) 42%, transparent),
+          0 0 24px color-mix(in srgb, var(--tier-heaven) 22%, transparent);
+      }
+
+      #{$rank-sel} {
+        border-color: color-mix(in srgb, var(--tier-immortal) 56%, color-mix(in srgb, var(--tier-heaven) 40%, transparent));
+        background: linear-gradient(
+          125deg,
+          color-mix(in srgb, var(--tier-immortal) 20%, transparent),
+          color-mix(in srgb, var(--tier-heaven) 16%, transparent),
+          color-mix(in srgb, var(--tier-earth) 16%, transparent)
+        );
+        color: color-mix(in srgb, var(--tier-color) 70%, #ffffff);
+        box-shadow:
+          0 2px 10px color-mix(in srgb, var(--tier-immortal) 22%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      }
+    }
+
+    #{$name-sel} {
+      color: var(--text-primary);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.62);
+    }
+
+    #{$rank-sel} {
+      padding: 2.5px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: color-mix(in srgb, var(--tier-color) 70%, #ffffff);
+    }
+  }
+
+  &[data-theme-style='starrail'] {
+    #{$card-sel} {
+      backdrop-filter: blur(10px);
+      box-shadow:
+        0 10px 24px rgba(4, 8, 24, 0.34),
+        inset 0 1px 0 rgba(214, 246, 255, 0.18);
+
+      #{$name-sel} {
+        font-family: 'MiSans', 'Noto Sans SC', 'HarmonyOS Sans SC', 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
+        font-weight: 700;
+        letter-spacing: 0.045em;
+      }
+
+      &:is(.tier-earth, .rank-tier-earth) {
+        border-color: rgba(184, 140, 255, 0.56);
+        border-left-color: #b88cff;
+        background-image:
+          linear-gradient(128deg, rgba(184, 140, 255, 0.14) 0%, rgba(120, 88, 224, 0.08) 48%, transparent 80%),
+          linear-gradient(var(--surface, var(--choice-surface)), var(--surface, var(--choice-surface)));
+        box-shadow:
+          0 10px 26px rgba(4, 8, 24, 0.42),
+          0 0 18px rgba(184, 140, 255, 0.2),
+          inset 0 1px 0 rgba(232, 216, 255, 0.36),
+          inset 0 0 0 1px rgba(184, 140, 255, 0.24);
+        outline: 1px solid rgba(184, 140, 255, 0.3);
+        outline-offset: -4px;
+      }
+
+      &:is(.tier-heaven, .rank-tier-heaven) {
+        border-color: rgba(255, 209, 102, 0.66);
+        border-left-color: #ffd166;
+        background-image:
+          linear-gradient(125deg, rgba(255, 209, 102, 0.15) 0%, rgba(255, 236, 176, 0.07) 46%, transparent 78%),
+          linear-gradient(var(--surface, var(--choice-surface)), var(--surface, var(--choice-surface)));
+        box-shadow:
+          0 12px 28px rgba(4, 8, 24, 0.45),
+          0 0 20px rgba(255, 209, 102, 0.22),
+          inset 0 2px 0 rgba(255, 224, 140, 0.62),
+          inset 0 0 0 1px rgba(255, 209, 102, 0.28);
+        outline: 1px solid rgba(255, 209, 102, 0.34);
+        outline-offset: -4px;
+      }
+
+      &:is(.tier-immortal, .rank-tier-immortal) {
+        background:
+          linear-gradient(
+            125deg,
+            rgba(76, 201, 255, 0.12) 0%,
+            rgba(184, 140, 255, 0.1) 35%,
+            rgba(255, 209, 102, 0.1) 68%,
+            rgba(255, 102, 153, 0.12) 100%
+          ),
+          linear-gradient(var(--surface, var(--choice-surface)), var(--surface, var(--choice-surface))),
+          linear-gradient(125deg, #4cc9ff, #b88cff, #ffd166, #ff6699, #4cc9ff);
+        background-clip: padding-box, padding-box, border-box;
+        background-origin: padding-box, padding-box, border-box;
+        background-size: 100% 100%, 100% 100%, 240% 240%;
+        box-shadow:
+          0 12px 28px rgba(4, 8, 24, 0.48),
+          0 0 18px color-mix(in srgb, var(--tier-immortal) 22%, transparent),
+          inset 0 0 0 1px rgba(214, 246, 255, 0.22),
+          inset 0 1px 0 rgba(214, 246, 255, 0.34);
+        outline: 1px solid rgba(214, 246, 255, 0.34);
+        outline-offset: -5px;
+      }
+
+      &:is(.tier-earth, .rank-tier-earth, .tier-heaven, .rank-tier-heaven, .tier-immortal, .rank-tier-immortal) {
+        #{$emblem-sel} {
+          border-radius: 7px;
+          box-shadow:
+            0 0 0 1px color-mix(in srgb, var(--tier-color) 24%, rgba(214, 246, 255, 0.2)),
+            0 0 14px color-mix(in srgb, var(--tier-color) 28%, transparent),
+            inset 0 1px 0 rgba(214, 246, 255, 0.36);
+        }
+
+        #{$rank-sel} {
+          backdrop-filter: blur(6px);
+          border-radius: 999px;
+          box-shadow:
+            0 0 10px color-mix(in srgb, var(--tier-color) 24%, transparent),
+            inset 0 0 8px color-mix(in srgb, var(--tier-color) 12%, transparent);
+        }
+      }
+    }
+  }
+
+  &[data-theme-style='velvet'] {
+    #{$card-sel} {
+      border-radius: 5px;
+
+      #{$name-sel} {
+        font-family: 'Cinzel', 'Noto Serif SC', 'STZhongsong', '华文中宋', Georgia, serif;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+      }
+
+      &:is(.tier-earth, .rank-tier-earth) {
+        outline: 1px solid rgba(237, 208, 157, 0.36);
+        outline-offset: -4px;
+      }
+
+      &:is(.tier-heaven, .rank-tier-heaven) {
+        outline: 1px solid rgba(237, 208, 157, 0.46);
+        outline-offset: -4px;
+      }
+
+      &:is(.tier-earth, .rank-tier-earth, .tier-heaven, .rank-tier-heaven) {
+        background-image:
+          repeating-linear-gradient(
+            135deg,
+            transparent 0 14px,
+            color-mix(in srgb, var(--tier-color) 4%, transparent) 14px 15px
+          ),
+          linear-gradient(125deg, color-mix(in srgb, var(--tier-color) 11%, transparent), transparent 58%),
+          linear-gradient(var(--surface, var(--choice-surface)), var(--surface, var(--choice-surface)));
+      }
+
+      &:is(.tier-immortal, .rank-tier-immortal) {
+        background:
+          repeating-linear-gradient(135deg, transparent 0 14px, rgba(255, 210, 117, 0.04) 14px 15px),
+          radial-gradient(circle at 92% 8%, rgba(255, 92, 138, 0.13), transparent 46%),
+          linear-gradient(125deg, rgba(197, 143, 255, 0.1), transparent 55%),
+          linear-gradient(var(--surface, var(--choice-surface)), var(--surface, var(--choice-surface))),
+          linear-gradient(125deg, var(--tier-immortal), var(--tier-heaven), var(--tier-earth), var(--tier-immortal));
+        background-clip: padding-box, padding-box, padding-box, padding-box, border-box;
+        background-origin: padding-box, padding-box, padding-box, padding-box, border-box;
+        background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 240% 240%;
+        outline: 1px solid rgba(237, 208, 157, 0.52);
+        outline-offset: -5px;
+      }
+
+      #{$emblem-sel} {
+        border-radius: 4px;
+        box-shadow:
+          inset 0 0 0 1px color-mix(in srgb, var(--gold) 22%, transparent),
+          inset 0 1px 0 rgba(237, 208, 157, 0.24);
+      }
+
+      #{$rank-sel} {
+        border-radius: 4px;
+      }
+
+      &:is(.tier-earth, .rank-tier-earth, .tier-heaven, .rank-tier-heaven, .tier-immortal, .rank-tier-immortal) {
+        #{$rank-sel} {
+          border-color: color-mix(in srgb, var(--gold) 52%, var(--tier-color));
+          box-shadow:
+            inset 0 0 0 1px color-mix(in srgb, var(--gold) 24%, transparent),
+            0 2px 8px rgba(5, 2, 8, 0.34);
+        }
+      }
+    }
+  }
+
+  &[data-theme-style='classic'] {
+    #{$card-sel} {
+      #{$name-sel} {
+        font-family: 'STZhongsong', '华文中宋', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', serif;
+        font-weight: 700;
+        letter-spacing: 0.07em;
+      }
+
+      &:is(.tier-earth, .rank-tier-earth) {
+        box-shadow:
+          0 5px 18px color-mix(in srgb, var(--tier-color) 12%, transparent),
+          inset 0 0 0 1px color-mix(in srgb, var(--tier-color) 24%, transparent),
+          inset 0 1px 0 color-mix(in srgb, var(--tier-color) 36%, var(--paper-highlight));
+        outline: 1px solid color-mix(in srgb, var(--tier-color) 36%, transparent);
+        outline-offset: -4px;
+      }
+
+      &:is(.tier-heaven, .rank-tier-heaven) {
+        box-shadow:
+          0 6px 20px color-mix(in srgb, var(--tier-color) 16%, transparent),
+          0 0 18px color-mix(in srgb, var(--tier-color) 22%, transparent),
+          inset 0 0 0 1px color-mix(in srgb, var(--tier-color) 28%, transparent),
+          inset 0 1px 0 color-mix(in srgb, var(--tier-color) 46%, var(--paper-highlight));
+        outline: 1px solid color-mix(in srgb, var(--tier-color) 44%, transparent);
+        outline-offset: -4px;
+      }
+
+      &:is(.tier-immortal, .rank-tier-immortal) {
+        outline: 1px solid color-mix(in srgb, var(--tier-heaven) 48%, transparent);
+        outline-offset: -5px;
+      }
+
+      #{$rank-sel} {
+        border-radius: 4px;
+        font-family: 'Noto Serif SC', 'Songti SC', STSong, serif;
+        letter-spacing: 0.04em;
+      }
+    }
+  }
+
+  &[data-theme='shanhai'] {
+    #{$card-sel} {
+      #{$name-sel} {
+        color: #172726;
+        text-shadow: 0 1px 0 rgba(255, 252, 244, 0.9);
+      }
+
+      #{$rank-sel} {
+        color: color-mix(in srgb, var(--tier-color) 82%, #1e1014);
+      }
+
+      &:is(.tier-earth, .rank-tier-earth) #{$name-sel} {
+        color: #3b1d68;
+        text-shadow: 0 1px 0 rgba(255, 252, 244, 0.9);
+      }
+
+      &:is(.tier-heaven, .rank-tier-heaven) {
+        border: 1.5px solid #965c0e;
+        border-left: 4px solid #965c0e;
+        box-shadow:
+          0 5px 16px rgba(150, 92, 14, 0.14),
+          inset 0 0 0 1px rgba(255, 248, 232, 0.72);
+        outline: 1px solid rgba(184, 116, 20, 0.5);
+        outline-offset: -4px;
+
+        #{$name-sel} {
+          color: #5c3504;
+          text-shadow: 0 1px 0 rgba(255, 252, 244, 0.9);
+        }
+      }
+
+      &:is(.tier-immortal, .rank-tier-immortal) {
+        background:
+          radial-gradient(circle at 92% 8%, rgba(196, 50, 79, 0.11), transparent 46%),
+          radial-gradient(circle at 12% 94%, rgba(111, 66, 168, 0.09), transparent 48%),
+          linear-gradient(122deg, rgba(184, 116, 20, 0.1), transparent 56%),
+          linear-gradient(var(--surface, var(--choice-surface)), var(--surface, var(--choice-surface))),
+          linear-gradient(125deg, #a62238, #b87414, #8f1d32, #c4324f);
+        background-clip: padding-box, padding-box, padding-box, padding-box, border-box;
+        background-origin: padding-box, padding-box, padding-box, padding-box, border-box;
+        background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 240% 240%;
+        box-shadow:
+          0 6px 20px rgba(166, 34, 56, 0.16),
+          inset 0 0 0 1px rgba(255, 245, 238, 0.76);
+        outline: 1px solid rgba(196, 50, 79, 0.46);
+        outline-offset: -5px;
+
+        &::before {
+          background: linear-gradient(180deg, #a62238, #b87414);
+        }
+
+        #{$name-sel} {
+          color: #731327;
+          text-shadow: 0 1px 0 rgba(255, 252, 244, 0.9);
+        }
+      }
+
+      &:is(.tier-heaven, .rank-tier-heaven) #{$rank-sel} {
+        border-color: #9e6412;
+        background: linear-gradient(135deg, rgba(184, 116, 20, 0.16), rgba(246, 232, 198, 0.78));
+        color: color-mix(in srgb, var(--tier-color) 82%, #1e1014);
+        box-shadow: inset 0 0 0 1px rgba(184, 116, 20, 0.24);
+      }
+
+      &:is(.tier-immortal, .rank-tier-immortal) #{$rank-sel} {
+        border-color: #a8283b;
+        background: linear-gradient(135deg, rgba(196, 50, 79, 0.16), rgba(246, 224, 214, 0.84));
+        color: color-mix(in srgb, var(--tier-color) 82%, #1e1014);
+        box-shadow:
+          inset 0 0 0 1px rgba(196, 50, 79, 0.28),
+          0 2px 6px rgba(168, 40, 59, 0.14);
+      }
+    }
+  }
+
+  &[data-theme-style='peach'] {
+    #{$card-sel} {
+      border-radius: 16px;
+
+      #{$name-sel} {
+        font-family: 'YouYuan', '幼圆', 'Noto Sans SC', 'PingFang SC', sans-serif;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+
+      &:is(
+          .tier-mystic,
+          .rank-tier-mystic,
+          .tier-earth,
+          .rank-tier-earth,
+          .tier-heaven,
+          .rank-tier-heaven
+        ) {
+        border: 2px solid color-mix(in srgb, var(--tier-color) 52%, #f3b8c8);
+        border-left-width: 4px;
+        border-left-color: color-mix(in srgb, var(--tier-color) 74%, #f3b8c8);
+        box-shadow:
+          inset 0 0 0 3px rgba(255, 255, 255, 0.92),
+          0 6px 18px color-mix(in srgb, var(--tier-color) 14%, transparent);
+        outline: 1.5px dashed color-mix(in srgb, var(--tier-color) 48%, transparent);
+        outline-offset: -7px;
+      }
+
+      &:is(.tier-immortal, .rank-tier-immortal) {
+        border: 2px solid transparent;
+        background:
+          radial-gradient(circle at 90% 10%, rgba(255, 118, 162, 0.12), transparent 44%),
+          radial-gradient(circle at 12% 90%, rgba(255, 206, 112, 0.12), transparent 46%),
+          linear-gradient(125deg, rgba(255, 168, 196, 0.09), transparent 58%),
+          linear-gradient(var(--surface, var(--choice-surface)), var(--surface, var(--choice-surface))),
+          linear-gradient(125deg, #ff6b9d, #ffaa78, #ffd666, #ff85b3, #ff6b9d);
+        background-clip: padding-box, padding-box, padding-box, padding-box, border-box;
+        background-origin: padding-box, padding-box, padding-box, padding-box, border-box;
+        background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 240% 240%;
+        box-shadow:
+          inset 0 0 0 3px rgba(255, 255, 255, 0.94),
+          0 8px 24px rgba(255, 107, 157, 0.2),
+          0 2px 10px rgba(255, 190, 112, 0.18);
+        outline: 1.5px dashed rgba(230, 69, 122, 0.52);
+        outline-offset: -7px;
+
+        &::before {
+          background: linear-gradient(180deg, #ff6b9d, #ffaa78, #ffd666);
+        }
+      }
+
+      #{$emblem-sel} {
+        border-radius: 12px;
+        border-color: rgba(255, 255, 255, 0.92);
+        background:
+          radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.72), transparent 62%),
+          color-mix(in srgb, var(--tier-color) 14%, #fffaf7);
+        box-shadow:
+          inset 0 2px 0 rgba(255, 255, 255, 0.88),
+          0 4px 10px color-mix(in srgb, var(--tier-color) 22%, transparent);
+      }
+
+      #{$rank-sel} {
+        border: 1.5px solid rgba(255, 255, 255, 0.94);
+        background: color-mix(in srgb, var(--tier-color) 14%, #fff);
+        box-shadow:
+          0 0 0 1px color-mix(in srgb, var(--tier-color) 32%, transparent),
+          0 3px 8px color-mix(in srgb, var(--tier-color) 16%, transparent);
+      }
+
+      &:is(.tier-earth, .rank-tier-earth, .tier-heaven, .rank-tier-heaven, .tier-immortal, .rank-tier-immortal) {
+        #{$rank-sel} {
+          transform: rotate(-1.5deg);
+        }
+      }
+
+      &:is(.tier-immortal, .rank-tier-immortal) #{$rank-sel} {
+        background: linear-gradient(
+          125deg,
+          rgba(255, 107, 157, 0.2),
+          rgba(255, 170, 120, 0.2),
+          rgba(255, 255, 255, 0.92)
+        );
+        color: color-mix(in srgb, var(--tier-color) 82%, #1e1014);
+      }
+    }
+  }
+
+  &[data-theme='peachPudding'] {
+    #{$card-sel} {
+      #{$name-sel} {
+        color: #351f1c;
+        text-shadow: 0 1px 0 rgba(255, 255, 255, 0.96);
+      }
+
+      #{$rank-sel} {
+        color: color-mix(in srgb, var(--tier-color) 82%, #1e1014);
+      }
+
+      &:is(.tier-earth, .rank-tier-earth) #{$name-sel} {
+        color: #49248a;
+        text-shadow: 0 1px 0 rgba(255, 255, 255, 0.96);
+      }
+
+      &:is(.tier-heaven, .rank-tier-heaven) #{$name-sel} {
+        color: #693703;
+        text-shadow: 0 1px 0 rgba(255, 255, 255, 0.96);
+      }
+
+      &:is(.tier-immortal, .rank-tier-immortal) #{$name-sel} {
+        color: #7b1639;
+        text-shadow: 0 1px 0 rgba(255, 255, 255, 0.96);
+      }
+    }
+  }
+
+  &.reduce-motion {
+    #{$card-sel} {
+      &:is(.tier-heaven, .rank-tier-heaven)::after {
+        transition: none;
+      }
+
+      &:is(.tier-immortal, .rank-tier-immortal) {
+        animation: none;
+
+        &::after {
+          animation: none;
+          transform: translateX(0);
+          opacity: 0.22;
+        }
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #{$card-sel} {
+      &:is(.tier-heaven, .rank-tier-heaven)::after {
+        transition: none;
+      }
+
+      &:is(.tier-immortal, .rank-tier-immortal) {
+        animation: none;
+
+        &::after {
+          animation: none;
+          transform: translateX(0);
+          opacity: 0.22;
+        }
+      }
+    }
+  }
+}
