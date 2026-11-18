@@ -9,7 +9,7 @@ import {transformSync} from 'esbuild';
 import {isolateNativeName,restoreNativeName} from '../src/native-names.ts';
 
 const utility='../scripts/prepare-native.mjs';
-const {nativeContributions,patchNativeHost,patchNativeRpc,patchNativeProfileMenu,patchNativeModelQueries,patchNativeOfflineEvaluations,patchNativeConversationState,patchNativeConversationUi,prepareNative,supportedNativeVersion,nativeProfileMenu,nativeModelsQuery,nativeMessageBus,nativeHostServices,nativeConversationState,nativeConversationUi,nativeComposerContent}=await import(utility);
+const {nativeContributions,patchNativeHost,patchNativeRpc,patchNativeProfileMenu,patchNativeModelQueries,patchNativeOfflineEvaluations,patchNativeLocale,patchNativeConversationState,patchNativeConversationUi,prepareNative,supportedNativeVersion,nativeProfileMenu,nativeModelsQuery,nativeMessageBus,nativeHostServices,nativeConversationState,nativeConversationUi,nativeComposerContent}=await import(utility);
 const rpcClassifier='function fixtureRpc(t){return t instanceof lI?"rpc-target":t instanceof Error?"error":"unsupported"}';
 const originalStatsigOptions='function jT(e){let t={...GT,enableLiveValuesAutoRefresh:!0,...e===!0&&!Pr()?{}:{disableStorage:!0,loggingEnabled:`disabled`}};return t.networkConfig={...GT.networkConfig,preventAllNetworkTraffic:!1,networkOverrideFunc:(e,n)=>cT(e,n,t.loggingEnabled!==`disabled`)},t}';
 const hash=(bytes:string|Buffer)=>crypto.createHash('sha256').update(bytes).digest('hex');
@@ -52,7 +52,7 @@ test('native preparation retains runtime and licensing, namespaces IPC and adds 
   write(source,'out/extension.js',String.raw`const pipe=Qm.join("\\\\.\\pipe","codex-ipc");const socket=Qm.join(Zqe.tmpdir(),"codex-ipc",t?"ipc":"ipc");const auth="chatgpt";let v=new H1(t.extensionUri,u);e.push(v);module.exports={};`+rpcClassifier);
   write(source,nativeProfileMenu,'const menu={children:[q,Zn,null,tr,Xn,rr,Y,X,null,null,null,sr,cr]};const compact={children:[qn,K,null,te,null]};');
   write(source,nativeModelsQuery,'const query=()=>{let g=u!=null,y=v?.daybreakPreferences;return p;};');write(source,nativeMessageBus,'export const originalBus=true;');
-  write(source,nativeHostServices,originalStatsigOptions);
+  write(source,nativeHostServices,originalStatsigOptions+';function localeFlag(s){let c;c=s?.get(`enable_i18n`,!1);return c;}');
   write(source,nativeConversationState,'d=c.historyMode===`paginated`&&H(e.requestClient.getAppServerVersion(),`threadRevert`);e.sessionId=a.sessionId,e.paginatedHistory={itemsBackwardsCursor:s}');
   write(source,nativeConversationUi,'const V=mt(`1937538638`);');
   write(source,nativeComposerContent,'const resume=r===`other`&&!zP.test(i)&&RP.test(i);');
@@ -87,6 +87,14 @@ test('native experiment SDK explicitly uses offline defaults with no initializat
   assert.throws(()=>patchNativeOfflineEvaluations('unrecognized SDK options'),/no longer matches/);
 });
 
+test('native translations load independently of remote experiment availability',()=>{
+  const realm=vm.createContext({});
+  vm.runInContext(patchNativeLocale('function localeFlag(s){let c;c=s?.get(`enable_i18n`,!1);return c;}'),realm);
+  assert.equal(realm.localeFlag(undefined),true);
+  assert.equal(realm.localeFlag({get(){throw Error('Local translations must not need a remote evaluation');}}),true);
+  assert.throws(()=>patchNativeLocale('unrecognized locale loader'),/no longer matches/);
+});
+
 test('provider changes invalidate active native model queries once per client through the existing message bus',async()=>{
   const listeners=new Map<string,Function[]>(),invalidations:unknown[]=[],client={invalidateQueries:async(value:unknown)=>{invalidations.push(value);}};
   let initialized=0;
@@ -96,7 +104,7 @@ test('provider changes invalidate active native model queries once per client th
   vm.runInContext(patched,realm);realm.query(client);realm.query(client);
   assert.equal(initialized,1);assert.equal(listeners.get('apeiria-models-changed')?.length,1);
   for(const listener of listeners.get('apeiria-models-changed')||[])await listener({type:'apeiria-models-changed'});
-  assert.equal(JSON.stringify(invalidations),JSON.stringify([{queryKey:['models']}]));
+  assert.equal(JSON.stringify(invalidations),JSON.stringify([{queryKey:['models']},{queryKey:['user-saved-config']},{queryKey:['config']}]));
   assert.throws(()=>patchNativeModelQueries('unrecognized model query'),/no longer matches/);
 });
 

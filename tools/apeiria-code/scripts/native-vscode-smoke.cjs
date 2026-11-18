@@ -21,6 +21,7 @@ exports.run=async function(){
     const extension=vscode.extensions.getExtension(ID);check('independent extension is installed',!!extension);
     report.extensionPath=extension.extensionPath;
     if(process.env.APEIRIA_NATIVE_SMOKE_INSTALLED==='1')check('target runs from the isolated installed extension directory',extension.extensionPath.toLowerCase().includes(path.join('native-vscode','extensions',ID+'-').toLowerCase()));
+    if(process.env.APEIRIA_NATIVE_SMOKE_LOCALE==='1')await vscode.workspace.getConfiguration('apeiriaCode.native').update('localeOverride','en-US',vscode.ConfigurationTarget.Global);
     await extension.activate();check('independent extension activates',extension.isActive);
     check('isolated test loads the current source package version',extension.packageJSON.version===JSON.parse(fs.readFileSync(path.resolve(__dirname,'../package.json'),'utf8')).version);
     check('extension has no dependency on the official ID',!extension.packageJSON.extensionDependencies?.includes('openai.chatgpt'));
@@ -30,6 +31,7 @@ exports.run=async function(){
     const commands=await vscode.commands.getCommands(true);
     for(const name of ['openSidebar','newChat','addToThread','addFileToThread','openCommandMenu'])check('native command registered: '+name,commands.includes('apeiriaCode.native.'+name));
     check('provider manager command is separate',commands.includes('apeiriaCode.settings'));
+    check('agent configuration command is independent',commands.includes('apeiriaCode.agentSettings'));
     check('Vertex billing command is registered independently',commands.includes('apeiriaCode.billing'));
     const declared=extension.packageJSON.contributes.commands||[];
     check('manifest command IDs never overwrite official commands',declared.every(command=>!command.command.startsWith('chatgpt.')));
@@ -58,7 +60,14 @@ exports.run=async function(){
     report.passed=true;
     const hold=Number(process.env.APEIRIA_NATIVE_SMOKE_HOLD_MS||0);
     if(hold>0){fs.writeFileSync(path.join(path.dirname(reportPath),'render-ready.json'),JSON.stringify({ready:true,hold,at:new Date().toISOString()}));console.log('NATIVE_UI_READY');const deadline=Date.now()+Math.min(hold,180000);while(Date.now()<deadline&&!fs.existsSync(path.join(path.dirname(reportPath),'render-finish.json')))await delay(400);}
-  }catch(error){report.errors.push(error.stack||String(error));throw error;}
+    if(process.env.APEIRIA_NATIVE_SMOKE_LOCALE==='1'){report.localeOverride=vscode.workspace.getConfiguration('apeiriaCode.native').get('localeOverride');check('language selected in the original settings UI persists in the independent configuration',report.localeOverride==='zh-CN');}
+    if(process.env.APEIRIA_NATIVE_SMOKE_AGENTS==='1'){
+      const profile=JSON.parse(fs.readFileSync(path.join(path.dirname(reportPath),'profile.json'),'utf8')),storage=path.join(profile.profileDirectory,'User','globalStorage',ID);
+      report.agentSettings=JSON.parse(fs.readFileSync(path.join(storage,'agent-settings.json'),'utf8'));
+      check('native settings UI persists separate main and worker choices',report.agentSettings.mainModel.endsWith('/fixture-native-b')&&report.agentSettings.workerModel.endsWith('/fixture-native-a')&&report.agentSettings.maxWorkers===1&&report.agentSettings.maxDepth===1);
+      check('agent settings preserve the native MCP and permission file',fs.readFileSync(path.join(storage,'engine-home','config.toml'),'utf8')==='sandbox_mode = "danger-full-access"\napproval_policy = "on-request"\n');
+    }
+  }catch(error){report.passed=false;report.errors.push(error.stack||String(error));throw error;}
   finally{fs.mkdirSync(path.dirname(reportPath),{recursive:true});fs.writeFileSync(reportPath,JSON.stringify(report,null,2));console.log('Apeiria native VS Code smoke:',JSON.stringify(report));}
 };
 
@@ -75,6 +84,8 @@ if(require.main===module)(async()=>{
   const env={...process.env,CODEX_HOME:path.join(testRoot,'codex-home'),APEIRIA_VSCODE_SMOKE_REPORT:path.join(testRoot,reportName)};
   if(process.argv.includes('--mixed-case-path')){const nativePath=env.PATH||env.Path;for(const key of Object.keys(env))if(key.toLowerCase()==='path')delete env[key];env.Path=nativePath;}
   if(installed)env.APEIRIA_NATIVE_SMOKE_INSTALLED='1';
+  if(process.argv.includes('--locale-fixture'))env.APEIRIA_NATIVE_SMOKE_LOCALE='1';
+  if(process.argv.includes('--agents-fixture'))env.APEIRIA_NATIVE_SMOKE_AGENTS='1';
   if(coexist)env.APEIRIA_NATIVE_SMOKE_COEXIST='1';
   if(process.argv.includes('--render'))env.APEIRIA_NATIVE_SMOKE_HOLD_MS='180000';
   for(const key of Object.keys(env))if(/^(OPENAI|CHATGPT)_/.test(key)||['CODEX_API_KEY','CODEX_ACCESS_TOKEN','ACCESS_TOKEN','ID_TOKEN','REFRESH_TOKEN','GOOGLE_APPLICATION_CREDENTIALS','ELECTRON_RUN_AS_NODE','NODE_OPTIONS','VSCODE_IPC_HOOK_CLI'].includes(key))delete env[key];
@@ -97,12 +108,12 @@ if(require.main===module)(async()=>{
         const lastUser=body.input?.filter(item=>item.role==='user').at(-1),lastUserText=JSON.stringify(lastUser?.content||'');
         assert.ok(['fixture-native-a','fixture-native-b'].includes(body.model),'known fixture model');
         assert.equal(req.headers.authorization,undefined,'no official or local bridge authorization reaches fixture upstream');
-        if(process.argv.includes('--continue-fixture')&&lastUserText.includes('Generate a concise UI title')){
+        if((process.argv.includes('--continue-fixture')||process.argv.includes('--agents-fixture'))&&lastUserText.includes('Generate a concise UI title')){
           res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache'});
           const title=new ResponseEmitter(body.model,event=>res.write('event: '+event.type+'\ndata: '+JSON.stringify(event)+'\n\n'));
           title.start();title.text(JSON.stringify({title:'Continuation fixture',description:'Local continuation fixture'}));title.finish({input_tokens:10,output_tokens:5,total_tokens:15});res.end();return;
         }
-        requests.push({receivedAt:Date.now(),model:body.model,inputItems:body.input?.length,instructionLength:body.instructions?.length||0,tools:body.tools?.length||0,toolTypes:(body.tools||[]).map(tool=>({type:tool.type,name:tool.name,tools:tool.tools?.map(item=>({type:item.type,name:item.name}))})),authorizationPresent:!!req.headers.authorization,...(process.argv.includes('--legacy-fixture')?{lastUserText}:{} )});writeRequests();
+        requests.push({receivedAt:Date.now(),model:body.model,reasoningEffort:body.reasoning?.effort,inputItems:body.input?.length,instructionLength:body.instructions?.length||0,tools:body.tools?.length||0,toolTypes:(body.tools||[]).map(tool=>({type:tool.type,name:tool.name,tools:tool.tools?.map(item=>({type:item.type,name:item.name}))})),authorizationPresent:!!req.headers.authorization,...(process.argv.includes('--legacy-fixture')?{lastUserText}:{} )});writeRequests();
         if(process.argv.includes('--continue-fixture')){requests.at(-1).continuationUserPrompts=body.input.filter(item=>item.role==='user'&&/APEIRIA_CONTINUE_(?:FAIL|STOP)/.test(JSON.stringify(item.content))).map(item=>JSON.stringify(item.content));writeRequests();}
         if(process.argv.includes('--retry-fixture')&&requests.length<=2){const status=requests.length===1?429:503;requests.at(-1).simulatedStatus=status;writeRequests();res.writeHead(status,{'content-type':'application/json','retry-after':'1'});res.end(JSON.stringify({error:{code:status===429?'rate_limit_exceeded':'server_error',message:'Local capacity retry fixture'}}));return;}
         if(process.argv.includes('--legacy-fixture')&&lastUserText.includes('HISTORY_NETWORK_FAILURE')){res.writeHead(503,{'content-type':'application/json'});res.end('{"error":{"message":"Simulated history network interruption"}}');return;}
@@ -121,6 +132,7 @@ if(require.main===module)(async()=>{
     // Its upstream cannot emit tools and never reaches any real model service.
     fs.writeFileSync(path.join(fixtureHome,'config.toml'),'sandbox_mode = "danger-full-access"\napproval_policy = "on-request"\n');
     const fixtureProvider={id:'native-smoke',label:'Native Fixture',type:'responses',enabled:true,baseUrl:'http://127.0.0.1:'+fixtureServer.address().port+'/v1',models:process.argv.includes('--continue-fixture')?['fixture-native-b','fixture-native-a']:['fixture-native-a','fixture-native-b'],modelMetadata:{'fixture-native-a':{displayName:'Fixture Native A',contextWindow:64000,maxOutputTokens:4096,imageInput:true},'fixture-native-b':{displayName:'Fixture Native B',contextWindow:64000,maxOutputTokens:4096,imageInput:true}},reasoning:{'fixture-native-a':'default','fixture-native-b':'default'}};
+    if(process.argv.includes('--agents-fixture'))fixtureProvider.reasoning={'fixture-native-a':'low-medium-high','fixture-native-b':'low-medium-high'};
     fs.writeFileSync(path.join(testRoot,'fixture-config.json'),JSON.stringify(fixtureProvider));
     fs.writeFileSync(path.join(providerDirectory,'providers.json'),JSON.stringify({version:1,providers:process.argv.includes('--empty')?[]:[fixtureProvider]}));
     if(process.argv.includes('--legacy-fixture')){

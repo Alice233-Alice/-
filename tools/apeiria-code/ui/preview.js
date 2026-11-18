@@ -113,6 +113,7 @@
     workspace: 'D:\\Projects\\Apeiria',
     permissions: 'workspace-write',
     usage: { inputTokens: 3920, outputTokens: 687 },
+    agentSettings:{saved:false,value:{version:1,mainModel:'',mainEffort:'',enabled:true,workerModel:'',workerEffort:'',maxWorkers:1,maxDepth:1}},
   };
   const notify = (message, error = false) =>
     window.dispatchEvent(new MessageEvent('message', { data: { type: 'notice', message, error } }));
@@ -131,6 +132,8 @@
           case 'ready':
             update();
             break;
+          case 'settingsTab':update();break;
+          case 'saveAgentSettings':state.agentSettings={saved:true,value:message.settings};update();reply(message,structuredClone(state.agentSettings));break;
           case 'selectModel':
             state.model = message.model;
             state.effort = message.effort;

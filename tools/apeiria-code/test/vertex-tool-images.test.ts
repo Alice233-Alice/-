@@ -35,6 +35,16 @@ test('legacy signed tool images use the same multimodal response path',t=>{
  assert.equal(request.contents[1].parts[0].functionResponse.parts[0].inlineData.data,png);assert.equal(request.contents[0].parts[0].thoughtSignature,'old-image-signature');
 });
 
+test('parallel signed history reads each large turn once per conversion and releases its request cache',t=>{
+ const root=fixture(t),store=new SignatureStore(root),tool={type:'function',name:'inspect',parameters:{type:'object',properties:{}}},wire=bindings([tool])[0].wireName,scope='cache-fixture';
+ const calls=Array.from({length:12},(_,index)=>({type:'function_call',id:'item-'+index,call_id:'call-'+index,name:'inspect',arguments:'{}'}));
+ const parts=calls.map((_,index)=>({functionCall:{name:wire,args:{}},...(index===0?{thoughtSignature:'signature-'+'x'.repeat(128*1024)}:{})}));store.setTurn('large-turn',scope,parts,calls);
+ let turnReads=0;const get=store.get.bind(store);store.get=(key,scope)=>{if(key.startsWith('turn:'))turnReads++;return get(key,scope);};
+ const body={tools:[tool],input:[...calls,...calls.map(call=>({type:'function_call_output',call_id:call.call_id,output:'local fixture'}))]};
+ const first=toGemini(body,store,scope).request;assert.equal(turnReads,1);assert.equal(first.contents[0].parts.length,12);assert.equal(first.contents[1].parts.length,12);
+ const second=toGemini(body,store,scope).request;assert.equal(turnReads,2,'No global cache may retain histories across requests.');assert.deepEqual(second,first);
+});
+
 test('tool screenshots reach compaction as images without serializing base64 into the summary text',async t=>{
  const root=fixture(t),events:Json[]=[];let captured:Json|undefined;
  await runCompaction({id:'vertex',label:'Vertex fixture',type:'vertex',project:'fixture-project',models:['gemini-4-carbon']},'gemini-4-carbon',{model:'thirdparty/vertex/gemini-4-carbon',input:[{type:'custom_tool_call_output',call_id:'image-call',output},{type:'compaction_trigger'}]},event=>events.push(event),new AbortController().signal,{signatures:new SignatureStore(path.join(root,'signatures')),vertexAuth:{getToken:async()=> 'local-token'}as any,fetcher:async(_url:any,options:any)=>{captured=JSON.parse(options.body);return new Response('data: '+JSON.stringify({candidates:[{content:{parts:[{text:'Screenshot and task retained.'}]},finishReason:'STOP'}]})+'\n\n',{headers:{'content-type':'text/event-stream'}});}},new CompactionCodec(root));

@@ -611,8 +611,23 @@ try {
       await waitFor(()=>document.documentElement.dataset.apeiriaMode==='providers'&&!!document.querySelector('.settings-tabs'),'native provider manager');
       await evaluate(snapshot=>{window.apeiriaPreview.state.vertexBilling=snapshot;window.apeiriaPreview.update();window.postMessage({type:'navigate',page:'settings',tab:'billing'},'*');},billingFixture.meter.snapshot());
       await waitFor(()=>!!document.querySelector('.billing-page'),'billing command navigation');
-      assert.deepEqual(await evaluate(()=>[...document.querySelectorAll('.settings-tabs button')].map(button=>button.textContent)),['模型渠道','Vertex 费用']);
+      assert.deepEqual(await evaluate(()=>[...document.querySelectorAll('.settings-tabs button')].map(button=>button.textContent)),['模型渠道','模型与子代理','Vertex 费用']);
       await noOverflow();await screenshot('billing-native-manager');
+    });
+  }
+  if(process.argv.includes('--agents')){
+    await page.send('Page.navigate',{url:`${baseUrl}?providers`});await waitFor(()=>!!document.querySelector('.settings-tabs'),'agent manager');await click('模型与子代理');
+    await step('agent settings at 360px select independent main and worker models, efforts and native limits',async()=>{
+      await page.send('Emulation.setDeviceMetricsOverride',{width:360,height:860,deviceScaleFactor:1,mobile:false});
+      await fillField('默认主模型','thirdparty/private/coding-pro');await fillField('主模型思考等级','high');await fillField('工作模型','thirdparty/vertex/gemini-example');await fillField('工作模型思考等级','low');await fillField('同时运行的工作代理','1');await fillField('子代理层数','1');
+      assert.equal(await evaluate(()=>document.querySelector('#agent-main-effort').value),'high');await noOverflow();await screenshot('agents-360');await click('保存设置');
+      await waitFor(()=>window.apeiriaPreview.state.agentSettings.saved,'saved agent settings');assert.equal(await evaluate(()=>window.apeiriaPreview.state.agentSettings.value.workerEffort),'low');assert.equal(await evaluate(()=>[...document.querySelectorAll('button')].find(button=>button.textContent==='保存设置').disabled),true);
+    });
+    await step('agent settings preserve edits across fee updates, reset unsupported efforts and support cancel',async()=>{
+      await fillField('工作模型思考等级','high');await evaluate(()=>window.postMessage({type:'vertexBilling',snapshot:{active:[],recent:[]}},'*'));await delay(50);assert.equal(await evaluate(()=>document.querySelector('#agent-worker-effort').value),'high');
+      await click('撤销修改');assert.equal(await evaluate(()=>document.querySelector('#agent-worker-effort').value),'low');await fillField('工作模型','');assert.equal(await evaluate(()=>document.querySelector('#agent-worker-effort').value),'');assert.equal(await evaluate(()=>document.querySelector('#agent-worker-effort').disabled),true);await click('撤销修改');
+      await evaluate(()=>document.querySelector('#agent-enabled').click());assert.equal(await evaluate(()=>document.querySelector('#agent-worker-model').disabled),true);await click('撤销修改');
+      await page.send('Emulation.setDeviceMetricsOverride',{width:1000,height:900,deviceScaleFactor:1,mobile:false});await noOverflow();await screenshot('agents-1000');
     });
   }
   assert.deepEqual(runtimeErrors, [], 'Headless UI must not emit runtime exceptions or console errors.');

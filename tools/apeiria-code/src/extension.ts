@@ -7,7 +7,7 @@ import {createBridge} from './bridge.ts';
 import {loadNativeHost} from './native-loader.ts';
 import {applyNativeModelBaseline} from './native-models.ts';
 import {webviewHtml} from './webview.ts';
-import {usageSnapshot} from './usage.ts';
+import {AgentSettingsStore,applyAgentModelDefaults} from './agent-settings.ts';
 import {VertexBilling,vertexPricingSource} from './vertex-billing.ts';
 import type {NativeDescriptor} from './native-runtime.ts';
 import type {UiState,UiAction} from './types.ts';
@@ -22,6 +22,7 @@ export async function activate(context:vscode.ExtensionContext){
   const baseline=JSON.parse(fs.readFileSync(path.join(context.extensionPath,'engine','native-model-baseline.json'),'utf8'));
   applyNativeModelBaseline({models:[]},baseline);
   const store=new ProviderStore(root,{get:k=>Promise.resolve(context.secrets.get(k)),store:(k,v)=>Promise.resolve(context.secrets.store(k,v)),delete:k=>Promise.resolve(context.secrets.delete(k))});
+  const agents=new AgentSettingsStore(root);
   const output=vscode.window.createOutputChannel('Apeiria Code 接入层');context.subscriptions.push(output);
   let bridge:Awaited<ReturnType<typeof createBridge>>|undefined;
   const instance=crypto.randomUUID(),runtimeRoot=path.join(root,'runtimes');fs.mkdirSync(runtimeRoot,{recursive:true});
@@ -29,26 +30,29 @@ export async function activate(context:vscode.ExtensionContext){
   const descriptor:NativeDescriptor={version:1,root,home,cliPath:path.join(context.extensionPath,'engine','windows-x86_64','codex.exe'),manifestPath:path.join(context.extensionPath,'engine','manifest.json'),bridgeUrl:'',backendUrl:'',token:'',catalogPath,nativeVersion:'26.1021.22027'};
   const atomicJson=(file:string,value:unknown)=>{const temp=file+'.'+crypto.randomUUID()+'.tmp';fs.writeFileSync(temp,JSON.stringify(value,null,2)+'\n',{mode:0o600});fs.renameSync(temp,file);};
   const updateCatalog=()=>{
-    const catalog=applyNativeModelBaseline(store.catalog(),baseline);atomicJson(catalogPath,catalog);
+    const preferences=agents.view(store.models());descriptor.agentSettings=preferences.saved?preferences.value:undefined;
+    const catalog=applyAgentModelDefaults(applyNativeModelBaseline(store.catalog(),baseline),descriptor.agentSettings);atomicJson(catalogPath,catalog);
     descriptor.defaultModel=catalog.models[0]?.slug;atomicJson(descriptorPath,descriptor);
   };
   let native:Awaited<ReturnType<typeof loadNativeHost>>|undefined,loading:ReturnType<typeof loadNativeHost>|undefined,panel:vscode.WebviewPanel|undefined,queue:Promise<unknown>=Promise.resolve(),closing=false,disposeTask:Promise<void>|undefined;
-  let providerTab:'providers'|'billing'='providers',billingTimer:ReturnType<typeof setTimeout>|undefined;
+  type SettingsTab='providers'|'billing'|'agents';
+  let providerTab:SettingsTab='providers',billingTimer:ReturnType<typeof setTimeout>|undefined;
   const costStatus=vscode.window.createStatusBarItem('apeiriaCode.vertexBilling',vscode.StatusBarAlignment.Right,90);
   costStatus.name='Apeiria Code · Vertex 费用';costStatus.command='apeiriaCode.billing';context.subscriptions.push(costStatus);
   const currencyFormat=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:4,maximumFractionDigits:6}),money=(value:number|null)=>value===null?'待确认':currencyFormat.format(value);
   const refreshBilling=()=>{
-    if(closing)return;const snapshot=billing.snapshot(),total=snapshot.month;
-    costStatus.text=`$(${snapshot.active.length?'sync~spin':'credit-card'}) Vertex ${money(total.cost)}${total.unknown?' +?':''}`;
-    const tip=new vscode.MarkdownString();tip.appendText(`Vertex 本月估算：${money(total.cost)} USD\n原价：${money(total.listCost)}，活动抵扣估算：${money(total.credit)}\n最近请求：${money(snapshot.latest?.cost??null)}\n${total.unknown?`${total.unknown} 次费用待确认\n`:''}点击查看实时费用、tokens 和官方单价。`);
-    costStatus.tooltip=tip;costStatus.show();void panel?.webview.postMessage({type:'vertexBilling',snapshot});
+    if(closing)return;const summary=billing.summary(),total=summary.month;
+    costStatus.text=`$(${summary.running?'sync~spin':'credit-card'}) Vertex ${money(total.cost)}${total.unknown?' +?':''}`;
+    const tip=new vscode.MarkdownString();tip.appendText(`Vertex 本月估算：${money(total.cost)} USD\n原价：${money(total.listCost)}，活动抵扣估算：${money(total.credit)}\n最近请求：${money(summary.latest?.cost??null)}\n${total.unknown?`${total.unknown} 次费用待确认\n`:''}点击查看实时费用、tokens 和官方单价。`);
+    costStatus.tooltip=tip;costStatus.show();if(panel&&panel.visible!==false&&providerTab==='billing')void panel.webview.postMessage({type:'vertexBilling',snapshot:billing.snapshot()});
   };
   const billing=new VertexBilling(root,()=>{if(closing||billingTimer)return;billingTimer=setTimeout(()=>{billingTimer=undefined;refreshBilling();},150);billingTimer.unref();});
   refreshBilling();
   const notice=(message:string,error=false)=>{if(error)output.appendLine(message);void panel?.webview.postMessage({type:'notice',message,error});};
   const publish=async()=>{
     if(!panel||closing)return;
-    const state:UiState={providers:await store.views(),models:store.models(),threads:[],items:[],attachments:[],pending:[],threadId:null,model:'',effort:'',busy:false,engineStatus:'Codex 原生客户端 · 第三方接入',workspace:vscode.workspace.workspaceFolders?.[0]?.uri.fsPath||'',permissions:'workspace-write',usage:usageSnapshot('month',root),vertexBilling:billing.snapshot()};
+    const models=store.models();
+    const state:UiState={providers:await store.views(),models,threads:[],items:[],attachments:[],pending:[],threadId:null,model:'',effort:'',busy:false,engineStatus:'Codex 原生客户端 · 第三方接入',workspace:vscode.workspace.workspaceFolders?.[0]?.uri.fsPath||'',permissions:'workspace-write',agentSettings:agents.view(models),...(providerTab==='billing'?{vertexBilling:billing.snapshot()}:{})};
     await panel.webview.postMessage({type:'state',state});
   };
   const openNative=async()=>{await vscode.commands.executeCommand('apeiriaCode.native.openSidebar');};
@@ -68,6 +72,9 @@ export async function activate(context:vscode.ExtensionContext){
     try{
       switch(message.action){
         case 'ready':await publish();await view.postMessage({type:'navigate',page:'settings',tab:providerTab});break;
+        case 'settingsTab':if(['providers','billing','agents'].includes(message.tab)){providerTab=message.tab;await publish();}break;
+        case 'saveAgentSettings':agents.save(message.settings,store.models());updateCatalog();scheduleNativeModels();await publish();data=agents.view(store.models());notice('模型与子代理设置已保存，当前任务完成后应用；保存未发送模型请求。');break;
+        case 'openAgentSettingsFile':if(!fs.existsSync(agents.file))throw Error('请先保存一份模型与子代理设置。');await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(agents.file)));break;
         case 'saveProvider':data={id:await store.save(message.draft)};updateCatalog();scheduleNativeModels();await publish();notice('渠道已保存，当前任务完成后更新原生模型菜单；保存未发送模型请求。');break;
         case 'removeProvider':await store.remove(message.id);updateCatalog();scheduleNativeModels();await publish();break;
         case 'toggleProvider':await store.toggle(message.id);updateCatalog();scheduleNativeModels();await publish();break;
@@ -84,16 +91,17 @@ export async function activate(context:vscode.ExtensionContext){
       if(message.requestId)await view.postMessage({type:'result',requestId:message.requestId,ok:true,data});
     }catch(error){const messageText=store.safeError(error);notice(messageText,true);if(message.requestId)await view.postMessage({type:'result',requestId:message.requestId,ok:false,message:messageText});}
   };
-  const openProviders=async(tab:'providers'|'billing'='providers')=>{
+  const openProviders=async(tab:SettingsTab='providers')=>{
     providerTab=tab;
     if(panel){panel.reveal();await publish();await panel.webview.postMessage({type:'navigate',page:'settings',tab});return;}
-    panel=vscode.window.createWebviewPanel('apeiriaCode.providers','Apeiria Code · 模型提供商',vscode.ViewColumn.Active,{enableScripts:true,retainContextWhenHidden:true,localResourceRoots:[vscode.Uri.file(path.join(context.extensionPath,'dist'))]});
+    panel=vscode.window.createWebviewPanel('apeiriaCode.providers','Apeiria Code · 模型提供商与子代理',vscode.ViewColumn.Active,{enableScripts:true,retainContextWhenHidden:false,localResourceRoots:[vscode.Uri.file(path.join(context.extensionPath,'dist'))]});
     const current=panel,view=current.webview;const uri=(name:string)=>view.asWebviewUri(vscode.Uri.file(path.join(context.extensionPath,'dist',name))).toString();
     view.html=webviewHtml(uri('webview.js'),uri('webview.css'),view.cspSource,crypto.randomBytes(20).toString('hex')).replace('<html lang="zh-CN">','<html lang="zh-CN" data-apeiria-mode="providers">');
     context.subscriptions.push(view.onDidReceiveMessage(message=>{queue=queue.then(()=>handle(message,view),()=>handle(message,view));}),current.onDidDispose(()=>{if(panel===current)panel=undefined;}),current);
+    if(current.onDidChangeViewState)context.subscriptions.push(current.onDidChangeViewState(event=>{if(event.webviewPanel.visible)void publish().catch(error=>notice(store.safeError(error),true));}));
   };
   const register=(name:string,action:()=>PromiseLike<unknown>)=>context.subscriptions.push(vscode.commands.registerCommand('apeiriaCode.'+name,async()=>{try{await action();}catch(error){void vscode.window.showErrorMessage(store.safeError(error));}}));
-  register('settings',()=>openProviders());register('billing',()=>openProviders('billing'));register('open',openNative);
+  register('settings',()=>openProviders());register('agentSettings',()=>openProviders('agents'));register('billing',()=>openProviders('billing'));register('open',openNative);
   register('newThread',()=>vscode.commands.executeCommand('apeiriaCode.native.newChat'));
   register('attachSelection',()=>vscode.commands.executeCommand('apeiriaCode.native.addToThread'));
   const cleanup=()=>disposeTask||=(async()=>{closing=true;clearTimeout(billingTimer);try{const active=native||await loading?.catch(()=>undefined);await active?.deactivate();}finally{panel?.dispose();try{await bridge?.close();}finally{billing.dispose();}try{fs.unlinkSync(descriptorPath);}catch{}}})();

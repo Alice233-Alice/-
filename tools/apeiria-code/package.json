@@ -2,7 +2,7 @@
   "name": "apeiria-code",
   "displayName": "Apeiria Code",
   "description": "同一 VS Code 中的独立 Codex 原生客户端，使用第三方模型与独立数据。",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "publisher": "ayanami-local",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
@@ -88,6 +88,11 @@
         "command": "apeiriaCode.settings",
         "title": "Apeiria Code：模型提供商",
         "icon": "$(settings-gear)"
+      },
+      {
+        "command": "apeiriaCode.agentSettings",
+        "title": "Apeiria Code：模型与子代理设置",
+        "icon": "$(organization)"
       },
       {
         "command": "apeiriaCode.billing",

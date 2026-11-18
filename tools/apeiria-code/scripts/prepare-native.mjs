@@ -52,13 +52,13 @@ export function patchNativeProfileMenu(source){
   return replaceExactlyOnce(patched,'children:[qn,K,null,te,null]','children:[qn,K,'+row+',te,null]','compact profile menu');
 }
 
-/** Invalidate the existing native model query after a provider-only panel saves. */
+/** Refresh models and native configuration together after an independent settings save. */
 export function patchNativeModelQueries(source){
   const anchor='=>{let g=u!=null,y=v?.daybreakPreferences';
   const patched=replaceExactlyOnce(source,anchor,'=>{apeiriaBindModelUpdates(p);let g=u!=null,y=v?.daybreakPreferences','model query cache invalidation');
   const integration='import{n as apeiriaInitMessageBus,r as apeiriaMessageBus}from"./message-bus-4113ba7287d7.js";'+
     'const apeiriaModelQueryClients=new WeakSet;'+
-    'function apeiriaBindModelUpdates(client){if(apeiriaModelQueryClients.has(client))return;apeiriaModelQueryClients.add(client);apeiriaInitMessageBus();apeiriaMessageBus.subscribe(`apeiria-models-changed`,()=>{client.invalidateQueries({queryKey:[`models`]}).catch(()=>{})})}';
+    'function apeiriaBindModelUpdates(client){if(apeiriaModelQueryClients.has(client))return;apeiriaModelQueryClients.add(client);apeiriaInitMessageBus();apeiriaMessageBus.subscribe(`apeiria-models-changed`,()=>{for(const key of [`models`,`user-saved-config`,`config`])client.invalidateQueries({queryKey:[key]}).catch(()=>{})})}';
   return integration+patched;
 }
 
@@ -67,6 +67,11 @@ export function patchNativeOfflineEvaluations(source){
   const original='function jT(e){let t={...GT,enableLiveValuesAutoRefresh:!0,...e===!0&&!Pr()?{}:{disableStorage:!0,loggingEnabled:`disabled`}};return t.networkConfig={...GT.networkConfig,preventAllNetworkTraffic:!1,networkOverrideFunc:(e,n)=>cT(e,n,t.loggingEnabled!==`disabled`)},t}';
   const offline='function jT(e){return{...GT,enableLiveValuesAutoRefresh:!1,disableStorage:!0,loggingEnabled:`disabled`,networkConfig:{...GT.networkConfig,preventAllNetworkTraffic:!0}}}';
   return replaceExactlyOnce(source,original,offline,'offline experiment evaluations');
+}
+
+/** Local UI translations must remain available without remote experiment services. */
+export function patchNativeLocale(source){
+  return replaceExactlyOnce(source,'c=s?.get(`enable_i18n`,!1)','c=!0','local UI translations');
 }
 
 /** The retained client uses the current core's revert API for edits of older turns. */
@@ -190,7 +195,7 @@ export function prepareNative(sourceRoot,targetRoot){
   const modelsOriginal=fs.readFileSync(path.join(source,nativeModelsQuery),'utf8');
   const servicesOriginal=fs.readFileSync(path.join(source,nativeHostServices),'utf8');
   const conversationOriginal=fs.readFileSync(path.join(source,nativeConversationState),'utf8'),conversationUiOriginal=fs.readFileSync(path.join(source,nativeConversationUi),'utf8'),composerOriginal=fs.readFileSync(path.join(source,nativeComposerContent),'utf8');
-  const profilePatched=patchNativeProfileMenu(profileOriginal),hostPatched=patchNativeHost(hostOriginal),modelsPatched=patchNativeModelQueries(modelsOriginal),servicesPatched=patchNativeOfflineEvaluations(servicesOriginal);
+  const profilePatched=patchNativeProfileMenu(profileOriginal),hostPatched=patchNativeHost(hostOriginal),modelsPatched=patchNativeModelQueries(modelsOriginal),servicesPatched=patchNativeLocale(patchNativeOfflineEvaluations(servicesOriginal));
   const conversationPatched=patchNativeConversationState(conversationOriginal),conversationUiPatched=patchNativeConversationUi(conversationUiOriginal),composerPatched=patchNativeComposerContinuation(composerOriginal);
   // Verify every planned source and patch before creating or modifying the destination.
   for(const relative of ['out','webview','resources','syntaxes','LICENSE.md','package.json',nativeMessageBus])if(!fs.existsSync(path.join(source,relative)))throw Error('Native source is incomplete: '+relative);

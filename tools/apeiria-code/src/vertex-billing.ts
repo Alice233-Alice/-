@@ -54,20 +54,32 @@ function validRecord(record:VertexBill){
 }
 export function vertexTotals(records:VertexBill[]):VertexTotals {
   const total:VertexTotals={requests:0,cost:0,listCost:0,credit:0,input:0,output:0,cached:0,reasoning:0,unknown:0,partial:0,running:0};
-  for(const record of records){total.requests++;if(record.cost===null)total.unknown++;else {total.cost+=record.cost;total.listCost+=record.listCost||0;total.credit+=record.credit||0;}
-    if(record.coverage==='partial')total.partial++;if(record.status==='running')total.running++;
-    if(record.tokens){total.input+=record.tokens.input;total.output+=record.tokens.output;total.cached+=record.tokens.cached;total.reasoning+=record.tokens.reasoning;}
-  }
+  for(const record of records)addRecord(total,record);
   return total;
 }
+function addRecord(total:VertexTotals,record:VertexBill){
+  total.requests++;if(record.cost===null)total.unknown++;else {total.cost+=record.cost;total.listCost+=record.listCost||0;total.credit+=record.credit||0;}
+  if(record.coverage==='partial')total.partial++;if(record.status==='running')total.running++;
+  if(record.tokens){total.input+=record.tokens.input;total.output+=record.tokens.output;total.cached+=record.tokens.cached;total.reasoning+=record.tokens.reasoning;}
+}
+function bucket(map:Map<string,VertexTotals>,key:string):VertexTotals {let total=map.get(key);if(!total){total=vertexTotals([]);map.set(key,total);}return total;}
 
-/** Separate per-process journals aggregate across windows; only token counters and local session IDs are recorded. */
+/** Journals keep every bill on disk. RAM keeps aggregates, IDs, 30 details and live requests. */
 export class VertexBilling {
-  private records=new Map<string,VertexBill>();
-  private files=new Map<string,string>();
+  private active=new Map<string,VertexBill>();
+  private completedIds=new Set<string>();
+  private recent:VertexBill[]=[];
+  private all=vertexTotals([]);
+  private days=new Map<string,VertexTotals>();
+  private months=new Map<string,VertexTotals>();
+  private sessions=new Map<string,VertexTotals>();
+  private models=new Map<string,{latest:VertexBill;totals:VertexTotals}>();
+  private files=new Map<string,{size:number;mtime:number;offset:number}>();
   private watcher?:fs.FSWatcher;
   private timer?:ReturnType<typeof setTimeout>;
-  private latestId?:string;
+  private latestLocal?:VertexBill;
+  private latestHistory?:VertexBill;
+  private since:string|null=null;
   private warning:string|null=null;
   private directory:string;
   private filename=crypto.randomUUID()+'.jsonl';
@@ -80,36 +92,77 @@ export class VertexBilling {
     }catch{this.warning='费用记录无法读取或保存，当前窗口仍可查看实时用量。';}
   }
   private emit(){try{this.onChange();}catch{}}
+  private remember(record:VertexBill){
+    if(this.completedIds.has(record.id))return;this.completedIds.add(record.id);
+    if(!this.since||record.at<this.since)this.since=record.at;
+    if(!this.latestHistory||record.at>this.latestHistory.at)this.latestHistory=record;
+    addRecord(this.all,record);const day=dateIn(new Date(record.at),'Asia/Shanghai');
+    addRecord(bucket(this.days,day),record);addRecord(bucket(this.months,day.slice(0,7)),record);
+    if(record.sessionId)addRecord(bucket(this.sessions,record.sessionId),record);
+    const key=record.model+'\0'+record.location;let model=this.models.get(key);
+    if(!model){model={latest:record,totals:vertexTotals([])};this.models.set(key,model);}addRecord(model.totals,record);
+    if(record.at>model.latest.at)model.latest=record;
+    this.recent.push(record);this.recent.sort((a,b)=>b.at.localeCompare(a.at));if(this.recent.length>30)this.recent.length=30;
+  }
+  private clearHistory(){
+    this.completedIds.clear();this.recent=[];this.all=vertexTotals([]);this.days.clear();this.months.clear();this.sessions.clear();this.models.clear();this.files.clear();this.latestHistory=undefined;this.since=null;
+  }
+  private readJournal(target:string,from:number,size:number):number {
+    const file=fs.openSync(target,'r'),buffer=Buffer.allocUnsafe(64*1024);let position=from,offset=from,pending=Buffer.alloc(0);
+    try{
+      while(position<size){
+        const length=fs.readSync(file,buffer,0,Math.min(buffer.length,size-position),position);if(!length)break;position+=length;
+        const block=pending.length?Buffer.concat([pending,buffer.subarray(0,length)]):buffer.subarray(0,length),newline=block.lastIndexOf(10);
+        if(newline<0){pending=Buffer.from(block);continue;}
+        for(const line of block.subarray(0,newline).toString('utf8').split('\n')){
+          if(!line.trim())continue;try{const record:VertexBill=JSON.parse(line);if(!validRecord(record))throw Error('Invalid billing record');this.remember(record);}catch{this.warning='部分历史费用记录无法读取，合计可能不完整。';}
+        }
+        pending=Buffer.from(block.subarray(newline+1));offset=position-pending.length;
+      }
+    }finally{fs.closeSync(file);}return offset;
+  }
   reload(){
-    try{for(const file of fs.readdirSync(this.directory).filter(name=>/^[a-f0-9-]+\.jsonl$/.test(name))){
-      const target=path.join(this.directory,file),stat=fs.statSync(target),stamp=`${stat.size}/${stat.mtimeMs}`;if(this.files.get(file)===stamp)continue;
-      const contents=fs.readFileSync(target,'utf8');this.files.set(file,stamp);
-      const lines=contents.split('\n');if(!contents.endsWith('\n'))lines.pop();
-      for(const line of lines){if(!line.trim())continue;try{const record:VertexBill=JSON.parse(line);if(!validRecord(record))throw Error('Invalid billing record');this.records.set(record.id,record);}catch{this.warning='部分历史费用记录无法读取，合计可能不完整。';}}
-    }}catch{this.warning='费用记录无法读取，合计可能不完整。';}
+    try{
+      const files=fs.readdirSync(this.directory).filter(name=>/^[a-f0-9-]+\.jsonl$/.test(name)).map(file=>({file,target:path.join(this.directory,file),stat:fs.statSync(path.join(this.directory,file))}));
+      if(files.some(({file,stat})=>{const previous=this.files.get(file);return previous&&(stat.size<previous.size||stat.size===previous.size&&stat.mtimeMs!==previous.mtime);}))this.clearHistory();
+      for(const {file,target,stat}of files){
+        const previous=this.files.get(file);if(previous?.size===stat.size&&previous.mtime===stat.mtimeMs)continue;
+        const offset=this.readJournal(target,previous?.offset||0,stat.size);this.files.set(file,{size:stat.size,mtime:stat.mtimeMs,offset});
+      }
+    }catch{this.warning='费用记录无法读取，合计可能不完整。';}
     this.emit();
   }
   begin(context:VertexBillingContext):VertexMeter {
     const at=this.now(),record:VertexBill={...context,id:crypto.randomUUID(),at:at.toISOString(),status:'running',tokens:null,rate:vertexRate(context.modelId,context.location,at),cost:null,listCost:null,credit:null,coverage:'waiting'};
-    this.records.set(record.id,record);this.latestId=record.id;this.emit();let done=false;const counters:Json={};
+    this.active.set(record.id,record);this.latestLocal=record;this.emit();let done=false;const counters:Json={};
     return {
       observe:usage=>{if(done)return;for(const key of ['promptTokenCount','cachedContentTokenCount','candidatesTokenCount','thoughtsTokenCount','toolUsePromptTokenCount','totalTokenCount'])if(typeof usage?.[key]==='number'&&Number.isSafeInteger(usage[key])&&usage[key]>=0)counters[key]=usage[key];const tokens=vertexTokens(counters);if(tokens){record.tokens=tokens;updateCost(record);this.emit();}},
       response:status=>{if(done)return;record.httpStatus=status;updateCost(record);this.emit();},
       finish:status=>{if(done)return;done=true;record.status=status;updateCost(record);
+        this.active.delete(record.id);this.remember(record);
         try{fs.appendFileSync(path.join(this.directory,this.filename),JSON.stringify(record)+'\n',{mode:0o600});}catch{this.warning='费用记录保存失败，重启后可能缺失；当前窗口仍保留。';}
         this.emit();
       },
     };
   }
+  summary():{month:VertexTotals;latest:VertexBill|null;running:number}{
+    const month=dateIn(this.now(),'Asia/Shanghai').slice(0,7),total={...(this.months.get(month)||vertexTotals([]))};
+    for(const record of this.active.values())if(dateIn(new Date(record.at),'Asia/Shanghai').startsWith(month))addRecord(total,record);
+    return {month:total,latest:structuredClone(this.latestLocal||this.latestHistory||null),running:this.active.size};
+  }
   snapshot():VertexBillingSnapshot {
-    const records=[...this.records.values()].sort((a,b)=>b.at.localeCompare(a.at)),at=this.now(),day=dateIn(at,'Asia/Shanghai'),month=day.slice(0,7);
-    const latest=this.records.get(this.latestId||'')||records[0]||null;
-    const models=new Map<string,VertexBill[]>();for(const record of records){const key=record.model+'\0'+record.location;let group=models.get(key);if(!group){group=[];models.set(key,group);}group.push(record);}
-    return structuredClone({currency:'USD',source:vertexPricingSource,verifiedAt:vertexPricingVerifiedAt,since:records.at(-1)?.at||null,latest,active:records.filter(record=>record.status==='running'),recent:records.filter(record=>record.status!=='running').slice(0,30),
-      session:latest?.sessionId?{id:latest.sessionId,totals:vertexTotals(records.filter(record=>record.sessionId===latest.sessionId))}:null,
-      today:vertexTotals(records.filter(record=>dateIn(new Date(record.at),'Asia/Shanghai')===day)),month:vertexTotals(records.filter(record=>dateIn(new Date(record.at),'Asia/Shanghai').startsWith(month))),all:vertexTotals(records),
+    const at=this.now(),day=dateIn(at,'Asia/Shanghai'),month=day.slice(0,7),active=[...this.active.values()].sort((a,b)=>b.at.localeCompare(a.at)),latest=this.latestLocal||this.latestHistory||null;
+    const all={...this.all},today={...(this.days.get(day)||vertexTotals([]))},monthly={...(this.months.get(month)||vertexTotals([]))},session={...(this.sessions.get(latest?.sessionId||'')||vertexTotals([]))};
+    const models=new Map([...this.models].map(([key,group])=>[key,{latest:group.latest,totals:{...group.totals}}]));let since=this.since;
+    for(const record of active){
+      addRecord(all,record);const date=dateIn(new Date(record.at),'Asia/Shanghai');if(date===day)addRecord(today,record);if(date.startsWith(month))addRecord(monthly,record);if(record.sessionId===latest?.sessionId)addRecord(session,record);
+      if(!since||record.at<since)since=record.at;const key=record.model+'\0'+record.location;let group=models.get(key);if(!group){group={latest:record,totals:vertexTotals([])};models.set(key,group);}if(record.at>group.latest.at)group.latest=record;addRecord(group.totals,record);
+    }
+    return structuredClone({currency:'USD',source:vertexPricingSource,verifiedAt:vertexPricingVerifiedAt,since,latest,active,recent:this.recent,
+      session:latest?.sessionId?{id:latest.sessionId,totals:session}:null,
+      today,month:monthly,all,
       prices:['gemini-4-argon','gemini-4-carbon','gemini-4-hydrogen'].flatMap(model=>['global','non-global'].map(location=>({model,location,rate:vertexRate(model,location,at)!}))),
-      models:[...models.values()].map(group=>({model:group[0].modelId,providerLabel:group[0].providerLabel,location:group[0].location,rate:vertexRate(group[0].modelId,group[0].location,at),totals:vertexTotals(group)})),storageWarning:this.warning});
+      models:[...models.values()].sort((a,b)=>b.latest.at.localeCompare(a.latest.at)).map(group=>({model:group.latest.modelId,providerLabel:group.latest.providerLabel,location:group.latest.location,rate:vertexRate(group.latest.modelId,group.latest.location,at),totals:group.totals})),storageWarning:this.warning});
   }
   dispose(){clearTimeout(this.timer);this.watcher?.close();}
 }

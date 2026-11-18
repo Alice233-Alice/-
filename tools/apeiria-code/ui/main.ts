@@ -13,6 +13,8 @@ import {
 import type { ChatItem, ModelMetadata, PendingRequest, ProviderDraft, ProviderView, UiState } from '../src/types.ts';
 import { markdown } from './markdown.ts';
 import {renderVertexBilling} from './billing.ts';
+import {renderAgentSettings} from './agents.ts';
+import {defaultAgentSettings,type AgentSettings} from '../src/agent-preferences.ts';
 
 declare function acquireVsCodeApi(): {
   postMessage(message: unknown): void;
@@ -193,10 +195,12 @@ function shortJson(value: unknown): string {
 createApp({
   setup() {
     const state = reactive<UiState>({ ...initialState });
-    const persisted = vscode.getState() as { text?: string } | null;
+    const persisted = vscode.getState() as { text?: string;agentDraft?:AgentSettings;agentDirty?:boolean } | null;
     const text = ref(persisted?.text || '');
     const page = ref<'chat' | 'settings' | 'history'>(managementOnly ? 'settings' : 'chat');
-    const settingsTab = ref<'providers' | 'tools' | 'about' | 'billing'>('providers');
+    const settingsTab = ref<'providers' | 'tools' | 'about' | 'billing' | 'agents'>('providers');
+    const agentDraft=reactive<AgentSettings>(persisted?.agentDraft||defaultAgentSettings());
+    const agentDirty=ref(!!persisted?.agentDirty);
     const editing = ref(false);
     const draft = reactive<EditorDraft>(emptyDraft());
     const editingProvider = ref<ProviderView | null>(null);
@@ -403,11 +407,12 @@ createApp({
         page.value = message.page;
         if (message.page === 'settings') {
           editing.value = false;
-          settingsTab.value = message.tab==='billing'?'billing':'providers';
+          settingsTab.value = ['billing','agents'].includes(message.tab)?message.tab:'providers';
         }
       } else if(message.type==='vertexBilling'&&message.snapshot){state.vertexBilling=message.snapshot;
       } else if (message.type === 'state' && message.state) {
         Object.assign(state, message.state);
+        if(state.agentSettings&&!agentDirty.value)Object.assign(agentDraft,state.agentSettings.value);
         const pendingIds = new Set(state.pending.map(pending => String(pending.id)));
         for (const id of Object.keys(approvalAnswers)) if (!pendingIds.has(id)) delete approvalAnswers[id];
         for (const id of pendingIds) if (!approvalAnswers[id]) approvalAnswers[id] = {};
@@ -423,9 +428,10 @@ createApp({
       }
     };
     watch(text, value => {
-      vscode.setState({ text: value });
+      vscode.setState({text:value,agentDraft:{...agentDraft},agentDirty:agentDirty.value});
       void nextTick(resize);
     });
+    watch([agentDraft,agentDirty],()=>vscode.setState({text:text.value,agentDraft:{...agentDraft},agentDirty:agentDirty.value}),{deep:true});
     onMounted(() => {
       window.addEventListener('message', onMessage);
       post('ready');
@@ -1551,6 +1557,7 @@ createApp({
           { class: 'settings-tabs', 'aria-label': '设置分类' },
           (managementOnly?[
             { value: 'providers', label: '模型渠道' },
+            { value: 'agents', label: '模型与子代理' },
             { value: 'billing', label: 'Vertex 费用' },
           ]:[
             { value: 'providers', label: '模型渠道' },
@@ -1565,6 +1572,7 @@ createApp({
                 class: settingsTab.value === tab.value ? 'selected' : '',
                 onClick: () => {
                   settingsTab.value = tab.value as typeof settingsTab.value;
+                  if(managementOnly)post('settingsTab',{tab:tab.value});
                   editing.value = false;
                   draft.apiKey = '';
                   draft.serviceAccountJson = '';
@@ -1579,6 +1587,8 @@ createApp({
           { class: 'settings-content' },
           settingsTab.value === 'providers'
             ? renderProviders()
+            : settingsTab.value === 'agents'
+              ? renderAgentSettings(state.agentSettings,agentDraft,state.models,agentDirty.value,!!operation.value,patch=>{Object.assign(agentDraft,patch);agentDirty.value=true;},()=>void perform('保存代理设置','saveAgentSettings',{settings:{...agentDraft}},result=>{state.agentSettings=result;Object.assign(agentDraft,result.value);agentDirty.value=false;notify('模型与子代理设置已保存，当前任务结束后应用。');}),()=>{Object.assign(agentDraft,state.agentSettings?.value||defaultAgentSettings());agentDirty.value=false;},()=>post('openAgentSettingsFile'))
             : settingsTab.value === 'billing'
               ? renderVertexBilling(state.vertexBilling,action=>post(action))
             : settingsTab.value === 'tools'

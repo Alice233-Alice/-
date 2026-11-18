@@ -13,6 +13,8 @@ const resaveFixtureMode = process.argv.includes('--resave-fixture');
 const requireNoStatsigErrors = process.argv.includes('--no-statsig-errors');
 const historyEditMode = process.argv.includes('--history-edit');
 const continuationMode = process.argv.includes('--continue-fixture');
+const localeMode = process.argv.includes('--locale-fixture');
+const agentSettingsMode = process.argv.includes('--agents-fixture');
 const retryFixtureMode = process.argv.includes('--retry-fixture');
 const fixtureMode = process.argv.includes('--fixture') || configureFixtureMode || resaveFixtureMode;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -470,6 +472,63 @@ async function exerciseContinuation(document){
   return document;
 }
 
+async function exerciseLocale(document){
+  await escape(document);check('native settings gear opens for the language fixture',(await clickControl(document,'settings')).clicked);
+  check('the original settings page opens',(await clickText(document,'Codex settings')).clicked);
+  let settings;
+  for(let count=0;count<100;count++){
+    await discover();settings=(await readDocuments()).find(current=>isApeiriaDocument(current)&&current.text.includes('Language for the app UI'));
+    if(settings)break;await delay(200);
+  }
+  check('original general settings render in English before switching',!!settings&&settings.text.includes('General'));
+  const select=async(label)=>{
+    const clicked=await evaluate(sessionOf(settings),`(${function(label){const visible=e=>e.getBoundingClientRect().width&&e.getBoundingClientRect().height;const elements=[...document.querySelectorAll('button,[role="option"],[cmdk-item]')].filter(visible);const found=elements.filter(e=>e.textContent?.includes(label)).sort((a,b)=>a.textContent.length-b.textContent.length)[0];if(!found)return {clicked:false,labels:elements.map(e=>e.textContent?.slice(0,120))};found.click();return {clicked:true};}.toString()})(${JSON.stringify(label)})`,settings.contextId);
+    check('language option is clickable: '+label,clicked.clicked);await delay(250);
+  };
+  const wait=async(locale,text)=>{for(let count=0;count<100;count++){await delay(120);settings=await refreshDocument(settings);const language=await evaluate(sessionOf(settings),'document.documentElement.lang',settings.contextId);if(language===locale&&settings.text.includes(text))return;}throw Error('The language did not apply: '+locale);};
+  await select('English');await select('简体中文');await wait('zh-CN','语言');
+  check('Chinese translation applies to existing general settings',settings.text.includes('语言')&&!settings.text.includes('Language for the app UI'));
+  report.chineseSettingsText=settings.text.slice(0,5000);await saveWorkbenchScreenshot('native-locale-chinese.png');
+  await select('简体中文');await select('English');await wait('en-US','Language for the app UI');
+  check('switching back to English reloads the original labels',settings.text.includes('General'));
+  await select('English');await select('简体中文');await wait('zh-CN','语言');
+  check('switching Chinese on again applies without restarting the native client',!settings.text.includes('Language for the app UI'));
+  const requests=JSON.parse(await fs.readFile(path.join(output,'fixture-requests.json'),'utf8'));
+  check('changing UI language sends no model generation',requests.length===0);
+  check('language changes raise no native runtime error',!report.runtimeErrors.some(error=>error.sessionId===settings.sessionId));
+  report.locale={passed:true,switches:['zh-CN','en-US','zh-CN'],modelRequests:requests.length};
+  return settings;
+}
+
+async function exerciseAgentSettings(native){
+  await escape(native);check('native settings gear opens for agent configuration',(await clickControl(native,'settings')).clicked);
+  check('agent configuration is reachable through native settings',(await clickText(native,'模型提供商')).clicked);
+  let manager;
+  for(let count=0;count<100;count++){await discover();manager=(await readDocuments()).find(current=>current.mode==='providers');if(manager)break;await delay(150);}
+  check('independent settings show the agent configuration tab',!!manager&&(await clickText(manager,'模型与子代理')).clicked);await delay(200);
+  await evaluate(sessionOf(manager),`(${function(){
+    for(const [id,value]of [['agent-main-model','thirdparty/native-smoke/fixture-native-b'],['agent-main-effort','high'],['agent-worker-model','thirdparty/native-smoke/fixture-native-a'],['agent-worker-effort','low']]){
+      const element=document.getElementById(id);if(!element)throw Error('Missing agent control '+id);element.value=value;element.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+  }.toString()})()`,manager.contextId);
+  // Model selection regenerates effort options on Vue's next tick.
+  await delay(150);
+  await evaluate(sessionOf(manager),`(${function(){for(const [id,value]of [['agent-main-effort','high'],['agent-worker-effort','low']]){const element=document.getElementById(id);element.value=value;element.dispatchEvent(new Event('change',{bubbles:true}));}}.toString()})()`,manager.contextId);
+  check('saving agent choices is available',(await clickText(manager,'保存设置')).clicked);
+  for(let count=0;count<100;count++){manager=await refreshDocument(manager);if(manager.text.includes('模型与子代理设置已保存'))break;await delay(100);}
+  check('agent preferences visibly confirm save',manager.text.includes('模型与子代理设置已保存'));
+  const profile=JSON.parse(await fs.readFile(path.join(output,'profile.json'),'utf8')),settingsFile=path.join(profile.profileDirectory,'User/globalStorage/ayanami-local.apeiria-code/agent-settings.json'),saved=JSON.parse(await fs.readFile(settingsFile,'utf8'));
+  check('the real extension saves main high and worker low separately',saved.mainEffort==='high'&&saved.workerEffort==='low'&&saved.maxWorkers===1&&saved.maxDepth===1);
+  check('saving agents sends no generation request',JSON.parse(await fs.readFile(path.join(output,'fixture-requests.json'),'utf8')).length===0);
+  await saveWorkbenchScreenshot('native-agent-settings.png');await delay(1000);
+  check('agent settings return to the retained native composer',(await clickText(manager,'返回聊天')).clicked);await delay(500);
+  let document=await refreshDocument(native);check('native model picker opens after agent save',(await clickControl(document,'model')).clicked);await delay(300);document=await refreshDocument(document);
+  check('new-chat default switches to the configured main model',document.controls.some(control=>control.role==='menuitemradio'&&control.selected==='true'&&control.label.includes('Fixture Native B')));
+  await escape(document);await sendFixture(document,'Apeiria native agent settings local smoke test');
+  const requests=JSON.parse(await fs.readFile(path.join(output,'fixture-requests.json'),'utf8'));check('native composer sends the preferred main model and high effort',requests[0]?.model==='fixture-native-b'&&requests[0]?.reasoningEffort==='high');
+  check('agent configuration raises no native runtime exception',!report.runtimeErrors.some(error=>error.sessionId===native.sessionId||error.sessionId===manager.sessionId));report.agents={passed:true,saved,paidRequests:0};return document;
+}
+
 try {
   await fs.mkdir(output, { recursive: true });
   if (resaveFixtureMode) {
@@ -530,6 +589,10 @@ try {
     await fs.writeFile(path.join(output,'native-history-edit.png'),Buffer.from(screenshot.data,'base64'));
     check('native history editing has no uncaught runtime exception',!report.runtimeErrors.some(error=>error.sessionId===native.sessionId));
     report.passed=true;
+  } else if(localeMode){
+    native=await exerciseLocale(native);report.passed=true;
+  } else if(agentSettingsMode){
+    native=await exerciseAgentSettings(native);report.passed=true;
   } else if(continuationMode){
     native=await exerciseContinuation(native);
     const workbench=[...sessions.values()].find(session=>/workbench.*\.html/i.test(session.targetInfo.url));const screenshot=await cdp.send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false},workbench?.sessionId||native.sessionId);await fs.writeFile(path.join(output,'native-continuation.png'),Buffer.from(screenshot.data,'base64'));

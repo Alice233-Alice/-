@@ -57,6 +57,14 @@ test('stream metadata can omit unchanged counters without discarding earlier inp
  const latest=billing.snapshot().latest!;assert.equal(latest.tokens!.input,100000);assert.equal(latest.tokens!.cached,20000);assert.equal(latest.tokens!.output,3200);closeTo(latest.cost,.194);
 });
 
+test('large journals retain 30 details while totals and append-only synchronization remain accurate',t=>{
+ const {billing,root}=fixture(t),seed=billing.begin(context);seed.response(200);seed.observe({promptTokenCount:1000,candidatesTokenCount:100});seed.finish('completed');
+ const sample=billing.snapshot().latest!,file=path.join(root,'vertex-billing','deadbeef.jsonl'),records=Array.from({length:3000},(_,index)=>({...sample,id:'bulk-'+index,at:new Date(now.getTime()-index*1000).toISOString(),sessionId:'bulk-session-'+index%3}));
+ fs.writeFileSync(file,records.map(record=>JSON.stringify(record)).join('\n')+'\n');billing.reload();let snapshot=billing.snapshot();assert.equal(snapshot.all.requests,3001);assert.equal(snapshot.recent.length,30);assert.equal((billing as any).recent.length,30);assert.equal((billing as any).active.size,0);assert.equal((billing as any).records,undefined);
+ const partial=JSON.stringify({...sample,id:'appended',sessionId:'thread-one'});fs.appendFileSync(file,partial.slice(0,100));billing.reload();assert.equal(billing.snapshot().all.requests,3001);fs.appendFileSync(file,partial.slice(100)+'\n');billing.reload();billing.reload();snapshot=billing.snapshot();assert.equal(snapshot.all.requests,3002);assert.equal(snapshot.session!.totals.requests,2);closeTo(billing.summary().month.cost,snapshot.month.cost);assert.equal(snapshot.recent.length,30);
+ fs.writeFileSync(file,JSON.stringify({...sample,id:'replacement'})+'\n');billing.reload();snapshot=billing.snapshot();assert.equal(snapshot.all.requests,2,'A truncated journal must rebuild aggregates without double counting.');closeTo(snapshot.all.cost,sample.cost!*2);
+});
+
 test('a partially appended journal waits for its final newline and invalid records cannot poison totals',t=>{
  const {billing,root}=fixture(t),request=billing.begin(context);request.response(200);request.observe({promptTokenCount:1000});request.finish('completed');
  const valid=billing.snapshot().latest!,file=path.join(root,'vertex-billing','deadbeef.jsonl');fs.writeFileSync(file,JSON.stringify({...valid,id:'incomplete'}));billing.reload();assert.equal(billing.snapshot().all.requests,1);

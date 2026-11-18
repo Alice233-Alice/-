@@ -35,9 +35,11 @@ export class SignatureStore {
     this.set('turn:'+id,{parts,callIds},scope);
     for(const item of items)for(const key of [item.id,item.call_id].filter(Boolean))this.set(key,{turnId:id},scope);
   }
-  getTurn(key:string,scope?:string):(Json&{turnId:string})|undefined{
+  getTurn(key:string,scope?:string,cache?:Map<string,(Json&{turnId:string})|undefined>):(Json&{turnId:string})|undefined{
     const reference=this.get(key,scope);if(!reference?.turnId)return;
-    const turn=this.get('turn:'+reference.turnId,scope);if(turn&&Array.isArray(turn.parts)&&Array.isArray(turn.callIds))return {...turn,turnId:reference.turnId};
+    if(cache?.has(reference.turnId))return cache.get(reference.turnId);
+    const turn=this.get('turn:'+reference.turnId,scope),value=turn&&Array.isArray(turn.parts)&&Array.isArray(turn.callIds)?{...turn,turnId:reference.turnId}:undefined;
+    cache?.set(reference.turnId,value);return value;
   }
 }
 export function contentText(content:any):string {
@@ -104,17 +106,18 @@ export function toGemini(body:Json, store:SignatureStore,scope?:string): {reques
   const declared=new Set(tools.map(tool=>tool.wireName));
   const contents:Json[]=[], system:string[]=[];
   const calls=new Map<string,{name:string; native:boolean}>();
-  const append=(role:string,parts:Json[])=>{if(!parts.length)return;const previous=contents.at(-1);if(previous?.role===role)previous.parts.push(...parts);else contents.push({role,parts});};
+  const append=(role:string,parts:Json[])=>{if(!parts.length)return;const previous=contents.at(-1);if(previous?.role===role)previous.parts.push(...parts);else contents.push({role,parts:[...parts]});};
   if (body.instructions) system.push(body.instructions);
   const input=(typeof body.input === 'string' ? [{type:'message',role:'user',content:body.input}] : body.input || []).map(normalizeAgentMessage);
   const results=new Map<string,{item:Json;index:number}>(),callPositions=new Map<string,number>();
   input.forEach((item:Json,index:number)=>{if(['function_call_output','custom_tool_call_output'].includes(item.type))results.set(item.call_id,{item,index});if(['function_call','custom_tool_call'].includes(item.type))callPositions.set(item.call_id,index);});
   const turns=new Map<string,Json>(),references=new Map<Json,Json>();
   const loaded=new Map<string,Json|undefined>();
+  const loadedTurns=new Map<string,(Json&{turnId:string})|undefined>();
   for(const item of input){
     if(['function_call_output','custom_tool_call_output'].includes(item.type))continue;
     const key=item.call_id||item.id;if(!key)continue;
-    if(!loaded.has(key))loaded.set(key,store.getTurn(key,scope));const turn=loaded.get(key);
+    if(!loaded.has(key))loaded.set(key,store.getTurn(key,scope,loadedTurns));const turn=loaded.get(key);
     if(turn){turns.set(turn.turnId,turn);references.set(item,turn);}
   }
   const usable=new Set<string>();

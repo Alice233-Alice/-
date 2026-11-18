@@ -6,11 +6,12 @@ import readline from 'node:readline';
 import {engineEnvironment,isolatedSkillOverrides,verifyEngine} from './engine.ts';
 import type {Json} from './types.ts';
 import {nativePlaceholderSlug} from './native-models.ts';
+import {agentConfigOverrides,validateAgentSettings,type AgentSettings} from './agent-settings.ts';
 
 export interface NativeDescriptor {
   version:1;root:string;home:string;cliPath:string;manifestPath:string;
   bridgeUrl:string;backendUrl:string;token:string;catalogPath:string;
-  defaultModel?:string;nativeVersion:'26.1021.22027';
+  defaultModel?:string;agentSettings?:AgentSettings;nativeVersion:'26.1021.22027';
 }
 const TOKEN_ENV='APEIRIA_LOOPBACK_TOKEN';
 const protectedKeys=['model_provider','model_providers','openai_base_url','chatgpt_base_url','cli_auth_credentials_store','sqlite_home','log_dir','model_catalog_json','skills.config','web_search','features.apps','features.plugins','features.remote_plugin','features.recommended_plugins'];
@@ -30,6 +31,7 @@ export function readDescriptor(file:string):NativeDescriptor {
   if(!within(value.root,value.home)||!within(value.root,value.catalogPath)||path.resolve(value.home)===path.resolve(os.homedir(),'.codex'))throw Error('独立内核数据目录超出专属存储范围。');
   if(typeof value.token!=='string'||!value.token||value.token.length>4096||/[\r\n]/.test(value.token))throw Error('本机适配令牌无效。');
   value.bridgeUrl=localUrl(value.bridgeUrl);value.backendUrl=localUrl(value.backendUrl);
+  if(value.agentSettings!==undefined)validateAgentSettings(value.agentSettings);
   readCatalog(value);return value;
 }
 export function readCatalog(descriptor:NativeDescriptor):Json {
@@ -63,7 +65,7 @@ export function sanitizeArgs(args:string[]):string[] {
 export async function buildNativeInvocation(descriptor:NativeDescriptor,args:string[],source:NodeJS.ProcessEnv=process.env):Promise<{args:string[];env:NodeJS.ProcessEnv}> {
   const catalog=readCatalog(descriptor),model=catalog.models.some((m:Json)=>m.slug===descriptor.defaultModel)?descriptor.defaultModel:catalog.models[0]?.slug||'apeiria-unconfigured';
   const config:Json={
-    model_provider:'apeiria',model,model_catalog_json:descriptor.catalogPath,
+    ...agentConfigOverrides(descriptor.agentSettings),model_provider:'apeiria',model,model_catalog_json:descriptor.catalogPath,
     sqlite_home:path.join(descriptor.home,'sqlite'),log_dir:path.join(descriptor.home,'logs'),
     cli_auth_credentials_store:'file',openai_base_url:descriptor.bridgeUrl,chatgpt_base_url:descriptor.backendUrl,
     'model_providers.apeiria.name':'Apeiria Code',

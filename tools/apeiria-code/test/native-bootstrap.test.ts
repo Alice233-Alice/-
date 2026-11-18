@@ -6,6 +6,7 @@ import path from 'node:path';
 import {createRequire} from 'node:module';
 import {build} from 'esbuild';
 import type {Json} from '../src/types.ts';
+import {defaultAgentSettings} from '../src/agent-settings.ts';
 
 const require=createRequire(import.meta.url);
 const delay=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -86,6 +87,20 @@ test('Vertex fees update the status bar and open billing without reloading provi
   const attempt=f.data.bridgeOptions.billing.begin({model:'thirdparty/vertex/gemini-4-hydrogen',modelId:'gemini-4-hydrogen',providerLabel:'Vertex',location:'global',sessionId:'status-fixture'});attempt.response(200);attempt.observe({promptTokenCount:1000,candidatesTokenCount:1000,thoughtsTokenCount:1000});attempt.finish('completed');
   await until(()=>f.data.costStatus.text.includes('$0.0165'));assert(f.messages.some(message=>message.type==='vertexBilling'&&message.snapshot.latest.tokens.output===2000));assert(f.data.costStatus.tooltip.value.includes('USD'));
   assert.equal((await f.send('openVertexPricing')).ok,true);assert.equal(f.data.openedExternal,'https://cloud.google.com/model-garden/pricing');
+ }finally{await f.close();}
+});
+
+test('agent preferences save through settings without generating, changing secrets or replacing native configuration',async()=>{
+ const f=await fixture();try{
+  await f.module.exports.activate(f.context);await f.commands.get('apeiriaCode.agentSettings')!();await f.send('ready');assert(f.messages.some(message=>message.type==='navigate'&&message.tab==='agents'));
+  await f.send('saveProvider',{draft:{id:'agent-models',label:'Agents',type:'responses',models:['smart','worker'],reasoning:{smart:'low-medium-high',worker:'low-medium-high'},baseUrl:'https://fixture.invalid/v1'}});
+  const home=path.join(f.storage,'engine-home'),file=path.join(home,'config.toml'),original='# MCP sentinel\n[mcp_servers.local]\ncommand="node"\n';fs.writeFileSync(file,original);
+  const settings={...defaultAgentSettings(),mainModel:'thirdparty/agent-models/worker',mainEffort:'high',workerModel:'thirdparty/agent-models/smart',workerEffort:'low'};
+  const result=await f.send('saveAgentSettings',{settings});assert.equal(result.ok,true);assert.deepEqual(result.data.value,settings);
+  const descriptor=JSON.parse(fs.readFileSync(f.data.nativeOptions.descriptorPath,'utf8')),catalog=JSON.parse(fs.readFileSync(descriptor.catalogPath,'utf8'));
+  assert.deepEqual(descriptor.agentSettings,settings);assert.equal(descriptor.defaultModel,settings.mainModel);assert.equal(catalog.models[0].default_reasoning_level,'high');assert.equal(fs.readFileSync(file,'utf8'),original);assert.deepEqual(f.data.configurationWrites,[]);assert.equal(f.data.nativeRefreshed,2);
+  f.messages.length=0;await f.send('settingsTab',{tab:'agents'});const attempt=f.data.bridgeOptions.billing.begin({model:'thirdparty/fixture/gemini-4-carbon',modelId:'gemini-4-carbon',providerLabel:'Fixture',location:'global'});attempt.response(200);attempt.observe({promptTokenCount:100});attempt.finish('completed');await delay(200);
+  assert(!f.messages.some(message=>message.type==='vertexBilling'),'Closed billing tab must not receive stream snapshots.');assert(f.data.costStatus.text.includes('Vertex'));
  }finally{await f.close();}
 });
 
