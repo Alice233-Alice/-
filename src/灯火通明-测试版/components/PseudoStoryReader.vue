@@ -168,7 +168,10 @@
                 :notice="pseudo.storyFloorNotice"
               />
               <BranchChoicePanel v-if="branchChoices.length" :choices="branchChoices" />
-              <InlineActionChoices v-if="!isStoryGenerating" :raw-message="currentRawMessage" />
+              <template v-if="!isStoryGenerating">
+                <JourneyTrail />
+                <AffairsActions inline />
+              </template>
 
               <section v-if="variableDiagnostics" class="story-inline-context variable-inline-context">
                 <button
@@ -237,6 +240,7 @@
 </template>
 
 <script setup lang="ts">
+import { formatDurationSeconds } from '../action-text';
 import {
   extractVariableUpdateDiagnostics,
   formatMessageHtml,
@@ -250,10 +254,11 @@ import {
 import { useDataStore, usePseudoLayerStore, useThemeStore } from '../store';
 import { useStreamFollow } from '../composables/use-stream-follow';
 import { restoreReadingPosition, type ReadingPosition } from '../reading-position';
+import AffairsActions from './AffairsActions.vue';
 import BranchChoicePanel from './BranchChoicePanel.vue';
 import GenerationRecoveryPanel from './GenerationRecoveryPanel.vue';
-import InlineActionChoices from './InlineActionChoices.vue';
 import InlineInputEditor from './InlineInputEditor.vue';
+import JourneyTrail from './JourneyTrail.vue';
 import ReasoningDisplay from './ReasoningDisplay.vue';
 import ScenePortraitRail from './ScenePortraitRail.vue';
 import VariableDiagnosticsPanel from './VariableDiagnosticsPanel.vue';
@@ -414,7 +419,7 @@ const reasoningUsesOwnDisclosure = computed(
 const reasoningTime = computed(() => {
   const duration = isStoryGenerating.value ? pseudo.reasoningDuration : pseudo.storyFloorReasoningDuration;
   if (!duration) return '';
-  return `${Math.max(1, Math.round(duration / 1000))} 秒`;
+  return formatDurationSeconds(duration);
 });
 const contextTitle = computed(() => {
   if (contextPanel.value === 'prompt') return '本回起念';

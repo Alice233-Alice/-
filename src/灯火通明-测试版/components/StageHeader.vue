@@ -359,7 +359,7 @@ const isOpeningFloor = computed(() => {
 });
 
 const historyKind = computed<PseudoLayerHistoryKind>(() =>
-  props.activeView === 'dialogue' ? 'dialogue' : props.activeView === 'story' ? 'story' : pseudo.view.stage.kind,
+  props.activeView === 'story' ? 'story' : pseudo.view.stage.kind,
 );
 const history = computed(() => pseudo.view.histories[historyKind.value]);
 
@@ -367,10 +367,6 @@ const stageTitle = computed(() => {
   if (props.detached) return `第 ${pseudo.messageId} 层 · ${data.本尊.境界描述}`;
   if (props.readingMode === 'scroll' && props.activeView === 'timeline') return `历程 · ${pseudo.view.total || 1} 段`;
   if (props.activeView === 'story') return `第 ${history.value.index || 1} 回`;
-  if (props.activeView === 'dialogue') {
-    const d = pseudo.dialogueContext;
-    return d ? `与${d.targetName}${pseudo.dialogueTurns.length ? ` · ${pseudo.dialogueTurns.length}轮` : ''}` : '交谈';
-  }
   return pseudo.view.stage.kind === 'dialogue'
     ? `与${pseudo.view.stage.targetName} · ${pseudo.view.stage.turnCount}轮`
     : `第 ${pseudo.view.histories.story.index || pseudo.view.index || 1} 回`;

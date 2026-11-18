@@ -17,9 +17,9 @@
               <span v-else>{{ name.slice(0, 1) }}</span>
             </span>
             <span class="roster-name">{{ name }}</span>
-            <span class="roster-favor" :class="{ neutral: !normalizeFavor(getCompanion(name)?.好感度) }">
+            <span class="roster-favor" :class="{ neutral: !Math.max(0, store.红颜[name].好感度) }">
               <i class="fa-solid fa-heart" aria-hidden="true"></i>
-              <span class="sr-only">好感</span>{{ normalizeFavor(getCompanion(name)?.好感度) }}
+              <span class="sr-only">好感</span>{{ Math.max(0, store.红颜[name].好感度) }}
             </span>
           </button>
         </div>
@@ -59,7 +59,7 @@
             <header>
               <h3>{{ npc.name }}</h3>
               <span class="realm-text" :style="{ '--realm-color': getRealmColor(npc.level) }">{{
-                getRealmDescription(npc.level, '')
+                formatNpcRealm(npc.level)
               }}</span>
             </header>
             <span class="npc-affiliation"><i class="fa-solid fa-landmark" aria-hidden="true"></i>{{ npc.sect }}</span>
@@ -92,10 +92,10 @@
             <div class="identity-heading">
               <h2>{{ selectedName }}</h2>
               <span class="realm-text" :style="{ '--realm-color': getRealmColor(selectedCompanion.等级) }">
-                {{ getRealmDescription(selectedCompanion.等级, selectedCompanion.境界描述) }}
+              {{ selectedCompanion.境界描述 }}
               </span>
             </div>
-            <p class="current-mood">{{ selectedCompanion.关系上下文?.当前情绪 || '心湖未起波澜' }}</p>
+          <p class="current-mood">{{ selectedCompanion.关系上下文.当前情绪 || '心湖未起波澜' }}</p>
             <div class="affinity-inline">
               <div class="affinity-heading">
                 <span>缘契 · {{ selectedFavorStage }}</span>
@@ -193,7 +193,7 @@
           >
             <div class="cultivation-progress">
               <div class="cultivation-heading">
-                <span>{{ selectedCompanion.修炼状态?.阶段 || '修炼中' }}</span>
+              <span>{{ selectedCompanion.修炼状态.阶段 || '修炼中' }}</span>
                 <strong>{{ selectedCompanion.修为 }} / {{ selectedCompanion.突破阈值 || '待明' }}</strong>
               </div>
               <div
@@ -206,8 +206,8 @@
               >
                 <span :style="{ width: `${getCultivationProgress(selectedCompanion)}%` }"></span>
               </div>
-              <p v-if="selectedCompanion.修炼状态?.瓶颈原因">{{ selectedCompanion.修炼状态.瓶颈原因 }}</p>
-              <p v-if="selectedCompanion.修炼状态?.根基描述">{{ selectedCompanion.修炼状态.根基描述 }}</p>
+            <p v-if="selectedCompanion.修炼状态.瓶颈原因">{{ selectedCompanion.修炼状态.瓶颈原因 }}</p>
+            <p v-if="selectedCompanion.修炼状态.根基描述">{{ selectedCompanion.修炼状态.根基描述 }}</p>
               <p v-if="selectedCompanion.积累已足">
                 积累已足，可择机破境<span v-if="selectedCompanion.盈余修为 > 0"
                   >；盈余 {{ selectedCompanion.盈余修为 }}</span
@@ -338,19 +338,19 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
+import { splitParenText } from '../action-text';
 import { focusStageElement } from '../affairs';
-import { getCharacterImageCandidates } from '../character-assets';
-import { REALM_NAMES, REALM_STAGES, getRealmColor } from '../schema';
+import { canonicalizeCompanionName, resolveCompanionPortrait } from '../character-assets';
+import { REALM_NAMES, REALM_STAGES, getRealmColor, type SchemaType } from '../schema';
 import { useDataStore, usePseudoLayerStore } from '../store';
 import type { DialogueTarget } from '../store';
+import { useAffairsStore } from '../stores/affairs-store';
 
-type CompanionRecord = Record<string, any>;
-const props = defineProps<{ focusName?: string; focusNonce?: number }>();
 const companionsRoot = ref<HTMLElement>();
-type NpcRecord = { 等级?: unknown; 所在宗门?: unknown; 备注?: unknown };
 
 const store = useDataStore();
 const pseudo = usePseudoLayerStore();
+const affairs = useAffairsStore();
 const selectedName = ref('');
 const activeLedger = ref<'companions' | 'npcs'>('companions');
 const activeSubTab = ref<'heart' | 'cultivation' | 'chronicle'>('heart');
@@ -388,69 +388,56 @@ const FAVOR_STAGES = [
   { value: 200, label: '同心' },
 ] as const;
 
-const companionNames = computed(() => Object.keys(store.红颜 as Record<string, CompanionRecord>));
+const companionNames = computed(() => Object.keys(store.红颜));
 const npcEntries = computed(() =>
-  Object.entries(store.NPC图鉴 as Record<string, NpcRecord>).map(([name, npc]) => ({
+  Object.entries(store.NPC图鉴).map(([name, npc]) => ({
     name,
-    level: normalizeRealmLevel(npc.等级),
-    sect: String(npc.所在宗门 ?? '').trim() || '散修',
-    note: String(npc.备注 ?? '').trim(),
+    level: npc.等级,
+    sect: npc.所在宗门.trim() || '散修',
+    note: npc.备注.trim(),
   })),
 );
-const selectedCompanion = computed<CompanionRecord | null>(() => getCompanion(selectedName.value));
+const selectedCompanion = computed<SchemaType['红颜'][string] | null>(() => getCompanion(selectedName.value));
 const selectedPortrait = computed(() => getPortrait(selectedName.value));
-const selectedFavor = computed(() => normalizeFavor(selectedCompanion.value?.好感度));
+const selectedFavor = computed(() => Math.max(0, selectedCompanion.value?.好感度 ?? 0));
 const selectedFavorStage = computed(
   () => [...FAVOR_STAGES].reverse().find(stage => selectedFavor.value >= stage.value)?.label ?? FAVOR_STAGES[0].label,
 );
 const relationshipProfile = computed(() => {
-  const context = selectedCompanion.value?.关系上下文 ?? {};
+  const context = selectedCompanion.value?.关系上下文;
   return {
-    impression: String(context.态度缘由 ?? '').trim(),
-    desire: String(context.关系诉求 ?? '').trim(),
-    taboo: String(context.相处禁忌 ?? '').trim(),
-    promise: String(context.未了约定 ?? '').trim(),
+    impression: context?.态度缘由.trim() ?? '',
+    desire: context?.关系诉求.trim() ?? '',
+    taboo: context?.相处禁忌.trim() ?? '',
+    promise: context?.未了约定.trim() ?? '',
   };
 });
 const hasRelationshipProfile = computed(() => Object.values(relationshipProfile.value).some(Boolean));
 const chronicleEntries = computed(() => {
   const chronicle = selectedCompanion.value?.羁绊纪事 ?? {};
   return Object.entries(chronicle)
-    .map(([title, raw]) => {
-      const entry = raw as Record<string, unknown>;
-      return {
-        title,
-        type: String(entry?.类型 ?? '其他'),
-        summary: String(entry?.摘要 ?? '').trim(),
-        timePlace: String(entry?.时地 ?? '').trim(),
-      };
-    })
+    .map(([title, entry]) => ({
+      title,
+      type: entry.类型 || '其他',
+      summary: entry.摘要.trim(),
+      timePlace: entry.时地.trim(),
+    }))
     .reverse();
 });
 const skillNames = computed(() => {
   const skills = selectedCompanion.value?.神通列表 ?? {};
-  return Object.entries(skills).map(([name, raw]) => String((raw as Record<string, unknown>)?.名称 ?? name));
+  return Object.entries(skills).map(([name, skill]) => skill.名称 || name);
 });
 
-function splitParenText(raw: unknown, fallback: string): { title: string; detail: string } {
-  const text = String(raw ?? '').trim() || fallback;
-  const match = /^([^（(]+?)\s*[（(]([\s\S]+)[）)]$/.exec(text);
-  if (match) {
-    return {
-      title: match[1].trim() || text,
-      detail: match[2].replace(/[）)]$/u, '').trim(),
-    };
-  }
-  return { title: text, detail: '' };
-}
-
 const companionStats = computed(() =>
-  [
+  (
+    [
     ['灵根', '未知'],
     ['体质', '未知'],
     ['功法', '无'],
     ['本命兵器', '无'],
-  ].map(([label, fallback]) => ({ label, ...splitParenText(selectedCompanion.value?.[label], fallback) })),
+    ] as const
+  ).map(([label, fallback]) => ({ label, ...splitParenText(selectedCompanion.value?.[label] ?? '', fallback) })),
 );
 
 const interactionDisabled = computed(
@@ -495,17 +482,16 @@ function selectCompanion(name: string): void {
   activeLedger.value = 'companions';
 }
 watch(
-  [() => props.focusName, () => props.focusNonce],
-  async () => {
-    const name = props.focusName;
-    if (!name) return;
-    if (companionNames.value.includes(name)) selectCompanion(name);
-    else if (npcEntries.value.some(npc => npc.name === name)) {
+  () => affairs.navigation,
+  async target => {
+    if (target?.kind !== 'person' || !target.id) return;
+    if (companionNames.value.includes(target.id)) selectCompanion(target.id);
+    else if (npcEntries.value.some(npc => npc.name === target.id)) {
       activeLedger.value = 'npcs';
       await nextTick();
       focusStageElement(
         Array.from(companionsRoot.value?.querySelectorAll<HTMLElement>('[data-npc-name]') ?? []).find(
-          element => element.dataset.npcName === name,
+          element => element.dataset.npcName === target.id,
         ),
       );
     }
@@ -528,60 +514,37 @@ function onSubTabKeydown(event: KeyboardEvent, index: number): void {
   buttons?.[next]?.focus();
 }
 
-function getCompanion(name: string): CompanionRecord | null {
-  return (store.红颜 as Record<string, CompanionRecord>)[name] ?? null;
-}
-
-function canonicalize(name: string): string {
-  if (name === '虞汐' || name === '虞颜') return '虞汐颜';
-  return name;
+function getCompanion(name: string): SchemaType['红颜'][string] | null {
+  return store.红颜[name] ?? null;
 }
 
 function getSceneCard(name: string) {
-  const canonicalName = canonicalize(name);
-  return store.galleryCards.find(card => canonicalize(card.name) === canonicalName);
+  const canonicalName = canonicalizeCompanionName(name);
+  return store.galleryCards.find(card => canonicalizeCompanionName(card.name) === canonicalName);
 }
 
 function getPortrait(name: string): string {
   if (!name) return '';
-  const sceneCard = getSceneCard(name);
-  if (sceneCard?.front) return sceneCard.front;
-
-  const custom = getCustomPortrait(name).front;
-  if (custom) return custom;
-
-  const preferredSoul = canonicalize(name) === '虞汐颜' ? '虞汐' : undefined;
-  return String(getCharacterImageCandidates(canonicalize(name), 'front', preferredSoul)[0] ?? '');
+  const canonicalName = canonicalizeCompanionName(name);
+  return resolveCompanionPortrait({
+    targetName: name,
+    canonicalName,
+    galleryCards: store.galleryCards,
+    customFront: getCustomPortrait(canonicalName).front,
+  });
 }
 
-function getRealmDescription(levelRaw: unknown, fallbackRaw: unknown): string {
-  const fallback = String(fallbackRaw ?? '').trim();
-  const level = Number(levelRaw);
+function formatNpcRealm(level: number): string {
   const maxLevel = REALM_NAMES.length * REALM_STAGES.length;
-  if (!Number.isFinite(level) || level < 1) return fallback || '练气初期';
-
-  const normalizedLevel = Math.min(Math.floor(level), maxLevel);
+  const normalizedLevel = Math.min(Math.max(1, Math.floor(level)), maxLevel);
   const major = REALM_NAMES[Math.floor((normalizedLevel - 1) / REALM_STAGES.length)];
   const minor = REALM_STAGES[(normalizedLevel - 1) % REALM_STAGES.length];
-  return major && minor ? `${major}${minor}` : fallback || '练气初期';
+  return major && minor ? `${major}${minor}` : '练气初期';
 }
 
-function normalizeRealmLevel(value: unknown): number {
-  const level = Number(value);
-  const maxLevel = REALM_NAMES.length * REALM_STAGES.length;
-  return Number.isFinite(level) ? _.clamp(Math.floor(level), 1, maxLevel) : 1;
-}
-
-function normalizeFavor(value: unknown): number {
-  const number = Number(value);
-  return Number.isFinite(number) ? _.clamp(number, 0, 200) : 0;
-}
-
-function getCultivationProgress(companion: CompanionRecord): number {
-  const cultivation = Number(companion?.修为);
-  const threshold = Number(companion?.突破阈值);
-  if (!Number.isFinite(cultivation) || !Number.isFinite(threshold) || threshold <= 0) return 0;
-  return _.clamp((cultivation / threshold) * 100, 0, 100);
+function getCultivationProgress(companion: SchemaType['红颜'][string]): number {
+  if (companion.突破阈值 <= 0) return 0;
+  return _.clamp((companion.修为 / companion.突破阈值) * 100, 0, 100);
 }
 
 function startDialogue(target: DialogueTarget): void {
@@ -600,11 +563,13 @@ function isCustomCompanion(name: string): boolean {
   return !!name && !store.isBuiltinCompanionName(name);
 }
 
+type CustomPortraitEntry = { 自定义立绘?: { 正面?: string; 背面?: string } };
+
 function getCustomPortrait(name: string): { front: string; back: string } {
-  const portraitConfig = (store.红颜角色库 as Record<string, any>)?.[name]?.自定义立绘 ?? {};
+  const portraitConfig = (store.红颜角色库 as Record<string, CustomPortraitEntry | undefined>)[name]?.自定义立绘;
   return {
-    front: String(portraitConfig?.正面 ?? '').trim(),
-    back: String(portraitConfig?.背面 ?? '').trim(),
+    front: portraitConfig?.正面?.trim() ?? '',
+    back: portraitConfig?.背面?.trim() ?? '',
   };
 }
 

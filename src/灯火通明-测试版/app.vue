@@ -65,24 +65,13 @@
         <PresetPanel v-else-if="activeView === 'preset'" />
         <CultivationPanel v-else-if="activeView === 'cultivation'" />
         <SkillsPanel v-else-if="activeView === 'skills'" />
-        <InventoryPanel
-          v-else-if="activeView === 'inventory'"
-          :focus-name="itemFocus.name"
-          :focus-nonce="itemFocus.nonce"
-        />
-        <CompanionsPanel
-          v-else-if="activeView === 'companions'"
-          :focus-name="personFocus.name"
-          :focus-nonce="personFocus.nonce"
-        />
-        <AffairsPanel v-else-if="activeView === 'affairs'" :focus="affairsFocus" />
+        <InventoryPanel v-else-if="activeView === 'inventory'" />
+        <CompanionsPanel v-else-if="activeView === 'companions'" />
+        <AffairsPanel v-else-if="activeView === 'affairs'" />
         <div v-else-if="activeView === 'tribulation'" class="panel tribulation-panel">
-          <CombatPanel
-            :combat-state="store.本尊.战斗状态"
-            :current-enemies="store.本尊.当前敌人"
-            :tribulation-state="store.本尊.渡劫状态"
-            :player-level="store.本尊.等级"
-          />
+          <TribulationPanel v-if="combatStageMode === 'tribulation'" />
+          <BattlePanel v-else-if="combatStageMode === 'battle'" />
+          <PeacePanel v-else />
         </div>
         <GalleryPanel v-else-if="activeView === 'gallery'" />
         <div v-if="mapOpened" v-show="activeView === 'map'" class="panel full-map-panel">
@@ -92,12 +81,8 @@
             :current-domain="parentRegion"
             :current-layer="store.本尊.行踪.所属层级"
             :location-description="atlasLocationDescription"
-            :current-danger="store.本尊.行踪.危险度 ?? 10"
-            :available-connections="store.本尊.行踪.可用通道 || []"
-            :focus-place="placeFocus.name"
-            :focus-nonce="placeFocus.nonce"
-            :focus-domain="focusedPlaceDomain"
-            :focus-description="store.地点库[placeFocus.name]?.特 || ''"
+            :current-danger="store.本尊.行踪.危险度"
+            :available-connections="store.本尊.行踪.可用通道"
           />
         </div>
       </div>
@@ -137,13 +122,15 @@
 
 <script setup lang="ts">
 import AffairsPanel from './components/AffairsPanel.vue';
-import CombatPanel from './components/CombatPanel.vue';
+import BattlePanel from './components/BattlePanel.vue';
+import { resolveCombatStageMode } from './components/combat-utils';
 import CompanionsPanel from './components/CompanionsPanel.vue';
 import CultivationPanel from './components/CultivationPanel.vue';
 import DialogueDrawer from './components/DialogueDrawer.vue';
 import GalleryPanel from './components/GalleryPanel.vue';
 import GalleryPreviewDialog from './components/GalleryPreviewDialog.vue';
 import InventoryPanel from './components/InventoryPanel.vue';
+import PeacePanel from './components/PeacePanel.vue';
 import PresetPanel from './components/PresetPanel.vue';
 import PseudoCommandDock from './components/PseudoCommandDock.vue';
 import PseudoStoryReader from './components/PseudoStoryReader.vue';
@@ -153,6 +140,7 @@ import SkillsPanel from './components/SkillsPanel.vue';
 import StageHeader from './components/StageHeader.vue';
 import TabNav from './components/TabNav.vue';
 import TimelineReader from './components/TimelineReader.vue';
+import TribulationPanel from './components/TribulationPanel.vue';
 import WorldMapCanvas from './components/WorldMapCanvas.vue';
 import duskInkArt from './assets/dusk-ink-landscape.svg?url';
 import lanternArt from './assets/lantern-water-town.svg?url';
@@ -169,7 +157,7 @@ import { getDangerColor } from './schema';
 import { useDataStore, usePseudoLayerStore, useThemeStore } from './store';
 import type { ReadingMode } from './stores/theme-store';
 import type { ThemeId } from './themes';
-import { readingViewForMode, type AffairsFocus } from './affairs';
+import { readingViewForMode } from './affairs';
 import { useAffairsStore } from './stores/affairs-store';
 
 export type StageView =
@@ -180,22 +168,16 @@ export type StageView =
   | 'skills'
   | 'inventory'
   | 'companions'
-  | 'trace'
   | 'map'
   | 'tribulation'
   | 'gallery'
-  | 'actions'
   | 'affairs';
 
 const store = useDataStore();
 const pseudoLayerStore = usePseudoLayerStore();
 const themeStore = useThemeStore();
 const affairs = useAffairsStore();
-const affairsFocus = ref<AffairsFocus | null>(null);
-const personFocus = ref({ name: '', nonce: 0 });
-const itemFocus = ref({ name: '', nonce: 0 });
-const placeFocus = ref({ name: '', nonce: 0 });
-const focusedPlaceDomain = computed(() => store.地点库[placeFocus.value.name]?.域 || parentRegion.value);
+const combatStageMode = computed(() => resolveCombatStageMode(store.本尊).mode);
 const MOBILE_BREAKPOINT = 760;
 const IMMERSIVE_STORAGE_KEYS = {
   mobile: 'denghuolanshan:pseudo-layer:mobile-immersive',
@@ -440,45 +422,31 @@ const themeStyles = computed(() => {
 const inferredRegion = computed(
   () =>
     inferLayerFromTrack(
-      String(store.本尊.行踪.当前区域 || '').trim(),
-      String(store.本尊.行踪.所属层级 || '').trim(),
-      String(store.本尊.行踪.环境描述 || ''),
-      store.地点库 as Record<string, { 域?: string }>,
-      store.世界地图 as Record<string, { layer?: string }>,
+      store.本尊.行踪.当前区域.trim(),
+      store.本尊.行踪.所属层级.trim(),
+      store.本尊.行踪.环境描述,
+      store.地点库,
+      store.世界地图,
     ) || '',
 );
 const parentRegion = computed(
   () =>
     resolveMapAnchor({
-      currentRegion: String(store.本尊.行踪.当前区域 || '').trim(),
+      currentRegion: store.本尊.行踪.当前区域.trim(),
       currentDomain: inferredRegion.value,
-      environmentDesc: String(store.本尊.行踪.环境描述 || ''),
+      environmentDesc: store.本尊.行踪.环境描述,
       anchors: store.$地图锚点,
       locationLib: store.地点库,
       worldMap: store.世界地图,
     }) || inferredRegion.value,
 );
 const atlasLocationDescription = computed(() => {
-  const name = String(store.本尊.行踪.当前区域 || '').trim();
+  const name = store.本尊.行踪.当前区域.trim();
   return [store.地点库[name]?.特, store.世界地图[name]?.desc, store.本尊.行踪.环境描述].filter(Boolean).join('；');
 });
 const isReadingView = (view: StageView) => view === 'timeline' || view === 'story';
-const dangerColor = computed(() => getDangerColor(store.本尊.行踪.危险度 ?? 10));
+const dangerColor = computed(() => getDangerColor(store.本尊.行踪.危险度));
 const readingViewActive = computed(() => isReadingView(activeView.value));
-watch(
-  isDetachedMode,
-  detached => {
-    if (detached) {
-      isImmersive.value = false;
-      if (isReadingView(activeView.value)) activeView.value = 'gallery';
-      showRawMessageEditor.value = false;
-    } else {
-      activeView.value = 'gallery';
-      isImmersive.value = false;
-    }
-  },
-  { immediate: true },
-);
 
 const setImmersivePreference = (value: boolean) => {
   isImmersive.value = value;
@@ -492,10 +460,6 @@ const setReadingMode = (mode: ReadingMode) => {
 };
 const openView = (view: StageView) => {
   if (isDetachedMode.value && isReadingView(view)) return;
-  if (view === 'trace' || view === 'actions') {
-    affairsFocus.value = { section: view === 'trace' ? 'tasks' : 'events', nonce: Date.now() };
-    view = 'affairs';
-  }
   const target = readingMode.value === 'scroll' && view === 'story' ? ('timeline' as const) : view;
   if (isReadingView(target)) restoreReadingPreference();
   else isImmersive.value = false;
@@ -505,31 +469,19 @@ watch(
   () => affairs.navigation,
   target => {
     if (!target) return;
-    if (target.kind === 'journey') {
-      affairsFocus.value = { section: 'journeys', id: target.id, nonce: target.nonce };
-      openView('affairs');
-    } else if (target.kind === 'task' || target.kind === 'event') {
-      affairsFocus.value = {
-        section: target.kind === 'event' ? 'events' : store.任务列表[target.id] ? 'tasks' : 'results',
-        id: target.id,
-        nonce: target.nonce,
-      };
-      openView('affairs');
-    } else if (target.kind === 'person') {
-      personFocus.value = { name: target.id, nonce: target.nonce };
-      openView('companions');
-    } else if (target.kind === 'item') {
-      itemFocus.value = { name: target.id, nonce: target.nonce };
-      openView('inventory');
-    } else {
-      placeFocus.value = { name: target.id, nonce: target.nonce };
-      openView('map');
-    }
+    if (target.kind === 'person') openView('companions');
+    else if (target.kind === 'item') openView('inventory');
+    else if (target.kind === 'place') openView('map');
+    else openView('affairs');
   },
 );
 watch(
   isDetachedMode,
   (detached, previous) => {
+    if (detached) {
+      isImmersive.value = false;
+      showRawMessageEditor.value = false;
+    }
     activeView.value =
       previous === undefined && !detached && reloadedView
         ? reloadedView
@@ -865,9 +817,6 @@ onBeforeUnmount(() => {
 .cultivation-status[data-view='skills'] {
   --view-accent: var(--jade);
 }
-.cultivation-status[data-view='dialogue'] {
-  --view-accent: var(--jade);
-}
 .cultivation-status[data-view='timeline'] {
   --view-accent: var(--gold);
 }
@@ -882,13 +831,11 @@ onBeforeUnmount(() => {
 .cultivation-status[data-view='tribulation'] {
   --view-accent: var(--semantic-danger);
 }
-.cultivation-status[data-view='trace'],
-.cultivation-status[data-view='affairs'],
-.cultivation-status[data-view='actions'] {
+.cultivation-status[data-view='affairs'] {
   --view-accent: var(--semantic-info);
 }
 
-.cultivation-status:not([data-view='story']):not([data-view='dialogue']):not([data-view='timeline'])
+.cultivation-status:not([data-view='story']):not([data-view='timeline'])
   .stage-viewport::before {
   content: '';
   position: sticky;

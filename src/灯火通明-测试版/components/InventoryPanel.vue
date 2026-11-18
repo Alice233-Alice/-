@@ -55,7 +55,7 @@
           <span class="section-rule" aria-hidden="true"></span>
           <span class="spirit-stone-tag">
             <span class="spirit-stone-valuation-label">折合下品</span>
-            <strong>{{ formatNumber(getSpiritStoneTotal(store.本尊.灵石)) }}</strong>
+            <strong>{{ formatZhNumber(getSpiritStoneTotal(store.本尊.灵石)) }}</strong>
             <svg class="spirit-stone-chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
               <path d="m4 6 4 4 4-4" />
             </svg>
@@ -65,7 +65,7 @@
           <p class="spirit-stone-rate">
             <template v-for="(rate, index) in stoneRates" :key="rate.grade">
               <span v-if="index" class="spirit-stone-equals">＝</span>
-              <span>{{ formatNumber(rate.count) }} {{ rate.grade }}</span>
+              <span>{{ formatZhNumber(rate.count) }} {{ rate.grade }}</span>
             </template>
           </p>
           <p class="spirit-stone-note">四品按实际枚数分别持有，百进制用于估值，兑换随剧情结算。</p>
@@ -91,7 +91,7 @@
             <span class="spirit-stone-name">{{ grade }}</span>
           </div>
           <div class="spirit-stone-value">
-            <span class="spirit-stone-count">{{ formatNumber(store.本尊.灵石[grade]) }}</span>
+            <span class="spirit-stone-count">{{ formatZhNumber(store.本尊.灵石[grade]) }}</span>
             <span class="spirit-stone-unit">枚</span>
           </div>
         </div>
@@ -102,14 +102,14 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
-import { useDataStore } from '../store';
-import { useThemeStore } from '../stores/theme-store';
-import { getSpiritStoneTotal, SPIRIT_STONE_GRADES, SPIRIT_STONE_WEIGHTS } from '../schema';
+import { formatZhNumber } from '../action-text';
 import { focusStageElement } from '../affairs';
 import { resolveRarityTier, resolveThemeRarityStyle, type RarityTier } from '../rarity';
+import { getSpiritStoneTotal, SPIRIT_STONE_GRADES, SPIRIT_STONE_WEIGHTS, type SchemaType } from '../schema';
+import { useDataStore, useThemeStore } from '../store';
+import { useAffairsStore } from '../stores/affairs-store';
 import RarityOrnament from './RarityOrnament.vue';
 
-const props = defineProps<{ focusName?: string; focusNonce?: number }>();
 const inventoryRoot = ref<HTMLElement>();
 
 interface ParsedInventoryItem {
@@ -124,12 +124,13 @@ interface ParsedInventoryItem {
 
 const store = useDataStore();
 const themeStore = useThemeStore();
+const affairs = useAffairsStore();
 const themeStyle = computed(() => resolveThemeRarityStyle(themeStore.currentThemeId));
 const stoneRates = [...SPIRIT_STONE_GRADES].reverse().map(grade => ({
   grade,
   count: SPIRIT_STONE_WEIGHTS.极品灵石 / SPIRIT_STONE_WEIGHTS[grade],
 }));
-const stoneRateText = stoneRates.map(rate => `${formatNumber(rate.count)} ${rate.grade}`).join(' = ');
+const stoneRateText = stoneRates.map(rate => `${formatZhNumber(rate.count)} ${rate.grade}`).join(' = ');
 
 function resolveItemIcon(name: string, category: 'treasure' | 'ring' | 'misc'): string {
   if (/符|箓|咒/u.test(name)) return 'fa-solid fa-scroll';
@@ -146,17 +147,16 @@ function resolveItemIcon(name: string, category: 'treasure' | 'ring' | 'misc'): 
 }
 
 function extractSectionItems(
-  record: Record<string, any> | undefined,
+  record: SchemaType['本尊']['背包'],
   category: 'treasure' | 'ring' | 'misc',
 ): ParsedInventoryItem[] {
-  if (!record) return [];
   return Object.entries(record)
-    .filter(([key]) => Boolean(key && String(key).trim()))
+    .filter(([key]) => Boolean(key.trim()))
     .map(([key, raw]) => {
-      const name = String(raw?.名称 || key).trim();
-      const description = String(raw?.描述 || '暂无描述').trim();
-      const rankRaw = String(raw?.品阶 || '凡').trim();
-      const count = Math.max(1, Number(raw?.数量 ?? 1) || 1);
+      const name = (raw.名称 || key).trim();
+      const description = (raw.描述 || '暂无描述').trim();
+      const rankRaw = (raw.品阶 || '凡').trim();
+      const count = Math.max(1, raw.数量 || 1);
       return {
         uid: `${category}:${key}`,
         name,
@@ -180,22 +180,18 @@ const sections = computed(() => [
   },
 ]);
 watch(
-  [() => props.focusName, () => props.focusNonce],
-  async () => {
-    if (!props.focusName) return;
+  () => affairs.navigation,
+  async target => {
+    if (target?.kind !== 'item' || !target.id) return;
     await nextTick();
     focusStageElement(
       Array.from(inventoryRoot.value?.querySelectorAll<HTMLElement>('[data-item-name]') ?? []).find(
-        element => element.dataset.itemName === props.focusName,
+        element => element.dataset.itemName === target.id,
       ),
     );
   },
   { immediate: true, flush: 'post' },
 );
-
-function formatNumber(value: number): string {
-  return new Intl.NumberFormat('zh-CN').format(Number(value) || 0);
-}
 </script>
 
 <style lang="scss" scoped>

@@ -144,7 +144,7 @@
               </div>
 
               <div
-                v-if="storyReasoningText(entry) && !storyReasoningUsesOwnDisclosure(entry)"
+                v-if="getStoryView(entry).reasoningText && !getStoryView(entry).usesOwnDisclosure"
                 class="entry-context entry-context-before-prose"
               >
                 <button
@@ -161,7 +161,7 @@
                     <small>一念入定 · 照见推演脉络</small>
                   </span>
                   <span class="reasoning-shell-ornament" aria-hidden="true"><i></i><b>◇</b><i></i></span>
-                  <span v-if="isRerollTargetEntry(entry) && liveReasoningStreaming" class="reasoning-shell-state">
+                  <span v-if="getStoryView(entry).rerolling && liveReasoningStreaming" class="reasoning-shell-state">
                     <i class="fa-solid fa-circle-notch fa-spin"></i>
                     观照流转中<span v-if="pseudo.reasoningDuration">
                       · {{ formatDuration(pseudo.reasoningDuration) }}</span
@@ -174,29 +174,29 @@
               <section
                 v-if="
                   (isContextOpen(entry.representativeMessageId, 'reasoning') ||
-                    storyReasoningUsesOwnDisclosure(entry)) &&
-                  storyReasoningText(entry)
+                    getStoryView(entry).usesOwnDisclosure) &&
+                  getStoryView(entry).reasoningText
                 "
                 class="context-detail reasoning-detail reasoning-detail-before-prose"
               >
                 <ReasoningDisplay
-                  :text="storyReasoningText(entry)"
-                  :raw-message="storyReasoningRawMessage(entry)"
+                  :text="getStoryView(entry).reasoningText"
+                  :raw-message="getStoryView(entry).rawMessage"
                   :message-id="entry.turns[0].assistantMessageId"
-                  :open-preset-disclosure="!storyReasoningUsesOwnDisclosure(entry)"
-                  :streaming="isRerollTargetEntry(entry) && liveReasoningStreaming"
-                  :editable="Boolean(entry.turns[0].reasoningEditable) && !isRerollTargetEntry(entry)"
+                  :open-preset-disclosure="!getStoryView(entry).usesOwnDisclosure"
+                  :streaming="getStoryView(entry).rerolling && liveReasoningStreaming"
+                  :editable="Boolean(entry.turns[0].reasoningEditable) && !getStoryView(entry).rerolling"
                 />
               </section>
 
               <RenderedMessageHtml
-                v-if="isRerollTargetEntry(entry) && liveStoryHtml"
+                v-if="getStoryView(entry).rerolling && liveStoryHtml"
                 class="story-prose reroll-live-copy"
                 :html="liveStoryHtml"
                 :message-id="entry.turns[0].assistantMessageId"
               />
               <div
-                v-else-if="isRerollTargetEntry(entry)"
+                v-else-if="getStoryView(entry).rerolling"
                 class="live-waiting reroll-waiting"
                 :class="{ 'reasoning-active': Boolean(liveReasoningText) }"
               >
@@ -206,32 +206,28 @@
               <RenderedMessageHtml
                 v-else
                 class="story-prose"
-                :html="formatStory(entry.turns[0].assistantText, entry.turns[0].assistantMessageId)"
+                :html="getStoryView(entry).storyHtml"
                 :message-id="entry.turns[0].assistantMessageId"
               />
-              <BranchChoicePanel v-if="storyBranchChoices(entry).length" :choices="storyBranchChoices(entry)" />
+              <BranchChoicePanel v-if="getStoryView(entry).choices.length" :choices="getStoryView(entry).choices" />
               <GenerationRecoveryPanel
-                v-if="
-                  !isRerollTargetEntry(entry) &&
-                  (entry.turns[0].generationNotice ||
-                    !parseMessageContent(entry.turns[0].assistantText).narrative.trim())
-                "
+                v-if="getStoryView(entry).showRecovery"
                 :message-id="entry.turns[0].assistantMessageId"
                 :raw-message="entry.turns[0].assistantText"
                 :notice="entry.turns[0].generationNotice"
               />
-              <InlineActionChoices
-                v-if="entry.representativeMessageId === latestStoryMessageId && !isRerollTargetEntry(entry)"
-                :raw-message="entry.turns[0].assistantText"
-              />
+              <template v-if="entry.representativeMessageId === latestStoryMessageId && !getStoryView(entry).rerolling">
+                <JourneyTrail />
+                <AffairsActions inline />
+              </template>
 
-              <div v-if="storyDiagnostics(storyReasoningRawMessage(entry))" class="entry-context">
+              <div v-if="getStoryView(entry).diagnostics" class="entry-context">
                 <button
                   type="button"
                   class="variable-shell"
                   :class="{
                     active: isContextOpen(entry.representativeMessageId, 'variable'),
-                    invalid: storyDiagnostics(storyReasoningRawMessage(entry))?.parseError,
+                    invalid: getStoryView(entry).diagnostics?.parseError,
                   }"
                   :aria-expanded="isContextOpen(entry.representativeMessageId, 'variable')"
                   title="展开本回天道推演"
@@ -245,12 +241,12 @@
                   <span
                     v-if="
                       !isContextOpen(entry.representativeMessageId, 'variable') &&
-                      storyVariableSummaryPills(storyReasoningRawMessage(entry)).length
+                      getStoryView(entry).summaryPills.length
                     "
                     class="variable-shell-pills"
                   >
                     <em
-                      v-for="pill in storyVariableSummaryPills(storyReasoningRawMessage(entry))"
+                      v-for="pill in getStoryView(entry).summaryPills"
                       :key="pill"
                       class="variable-pill"
                     >
@@ -258,7 +254,7 @@
                     </em>
                   </span>
                   <span class="variable-shell-count">
-                    {{ variableStatusLabel(storyDiagnostics(storyReasoningRawMessage(entry))) }}
+                    {{ getStoryView(entry).statusLabel }}
                   </span>
                   <i class="fa-solid fa-chevron-down variable-shell-chevron"></i>
                 </button>
@@ -267,11 +263,11 @@
               <section
                 v-if="
                   isContextOpen(entry.representativeMessageId, 'variable') &&
-                  storyDiagnostics(storyReasoningRawMessage(entry))
+                  getStoryView(entry).diagnostics
                 "
                 class="context-detail variable-detail"
               >
-                <VariableDiagnosticsPanel :diagnostics="storyDiagnostics(storyReasoningRawMessage(entry))!" dense />
+                <VariableDiagnosticsPanel :diagnostics="getStoryView(entry).diagnostics!" dense />
               </section>
 
               <section v-if="entry.dialogueThreads?.length" class="interlude-thread-list">
@@ -690,10 +686,12 @@
 </template>
 
 <script setup lang="ts">
-import { getCharacterImageCandidates } from '../character-assets';
+import { formatDurationSeconds } from '../action-text';
+import { resolveCompanionPortrait } from '../character-assets';
 import { useStreamFollow } from '../composables/use-stream-follow';
 import { restoreReadingPosition, type ReadingPosition } from '../reading-position';
 import {
+  type BranchChoice,
   extractVariableUpdateDiagnostics,
   formatMessageHtml,
   formatNarrativeHtml,
@@ -702,13 +700,15 @@ import {
   selectReasoningText,
   stripStructuredBlocks,
   summarizeVariableDiagnostics,
+  type VariableUpdateDiagnostics,
 } from '../message-content';
 import type { PseudoLayerTimelineEntry } from '../pseudo-layer-protocol';
 import { useDataStore, usePseudoLayerStore, useThemeStore } from '../store';
+import AffairsActions from './AffairsActions.vue';
 import BranchChoicePanel from './BranchChoicePanel.vue';
 import GenerationRecoveryPanel from './GenerationRecoveryPanel.vue';
-import InlineActionChoices from './InlineActionChoices.vue';
 import InlineInputEditor from './InlineInputEditor.vue';
+import JourneyTrail from './JourneyTrail.vue';
 import ReasoningDisplay from './ReasoningDisplay.vue';
 import RenderedMessageHtml from './RenderedMessageHtml.vue';
 import ScenePortraitRail from './ScenePortraitRail.vue';
@@ -808,16 +808,6 @@ const liveStatus = computed(() => pseudo.generationLabel);
 const isRerollTargetTurn = (messageId: number) => pseudo.isRerolling && messageId === pseudo.rerollTargetMessageId;
 const isRerollTargetEntry = (entry: PseudoLayerTimelineEntry) =>
   pseudo.isRerolling && entry.messageIds.includes(pseudo.rerollTargetMessageId);
-const storyReasoningText = (entry: PseudoLayerTimelineEntry) =>
-  isRerollTargetEntry(entry) ? liveReasoningText.value : (entry.turns[0]?.reasoning ?? '');
-const storyReasoningRawMessage = (entry: PseudoLayerTimelineEntry) =>
-  isRerollTargetEntry(entry) ? pseudo.streamText : (entry.turns[0]?.assistantText ?? '');
-const storyBranchChoices = (entry: PseudoLayerTimelineEntry) =>
-  parseMessageContent(storyReasoningRawMessage(entry)).choices;
-const storyReasoningUsesOwnDisclosure = (entry: PseudoLayerTimelineEntry) => {
-  const messageId = entry.turns[0]?.assistantMessageId ?? entry.representativeMessageId;
-  return messageUsesOwnDisclosure(storyReasoningRawMessage(entry), messageId);
-};
 const liveDialogueAttached = computed(() => {
   const latest = pseudo.timelineEntries.at(-1);
   return (
@@ -835,34 +825,96 @@ const cleanUserText = (text: string) =>
   stripStructuredBlocks(text)
     .replace(/<[^>]+>/g, ' ')
     .trim();
-const formatStory = (text: string, messageId: number) =>
-  formatNarrativeHtml(parseMessageContent(text).narrative, messageId);
 const dialogueVisible = (text: string) => parseMessageContent(text).dialogue;
 const formatDialogue = (text: string, messageId: number) =>
   formatMessageHtml(parseMessageContent(text).dialogue.dialogue, messageId);
-const storyDiagnostics = (text: string) => extractVariableUpdateDiagnostics(text);
-const storyVariableSummaryPills = (text: string) => summarizeVariableDiagnostics(storyDiagnostics(text), 3);
 const variableStatusLabel = (diagnostics: ReturnType<typeof extractVariableUpdateDiagnostics>) => {
   if (!diagnostics) return '';
   if (!diagnostics.isComplete) return '接收中';
   if (diagnostics.parseError) return '需检错';
   return `${diagnostics.operations.length} 项`;
 };
-const formatDuration = (duration: number) => `${Math.max(1, Math.round(duration / 1000))} 秒`;
+const formatDuration = formatDurationSeconds;
 
-const dialoguePortrait = (targetName: string, canonicalName: string) => {
-  const currentCard = data.galleryCards.find(card => {
-    const canonical = card.name === '虞汐' || card.name === '虞颜' ? '虞汐颜' : card.name;
-    return canonical === canonicalName;
-  });
-  if (currentCard) {
-    if (currentCard.frontName === targetName) return currentCard.front;
-    if (currentCard.backName === targetName) return currentCard.back;
-    return currentCard.front;
-  }
-  const custom = (data.红颜角色库 as Record<string, any>)[canonicalName]?.自定义立绘?.正面;
-  return String(custom ?? '').trim() || String(getCharacterImageCandidates(targetName, 'front', targetName)[0] ?? '');
+type StoryEntryView = {
+  rerolling: boolean;
+  rawMessage: string;
+  reasoningText: string;
+  usesOwnDisclosure: boolean;
+  storyHtml: string;
+  choices: BranchChoice[];
+  showRecovery: boolean;
+  diagnostics: VariableUpdateDiagnostics | null;
+  summaryPills: string[];
+  statusLabel: string;
 };
+type StaticStoryEntryView = Omit<StoryEntryView, 'rerolling'> & { hasNarrative: boolean };
+
+const EMPTY_STORY_VIEW: StoryEntryView = {
+  rerolling: false,
+  rawMessage: '',
+  reasoningText: '',
+  usesOwnDisclosure: false,
+  storyHtml: '',
+  choices: [],
+  showRecovery: true,
+  diagnostics: null,
+  summaryPills: [],
+  statusLabel: '',
+};
+
+const staticStoryViews = computed(() => {
+  const views = new Map<number, StaticStoryEntryView>();
+  for (const entry of pseudo.timelineEntries) {
+    if (entry.stage.kind !== 'story' || !entry.turns[0]) continue;
+    const turn = entry.turns[0];
+    const rawMessage = turn.assistantText;
+    const parsed = parseMessageContent(rawMessage);
+    const diagnostics = extractVariableUpdateDiagnostics(rawMessage);
+    views.set(entry.representativeMessageId, {
+      rawMessage,
+      reasoningText: turn.reasoning ?? '',
+      usesOwnDisclosure: messageUsesOwnDisclosure(rawMessage, turn.assistantMessageId),
+      storyHtml: formatNarrativeHtml(parsed.narrative, turn.assistantMessageId),
+      hasNarrative: parsed.narrative.trim().length > 0,
+      choices: parsed.choices,
+      showRecovery: Boolean(turn.generationNotice || !parsed.narrative.trim()),
+      diagnostics,
+      summaryPills: summarizeVariableDiagnostics(diagnostics, 3),
+      statusLabel: variableStatusLabel(diagnostics),
+    });
+  }
+  return views;
+});
+
+const getStoryView = (entry: PseudoLayerTimelineEntry): StoryEntryView => {
+  const turn = entry.turns[0];
+  if (!turn) return EMPTY_STORY_VIEW;
+  if (isRerollTargetEntry(entry)) {
+    const diagnostics = liveVariableDiagnostics.value;
+    return {
+      rerolling: true,
+      rawMessage: pseudo.streamText,
+      reasoningText: liveReasoningText.value,
+      usesOwnDisclosure: messageUsesOwnDisclosure(pseudo.streamText, turn.assistantMessageId),
+      storyHtml: '',
+      choices: liveBranchChoices.value,
+      showRecovery: false,
+      diagnostics,
+      summaryPills: liveVariableSummaryPills.value,
+      statusLabel: variableStatusLabel(diagnostics),
+    };
+  }
+  return staticStoryViews.value.get(entry.representativeMessageId) ?? EMPTY_STORY_VIEW;
+};
+
+const dialoguePortrait = (targetName: string, canonicalName: string) =>
+  resolveCompanionPortrait({
+    targetName,
+    canonicalName,
+    galleryCards: data.galleryCards,
+    customFront: data.红颜角色库[canonicalName]?.自定义立绘?.正面,
+  });
 
 const isLiveDialogueEntry = (entry: PseudoLayerTimelineEntry) =>
   liveDialogueAttached.value &&

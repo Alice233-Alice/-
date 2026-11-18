@@ -6,7 +6,7 @@
       ><span class="heading-rule"></span>
     </header>
     <header v-else class="section-heading">
-      <h2><i class="fa-solid fa-compass"></i>{{ inline ? '接下来' : '此刻可为' }}</h2>
+      <h2><i class="fa-solid fa-compass"></i>此刻可为</h2>
       <span class="count">{{ data.启用行动提示 ? `${affairs.actions.length} 项起念` : '自由起念' }}</span>
     </header>
     <p v-if="!inline" class="submit-mode-note" :class="{ 'is-direct': submitMode === 'direct' }">

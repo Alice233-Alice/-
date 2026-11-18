@@ -341,7 +341,8 @@
 </template>
 
 <script setup lang="ts">
-import { getCharacterImageCandidates } from '../character-assets';
+import { formatDurationSeconds } from '../action-text';
+import { resolveCompanionPortrait } from '../character-assets';
 import { useStreamFollow } from '../composables/use-stream-follow';
 import {
   formatMessageHtml,
@@ -382,19 +383,15 @@ const inputRef = ref<HTMLTextAreaElement>();
 const context = computed(() => pseudo.dialogueContext);
 const companion = computed(() => {
   const canonicalName = context.value?.canonicalName;
-  return canonicalName ? (data.红颜 as Record<string, any>)[canonicalName] : undefined;
+  return canonicalName ? data.红颜[canonicalName] : undefined;
 });
-const relation = computed(() => String(companion.value?.关系 ?? '').trim());
-const emotion = computed(() => String(companion.value?.关系上下文?.当前情绪 ?? '').trim());
-const favorValue = computed<number | null>(() => {
-  const raw = companion.value?.好感度;
-  const num = Number(raw);
-  return Number.isFinite(num) ? Math.round(num) : null;
-});
+const relation = computed(() => companion.value?.关系.trim() ?? '');
+const emotion = computed(() => companion.value?.关系上下文.当前情绪.trim() ?? '');
+const favorValue = computed<number | null>(() => (companion.value ? Math.round(companion.value.好感度) : null));
 const relationLabel = computed(() => [relation.value, emotion.value].filter(Boolean).join(' · '));
 const dialogueStarterTopics = computed(() => {
   const name = context.value?.targetName || '对方';
-  const location = String(data.本尊?.行踪?.当前区域 || '此地').trim();
+  const location = data.本尊.行踪.当前区域.trim() || '此地';
   const isTransmission = context.value?.channel === 'transmission';
   return [
     {
@@ -434,10 +431,10 @@ const turnGalleryCards = computed<GalleryCard[]>(() => {
   const portraitTurns = pseudo.isRerolling ? pseudo.dialogueTurns.slice(0, -1) : pseudo.dialogueTurns;
   const latestTurn = portraitTurns[portraitTurns.length - 1];
   if (!latestTurn) return [];
-  const config = (data.红颜角色库 as Record<string, any>)[value.canonicalName]?.自定义立绘 ?? {};
+  const config = data.红颜角色库[value.canonicalName]?.自定义立绘;
   const override = {
-    front: String(config.正面 ?? '').trim(),
-    back: String(config.背面 ?? '').trim(),
+    front: config?.正面?.trim() ?? '',
+    back: config?.背面?.trim() ?? '',
   };
   const rawCards = extractGalleryCardsFromContent(latestTurn.rawMessage, {
     [value.targetName]: override,
@@ -459,20 +456,12 @@ const portraitUrl = computed(() => {
     if (dialogueCard.backName === value.targetName) return dialogueCard.back;
     return dialogueCard.front;
   }
-  const currentCard = data.galleryCards.find(card => {
-    const canonical = card.name === '虞汐' || card.name === '虞颜' ? '虞汐颜' : card.name;
-    return canonical === value.canonicalName;
+  return resolveCompanionPortrait({
+    targetName: value.targetName,
+    canonicalName: value.canonicalName,
+    galleryCards: data.galleryCards,
+    customFront: data.红颜角色库[value.canonicalName]?.自定义立绘?.正面,
   });
-  if (currentCard) {
-    if (currentCard.frontName === value.targetName) return currentCard.front;
-    if (currentCard.backName === value.targetName) return currentCard.back;
-    return currentCard.front;
-  }
-  const custom = (data.红颜角色库 as Record<string, any>)[value.canonicalName]?.自定义立绘?.正面;
-  return (
-    String(custom ?? '').trim() ||
-    String(getCharacterImageCandidates(value.targetName, 'front', value.targetName)[0] ?? '')
-  );
 });
 const targetInitial = computed(() => context.value?.targetName.trim().slice(0, 1) || '语');
 const emptyVerse = computed(() =>
@@ -513,7 +502,7 @@ const liveReasoningStreaming = computed(
 const liveStatus = computed(() => pseudo.generationLabel);
 
 const formatReply = (text: string, messageId: number) => formatMessageHtml(text, messageId);
-const formatDuration = (duration: number) => `${Math.max(1, Math.round(duration / 1000))} 秒`;
+const formatDuration = formatDurationSeconds;
 const messageUsesOwnDisclosure = (rawMessage: string, messageId: number) =>
   appearance.preferences.reasoningAppearance !== 'theme' && hasInlineReasoningPresetDisclosure(rawMessage, messageId);
 const turnUsesOwnDisclosure = (turn: DialogueTurn) =>

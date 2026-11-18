@@ -72,12 +72,12 @@
       >
         <div
           class="portrait-backdrop-echo"
-          :style="{ backgroundImage: visibleImage ? `url('${visibleImage}')` : 'none' }"
+          :style="{ backgroundImage: cardDisplay.visibleImage ? `url('${cardDisplay.visibleImage}')` : 'none' }"
           aria-hidden="true"
         ></div>
         <button type="button" class="portrait-flip-surface" title="点击翻转立绘正背面" @click="toggleFlip">
           <Transition name="portrait-shift" mode="out-in">
-            <img :key="visibleImage" :src="visibleImage" :alt="displayName" @load="updatePortraitAspectRatio" />
+            <img :key="cardDisplay.visibleImage" :src="cardDisplay.visibleImage" :alt="cardDisplay.displayName" @load="updatePortraitAspectRatio" />
           </Transition>
         </button>
         <span class="portrait-side-tag">
@@ -85,7 +85,7 @@
           {{ card.isFlipped ? '心声背面' : '在场立绘' }}
         </span>
         <div class="portrait-floating-tools" role="group" aria-label="立绘快捷工具">
-          <button v-if="visibleCandidates.length > 1" type="button" title="随机更换立绘" @click.stop="browse('random')">
+          <button v-if="cardDisplay.visibleCandidates.length > 1" type="button" title="随机更换立绘" @click.stop="browse('random')">
             <i class="fa-solid fa-shuffle"></i>
           </button>
           <button type="button" title="翻转正背面" :class="{ active: card.isFlipped }" @click.stop="toggleFlip">
@@ -97,7 +97,7 @@
         </div>
         <span class="portrait-caption">
           <small>{{ card.isFlipped ? '心中所念' : '此刻在场' }}</small>
-          <strong>{{ displayName }}</strong>
+          <strong>{{ cardDisplay.displayName }}</strong>
         </span>
       </div>
 
@@ -126,7 +126,7 @@
         <button
           type="button"
           class="talk-primary-btn"
-          :title="`与${displayName}交谈`"
+          :title="`与${cardDisplay.displayName}交谈`"
           :disabled="!pseudo.isStoryHistoryLatest || pseudo.isGenerating"
           @click="startDialogue"
         >
@@ -137,17 +137,17 @@
           v-if="companionRecord"
           type="button"
           class="companion-jump-btn"
-          :title="`查看${displayName}红尘详卷`"
-          :aria-label="`查看${displayName}红尘详卷`"
+          :title="`查看${cardDisplay.displayName}红尘详卷`"
+          :aria-label="`查看${cardDisplay.displayName}红尘详卷`"
           @click="openCompanionDetail"
         >
           <i class="fa-solid fa-book-bookmark"></i>
         </button>
-        <div v-if="visibleCandidates.length > 1" class="scroll-tool-group" role="group" aria-label="切换立绘">
+        <div v-if="cardDisplay.visibleCandidates.length > 1" class="scroll-tool-group" role="group" aria-label="切换立绘">
           <button type="button" title="上一张立绘" @click="browse(-1)">
             <i class="fa-solid fa-chevron-left"></i>
           </button>
-          <span class="candidate-counter">{{ currentCandidateIndex }}/{{ visibleCandidates.length }}</span>
+          <span class="candidate-counter">{{ currentCandidateIndex }}/{{ cardDisplay.visibleCandidates.length }}</span>
           <button type="button" title="下一张立绘" @click="browse(1)">
             <i class="fa-solid fa-chevron-right"></i>
           </button>
@@ -206,7 +206,8 @@
 </template>
 
 <script setup lang="ts">
-import { useDataStore, useGalleryUiStore, usePseudoLayerStore, useThemeStore } from '../store';
+import { canonicalizeCompanionName } from '../character-assets';
+import { getGalleryCardDisplay, useDataStore, useGalleryUiStore, usePseudoLayerStore, useThemeStore } from '../store';
 import { useAffairsStore } from '../stores/affairs-store';
 import type { GalleryBrowseDirection } from '../stores/gallery-ui-store';
 
@@ -238,53 +239,34 @@ const ornamentKind = computed(() => {
   return 'classic';
 });
 const card = computed(() => data.galleryCards[selectedIndex.value] ?? data.galleryCards[0] ?? null);
-const visibleImage = computed(() => {
-  const value = card.value;
-  if (!value) return '';
-  return value.isFlipped ? value.back : value.front;
-});
-const displayName = computed(() => {
-  const value = card.value;
-  if (!value) return '';
-  return value.isFlipped ? value.backName || value.name : value.frontName || value.name;
-});
-const visibleCandidates = computed(() => {
-  const value = card.value;
-  if (!value) return [];
-  return value.isFlipped ? value.backCandidates : value.frontCandidates;
-});
+const cardDisplay = computed(() => getGalleryCardDisplay(card.value));
 const currentCandidateIndex = computed(() => {
-  const idx = visibleCandidates.value.indexOf(visibleImage.value);
+  const idx = cardDisplay.value.visibleCandidates.indexOf(cardDisplay.value.visibleImage);
   return idx >= 0 ? idx + 1 : 1;
 });
-const canonicalName = computed(() => {
-  const value = card.value;
-  if (!value) return '';
-  return ['虞汐', '虞颜', '虞汐颜'].includes(value.name) ? '虞汐颜' : value.name;
-});
+const canonicalName = computed(() => (card.value ? canonicalizeCompanionName(card.value.name) : ''));
 const companionRecord = computed(() => {
   const name = canonicalName.value;
   if (!name) return null;
-  return ((data.红颜 as Record<string, any>)?.[name] as Record<string, any> | undefined) ?? null;
+  return data.红颜[name] ?? null;
 });
-const companionRelation = computed(() => String(companionRecord.value?.关系 || '在场同行').trim());
-const companionRealm = computed(() => String(companionRecord.value?.境界描述 || '').trim());
+const companionRelation = computed(() => (companionRecord.value?.关系 || '在场同行').trim());
+const companionRealm = computed(() => companionRecord.value?.境界描述.trim() ?? '');
 const companionFavor = computed<number | null>(() => {
   const raw = companionRecord.value?.好感度;
-  const num = Number(raw);
-  return Number.isFinite(num) ? Math.round(num) : null;
+  return typeof raw === 'number' ? Math.round(raw) : null;
 });
 const favorFillPercent = computed(() => {
   if (companionFavor.value === null) return 0;
   return Math.max(6, Math.min(100, companionFavor.value));
 });
-const companionPromise = computed(() => String(companionRecord.value?.关系上下文?.未了约定 ?? '').trim());
+const companionPromise = computed(() => companionRecord.value?.关系上下文.未了约定.trim() ?? '');
 const personaMoodText = computed(() => {
   const value = card.value;
   if (value?.isFlipped && value.backText?.trim()) {
     return `「${value.backText.trim()}」`;
   }
-  const emotion = String(companionRecord.value?.关系上下文?.当前情绪 ?? '').trim();
+  const emotion = companionRecord.value?.关系上下文.当前情绪.trim();
   if (emotion) return emotion;
   if (value?.backText?.trim()) return `「${value.backText.trim()}」`;
   return '眸光流转，静观此间事态。';
@@ -296,7 +278,7 @@ const browse = (direction: GalleryBrowseDirection) => {
 const toggleFlip = () => data.toggleCardFlip(selectedIndex.value);
 const startDialogue = () => {
   const value = card.value;
-  const targetName = displayName.value.trim();
+  const targetName = cardDisplay.value.displayName.trim();
   if (!value || !targetName) return;
   pseudo.beginDialogue({ targetName, canonicalName: canonicalName.value, channel: 'present' });
 };
@@ -311,7 +293,7 @@ watch(
     if (!data.galleryCards[selectedIndex.value]) selectedIndex.value = 0;
   },
 );
-watch(visibleImage, () => {
+watch(() => cardDisplay.value.visibleImage, () => {
   naturalRatio.value = null;
 });
 </script>

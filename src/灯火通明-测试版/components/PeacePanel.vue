@@ -163,10 +163,10 @@
         <section v-if="showTribulationResult" class="tribulation-result trib-surface">
           <div class="section-heading">
             <span class="heading-title"><i class="fa-solid fa-bolt-lightning"></i> 渡劫余韵</span>
-            <b class="result-badge">{{ tribulationState?.上次渡劫结果 }}</b>
+            <b class="result-badge">{{ tribulationState.上次渡劫结果 }}</b>
           </div>
-          <strong>{{ tribulationState?.上次渡劫结果 === '成功' ? '劫云已散，道途更进' : '此劫未过，尚需调养' }}</strong>
-          <p v-if="tribulationState?.失败惩罚记录">{{ tribulationState.失败惩罚记录 }}</p>
+          <strong>{{ tribulationState.上次渡劫结果 === '成功' ? '劫云已散，道途更进' : '此劫未过，尚需调养' }}</strong>
+          <p v-if="tribulationState.失败惩罚记录">{{ tribulationState.失败惩罚记录 }}</p>
         </section>
       </div>
 
@@ -185,22 +185,18 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useDataStore, usePseudoLayerStore } from '../store';
-import type { CombatState, EnemyRecord, TribulationState } from './combat-utils';
-import { getBurdenSegments, getBurdenStatusLabel, getBurdenTone, isEnemyActive } from './combat-utils';
-
-const props = defineProps<{
-  combatState: CombatState;
-  currentEnemies: EnemyRecord;
-  tribulationState?: TribulationState;
-  isInRecovery: boolean;
-}>();
+import { getBurdenSegments, getBurdenStatusLabel, getBurdenTone, isEnemyActive, resolveCombatStageMode } from './combat-utils';
 
 const store = useDataStore();
 const pseudo = usePseudoLayerStore();
+const combatState = computed(() => store.本尊.战斗状态);
+const currentEnemies = computed(() => store.本尊.当前敌人);
+const tribulationState = computed(() => store.本尊.渡劫状态);
+const isInRecovery = computed(() => resolveCombatStageMode(store.本尊).isInRecovery);
 
 const canAct = computed(() => !pseudo.isGenerating && (pseudo.isDetachedMode || pseudo.isStoryHistoryLatest));
-const currentRegion = computed(() => String(store.本尊.行踪.当前区域 || '未知地界').trim());
-const dangerScore = computed(() => Math.round(Number(store.本尊.行踪.危险度 ?? 10)));
+const currentRegion = computed(() => (store.本尊.行踪.当前区域 || '未知地界').trim());
+const dangerScore = computed(() => Math.round(store.本尊.行踪.危险度));
 const dangerLevelTone = computed(() => {
   if (dangerScore.value >= 70) return 'high';
   if (dangerScore.value >= 40) return 'mid';
@@ -212,57 +208,55 @@ const dangerTierText = computed(() => {
   if (dangerScore.value >= 28) return '偶有风波';
   return '气机安稳';
 });
-const realmLabel = computed(() => String(store.本尊.境界描述 || '凡胎').trim());
-const progressLabel = computed(() => `周天 ${String(store.本尊.进度 || '0%')}`);
-const tribulationCooldown = computed(() => Math.max(0, Number(props.tribulationState?.渡劫冷却 ?? 0)));
+const realmLabel = computed(() => (store.本尊.境界描述 || '凡胎').trim());
+const progressLabel = computed(() => `周天 ${store.本尊.进度 || '0%'}`);
+const tribulationCooldown = computed(() => Math.max(0, tribulationState.value.渡劫冷却));
 const canSenseBreakthrough = computed(() => Boolean(store.本尊.积累已足));
 const tribulationOmenText = computed(() => {
-  if (props.tribulationState?.上次渡劫结果 === '失败') return '劫伤未愈 · 宜固本培元';
+  if (tribulationState.value.上次渡劫结果 === '失败') return '劫伤未愈 · 宜固本培元';
   if (tribulationCooldown.value > 0) return '余威未散 · 尚需静养';
   if (canSenseBreakthrough.value) return '修为臻满 · 破境劫契将动';
   return '天机清朗 · 劫云未聚';
 });
 
-const battleResult = computed(() => props.combatState.最近战果);
+const battleResult = computed(() => combatState.value.最近战果);
 const showBattleResult = computed(
   () =>
-    props.combatState.阶段 === '余波' &&
+    combatState.value.阶段 === '余波' &&
     (battleResult.value.结果 !== '无' ||
       battleResult.value.代价.length > 0 ||
       battleResult.value.后患.length > 0 ||
-      Boolean(battleResult.value.达成?.trim())),
+      Boolean(battleResult.value.达成.trim())),
 );
-const showTribulationResult = computed(
-  () => !!props.tribulationState?.上次渡劫结果 && props.tribulationState.上次渡劫结果 !== '无',
-);
+const showTribulationResult = computed(() => tribulationState.value.上次渡劫结果 !== '无');
 const activeEnemies = computed(() =>
-  Object.entries(props.currentEnemies ?? {}).filter(([, enemy]) => isEnemyActive(enemy)),
+  Object.entries(currentEnemies.value).filter(([, enemy]) => isEnemyActive(enemy)),
 );
 const burdenTones = computed(() => ({
-  真元: getBurdenTone(props.combatState.负荷.真元),
-  神识: getBurdenTone(props.combatState.负荷.神识),
-  肉身: getBurdenTone(props.combatState.负荷.肉身),
+  真元: getBurdenTone(combatState.value.负荷.真元),
+  神识: getBurdenTone(combatState.value.负荷.神识),
+  肉身: getBurdenTone(combatState.value.负荷.肉身),
 }));
 const burdenItems = computed(() => {
   const specs = [
     {
       label: '真元',
       domain: '气海周天',
-      value: props.combatState.负荷.真元 || '充盈',
+      value: combatState.value.负荷.真元 || '充盈',
       icon: 'fa-solid fa-fire-flame-curved',
       tone: burdenTones.value.真元,
     },
     {
       label: '神识',
       domain: '灵台紫府',
-      value: props.combatState.负荷.神识 || '澄明',
+      value: combatState.value.负荷.神识 || '澄明',
       icon: 'fa-solid fa-eye',
       tone: burdenTones.value.神识,
     },
     {
       label: '肉身',
       domain: '道躯百骸',
-      value: props.combatState.负荷.肉身 || '无恙',
+      value: combatState.value.负荷.肉身 || '无恙',
       icon: 'fa-solid fa-heart-pulse',
       tone: burdenTones.value.肉身,
     },
@@ -283,7 +277,7 @@ const vitalsSummaryText = computed(() => {
 });
 
 const title = computed(() => {
-  const burden = props.combatState.负荷;
+  const burden = combatState.value.负荷;
   if (burdenTones.value.肉身 === 'critical') return '命悬一线';
   if (burdenTones.value.肉身 === 'strained') return burden.肉身 === '重创' ? '肉身重创' : '肉身受损';
   if (burdenTones.value.神识 === 'critical') return '识海受创';
@@ -299,7 +293,7 @@ const title = computed(() => {
     } as const;
     return titles[battleResult.value.结果];
   }
-  if (showTribulationResult.value) return props.tribulationState?.上次渡劫结果 === '成功' ? '渡劫功成' : '劫后余波';
+  if (showTribulationResult.value) return tribulationState.value.上次渡劫结果 === '成功' ? '渡劫功成' : '劫后余波';
   return '天下太平';
 });
 
@@ -314,7 +308,7 @@ const subtitle = computed(() => {
 const stateTone = computed(() => {
   if (Object.values(burdenTones.value).includes('critical'))
     return 'critical';
-  if (props.isInRecovery) return 'recovery';
+  if (isInRecovery.value) return 'recovery';
   return 'peace';
 });
 const stateIcon = computed(() =>
@@ -325,7 +319,7 @@ const stateIcon = computed(() =>
       : 'fa-solid fa-yin-yang',
 );
 const stateBannerTag = computed(() =>
-  stateTone.value === 'critical' ? '命脉示警' : props.isInRecovery ? '余波调养' : '道心澄明',
+  stateTone.value === 'critical' ? '命脉示警' : isInRecovery.value ? '余波调养' : '道心澄明',
 );
 
 const advice = computed(() => {
@@ -344,11 +338,11 @@ const advice = computed(() => {
 
 function draftRecoveryOrMeditate() {
   const art =
-    String(store.本尊.功法 || '')
+    store.本尊.功法
       .split(/[（(]/)[0]
       ?.replace(/^[《「\s]+|[》」\s]+$/gu, '')
       ?.trim() || '本门心法';
-  if (props.isInRecovery) {
+  if (isInRecovery.value) {
     pseudo.performAction(
       '疗伤调息',
       `在${currentRegion.value}寻一处僻静稳妥之地收敛心神，徐徐运转《${art}》抚平气血与识海余震，调理自身损耗。`,

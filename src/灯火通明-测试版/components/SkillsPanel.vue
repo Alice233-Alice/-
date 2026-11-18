@@ -138,33 +138,32 @@ function getSkillIcon(typeLabel: '功法' | '神通' | '秘术', name: string): 
 }
 
 const mainCultivationArt = computed(() => {
-  const raw = String(store.本尊.功法 ?? '').trim();
+  const raw = store.本尊.功法.trim();
   if (!raw || raw === '无' || raw === '未知') return '';
   return raw.split(/[（(]/)[0]?.trim() || '';
 });
 
-const allSkills = computed<ParsedSkillItem[]>(() => {
-  const rawMap = store.本尊.神通列表 ?? {};
-  return Object.entries(rawMap)
-    .filter(([key]) => Boolean(key && String(key).trim()))
+const allSkills = computed<ParsedSkillItem[]>(() =>
+  Object.entries(store.本尊.神通列表)
+    .filter(([key]) => Boolean(key.trim()))
     .map(([key, skill]) => {
-      const name = String(skill?.名称 || key).trim();
-      const rankLabel = String(skill?.品阶 || '凡').trim() || '凡';
-      const rawType = String(skill?.类型 || '神通').trim();
+      const name = (skill.名称 || key).trim();
+      const rankLabel = (skill.品阶 || '凡').trim() || '凡';
+      const rawType = (skill.类型 || '神通').trim();
       const typeLabel: '功法' | '神通' | '秘术' = rawType === '功法' || rawType === '秘术' ? rawType : '神通';
-      const proficiency = String(skill?.熟练度 || '入门').trim() || '入门';
+      const proficiency = (skill.熟练度 || '入门').trim() || '入门';
       return {
-        key: String(key),
+        key,
         name,
-        description: String(skill?.描述 || '暂无描述').trim(),
+        description: (skill.描述 || '暂无描述').trim(),
         typeLabel,
         rankLabel,
         rankTier: resolveRarityTier(rankLabel, { fallbackTier: 'mortal' }),
         proficiency,
         proficiencyLevel: resolveProficiencyLevel(proficiency),
       };
-    });
-});
+    }),
+);
 
 const filterTabs = computed(() => {
   const counts = { 功法: 0, 神通: 0, 秘术: 0 };

@@ -19,7 +19,7 @@
             <span class="trib-level-pill">{{ tribLevel }}</span>
           </div>
           <h2>{{ tribType === '无' ? '天劫临顶' : tribType }} · 第 {{ currentStage }} 重</h2>
-          <p>{{ tribulationState?.劫难描述 || '劫云低垂，天地灵机翻涌如潮，唯有守定道心方能觅得一线生机。' }}</p>
+          <p>{{ tribulationState.劫难描述 || '劫云低垂，天地灵机翻涌如潮，唯有守定道心方能觅得一线生机。' }}</p>
           <div class="trib-actions">
             <button type="button" class="trib-action-btn is-primary" :disabled="!canAct" @click="draftEndure">
               <i class="fa-solid fa-yin-yang"></i>
@@ -66,19 +66,19 @@
         </section>
       </div>
 
-      <section v-if="(tribulationState?.已用护道?.length ?? 0) > 0" class="protection-card trib-surface">
+      <section v-if="tribulationState.已用护道.length > 0" class="protection-card trib-surface">
         <div class="metric-header">
           <span><i class="fa-solid fa-hand-sparkles"></i> 已动护道之物</span>
-          <small>{{ tribulationState?.已用护道?.length }} 件</small>
+          <small>{{ tribulationState.已用护道.length }} 件</small>
         </div>
         <div class="protection-list">
-          <span v-for="item in tribulationState?.已用护道 ?? []" :key="item" class="protection-tag">
+          <span v-for="item in tribulationState.已用护道" :key="item" class="protection-tag">
             <i class="fa-solid fa-gem"></i> {{ item }}
           </span>
         </div>
       </section>
 
-      <section v-if="tribulationState?.触发原因" class="cause-card trib-surface">
+      <section v-if="tribulationState.触发原因" class="cause-card trib-surface">
         <span class="cause-stamp"><i class="fa-solid fa-scroll"></i> 劫起缘由</span>
         <p>{{ tribulationState.触发原因 }}</p>
       </section>
@@ -88,24 +88,21 @@
 
 <script setup lang="ts">
 import { computed, type CSSProperties } from 'vue';
-import { usePseudoLayerStore } from '../store';
-import type { TribulationState } from './combat-utils';
+import { useDataStore, usePseudoLayerStore } from '../store';
 import { getTribulationLevelColor, getTribulationTypeColor } from './combat-utils';
 
-const props = defineProps<{
-  tribulationState?: TribulationState;
-}>();
-
+const store = useDataStore();
 const pseudo = usePseudoLayerStore();
+const tribulationState = computed(() => store.本尊.渡劫状态);
 const canAct = computed(() => !pseudo.isGenerating && (pseudo.isDetachedMode || pseudo.isStoryHistoryLatest));
 
-const tribType = computed(() => String(props.tribulationState?.劫种 || '雷劫').trim());
-const tribLevel = computed(() => String(props.tribulationState?.劫难等级 || '小劫').trim());
-const currentStage = computed(() => Math.max(1, Number(props.tribulationState?.当前阶段 || 1)));
-const totalStages = computed(() => Math.max(currentStage.value, Number(props.tribulationState?.总阶段数 || 3)));
+const tribType = computed(() => (tribulationState.value.劫种 || '雷劫').trim());
+const tribLevel = computed(() => (tribulationState.value.劫难等级 || '小劫').trim());
+const currentStage = computed(() => Math.max(1, tribulationState.value.当前阶段 || 1));
+const totalStages = computed(() => Math.max(currentStage.value, tribulationState.value.总阶段数 || 3));
 const waveList = computed(() => Array.from({ length: Math.min(totalStages.value, 9) }, (_, i) => i + 1));
 const stagePercent = computed(() => Math.min(100, Math.round((currentStage.value / totalStages.value) * 100)));
-const endurance = computed(() => Math.max(0, Math.min(100, Math.round(Number(props.tribulationState?.劫力承受 ?? 100)))));
+const endurance = computed(() => Math.max(0, Math.min(100, Math.round(tribulationState.value.劫力承受))));
 const enduranceTone = computed(() => {
   if (endurance.value > 55) return 'good';
   if (endurance.value > 25) return 'warn';

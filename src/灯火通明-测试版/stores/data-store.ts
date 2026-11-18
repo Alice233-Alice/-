@@ -17,7 +17,7 @@ export const useDataStore = defineStore(
     const LAST_VALID_STAT_DATA_KEY = '__踏月寻仙_last_valid_stat_data';
     const LAST_VALID_STAT_DATA_MESSAGE_ID_KEY = '__踏月寻仙_last_valid_stat_data_message_id';
     const FALLBACK_TRANSIENT_RESET_FLOOR_GAP = 8;
-    const POLL_INTERVAL_MS = 4000;
+    const POLL_INTERVAL_MS = 2000;
     const STORE_DEBUG_LOG = false;
     const VISUAL_CARDS_TAG_REGEX = /<visual_cards>\s*([\s\S]*?)\s*<\/visual_cards>/;
     const eventStops: Array<() => void> = [];
@@ -41,13 +41,13 @@ export const useDataStore = defineStore(
     const createCharacterLibraryEntryFromCompanion = (name: string) => {
       const companion = rawData.value?.红颜?.[name];
       return {
-        级: Number(companion?.等级 ?? 1) || 1,
-        根: String(companion?.灵根 ?? '未知').trim() || '未知',
-        质: String(companion?.体质 ?? '未知').trim() || '未知',
-        龄: String(companion?.已活岁月 ? `已活${companion.已活岁月}年` : '未知').trim() || '未知',
+        级: companion?.等级 || 1,
+        根: companion?.灵根.trim() || '未知',
+        质: companion?.体质.trim() || '未知',
+        龄: companion?.已活岁月 ? `已活${companion.已活岁月}年` : '未知',
         属: '自定义角色',
-        法: String(companion?.功法 ?? '无').trim() || '无',
-        器: String(companion?.本命兵器 ?? '无').trim() || '无',
+        法: companion?.功法.trim() || '无',
+        器: companion?.本命兵器.trim() || '无',
         通: Object.keys(companion?.神通列表 ?? {}),
         自定义立绘: {
           正面: '',
@@ -56,12 +56,13 @@ export const useDataStore = defineStore(
       };
     };
     const getCustomPortraitOverrides = (): Record<string, CustomPortraitOverride> => {
-      const companionLib = rawData.value?.红颜角色库 ?? {};
+      const companionLib = rawData.value?.红颜角色库;
       const overrides: Record<string, CustomPortraitOverride> = {};
+      if (!companionLib) return overrides;
       Object.entries(companionLib).forEach(([name, entry]) => {
         if (isBuiltinCompanionName(name)) return;
-        const front = String(entry?.自定义立绘?.正面 ?? '').trim();
-        const back = String(entry?.自定义立绘?.背面 ?? '').trim();
+        const front = entry.自定义立绘.正面.trim();
+        const back = entry.自定义立绘.背面.trim();
         if (!front && !back) return;
         overrides[name] = {
           ...(front ? { front } : {}),
@@ -126,10 +127,13 @@ export const useDataStore = defineStore(
       }
     };
     // 从 MVU 变量中获取 stat_data
-    const rawData = ref<SchemaType | null>(null);
-    const lastValidData = ref<SchemaType | null>(null);
+    const rawData = shallowRef<SchemaType | null>(null);
+    const lastValidData = shallowRef<SchemaType | null>(null);
     const viewedMessageId = ref(currentMessageIdNumber);
-    const defaultProtagonistState = Schema.parse({}).本尊;
+    let preserveGalleryOnViewed = false;
+    const defaultStatData = Schema.parse({});
+    const defaultProtagonistState = defaultStatData.本尊;
+    let lastPolledSignature = '';
     const clearResolvedTribulationPresentation = (tribulationState: SchemaType['本尊']['渡劫状态']): boolean => {
       let changed = false;
       const defaultTribulationState = defaultProtagonistState.渡劫状态;
@@ -220,28 +224,29 @@ export const useDataStore = defineStore(
     };
     // 行踪一致性修复：AI 偶发仅更新当前区域，遗漏所属层级时，使用地点库/世界地图/上一帧兜底。
     const normalizeTrackConsistency = (data: SchemaType, previous: SchemaType | null): SchemaType => {
-      const currentRegionRaw = String(data?.本尊?.行踪?.当前区域 || '').trim();
-      const layerRaw = String(data?.本尊?.行踪?.所属层级 || '').trim();
-      const environmentDesc = String(data?.本尊?.行踪?.环境描述 || '').trim();
-      const prevLayer = String(previous?.本尊?.行踪?.所属层级 || '').trim();
+      const currentRegionRaw = data.本尊.行踪.当前区域.trim();
+      const layerRaw = data.本尊.行踪.所属层级.trim();
+      const environmentDesc = data.本尊.行踪.环境描述.trim();
+      const prevLayer = previous?.本尊.行踪.所属层级.trim() || '';
       const inferredLayer = inferLayerFromTrack(
         currentRegionRaw,
         layerRaw,
         environmentDesc,
-        data?.地点库 as Record<string, { 域?: string }>,
-        data?.世界地图 as Record<string, { layer?: string }>,
+        data.地点库,
+        data.世界地图,
         prevLayer,
       );
       let changed = false;
-      const next = _.cloneDeep(data);
       if (inferredLayer && inferredLayer !== layerRaw) {
+        const next = _.cloneDeep(data);
         next.本尊.行踪.所属层级 = inferredLayer;
         changed = true;
+        return next;
       }
       // 有效变量中的当前位置是权威值：苍茫古径、神州等地图域也可以是当前位置。
       // 不能仅因名称较宽泛就改成旧地点，否则切换开局/历史楼层时会串用旧快照。
       // 缺少有效 stat_data 时的快照与前楼继承由 initData 等恢复路径单独处理。
-      return changed ? next : data;
+      return data;
     };
     // 图鉴卡片数据
     const galleryCards = ref<GalleryCard[]>([]);
@@ -257,7 +262,7 @@ export const useDataStore = defineStore(
       lastValidData.value = snapshot;
       try {
         const chatVariables = getVariables({ type: 'chat' });
-        _.set(chatVariables, LAST_VALID_STAT_DATA_KEY, _.cloneDeep(snapshot));
+        _.set(chatVariables, LAST_VALID_STAT_DATA_KEY, snapshot);
         if (typeof sourceMessageId === 'number' && Number.isFinite(sourceMessageId)) {
           _.set(chatVariables, LAST_VALID_STAT_DATA_MESSAGE_ID_KEY, sourceMessageId);
         }
@@ -277,7 +282,7 @@ export const useDataStore = defineStore(
         if (!snapshot || typeof snapshot !== 'object') {
           return null;
         }
-        const parsed = _.cloneDeep(Schema.parse(snapshot));
+        const parsed = Schema.parse(snapshot);
         lastValidData.value = parsed;
         return _.cloneDeep(parsed);
       } catch (e) {
@@ -288,7 +293,7 @@ export const useDataStore = defineStore(
     let isCanonicalStatDataSyncing = false;
     const parseCanonicalStatData = (statData: unknown): SchemaType | null => {
       try {
-        return _.cloneDeep(Schema.parse(statData));
+        return Schema.parse(statData);
       } catch (e) {
         console.warn('[踏月寻仙] stat_data 规范化解析失败', e);
         return null;
@@ -319,7 +324,10 @@ export const useDataStore = defineStore(
       }
     };
     // 安全解析 stat_data：解析失败返回 null，不触发“回初始值”
-    const tryParseStatData = (statData: unknown, messageContent = ''): SchemaType | null => {
+    const parseStatDataBundle = (
+      statData: unknown,
+      messageContent = '',
+    ): { canonical: SchemaType; display: SchemaType } | null => {
       try {
         const previousData = rawData.value ?? lastValidData.value ?? loadLastValidSnapshot();
         const canonical = parseCanonicalStatData(statData);
@@ -327,30 +335,33 @@ export const useDataStore = defineStore(
           return null;
         }
         const parsed = normalizeTrackConsistency(canonical, previousData);
-        return _.cloneDeep(reconcileTransientStateFromNarrative(parsed, messageContent));
+        const display = reconcileTransientStateFromNarrative(parsed, messageContent);
+        return { canonical, display: display === canonical ? _.cloneDeep(display) : display };
       } catch (e) {
         console.warn('[踏月寻仙] stat_data 解析失败，保持现有/快照数据', e);
         return null;
       }
     };
+    const tryParseStatData = (statData: unknown, messageContent = ''): SchemaType | null =>
+      parseStatDataBundle(statData, messageContent)?.display ?? null;
     // 初始化数据（带重试机制）
     const initData = (retryCount = 0) => {
       if (disposed) return;
       if (viewedMessageId.value !== currentMessageIdNumber) return;
       try {
+        lastPolledSignature = '';
         const variables = getMessageVariablesSafe(message_id);
         const statData = _.get(variables, 'stat_data', null);
         const hasStatData = !!statData && typeof statData === 'object' && Object.keys(statData).length > 0;
         const messageContent = getCurrentMessageContent();
         if (hasStatData) {
-          const parsed = tryParseStatData(statData, messageContent);
-          if (parsed) {
-            rawData.value = parsed;
-            saveLastValidSnapshot(parsed, currentMessageIdNumber);
-          }
-          const canonical = parseCanonicalStatData(statData);
-          if (canonical && !_.isEqual(statData, canonical)) {
-            void syncCanonicalStatDataToCurrentFloor(statData, canonical);
+          const bundle = parseStatDataBundle(statData, messageContent);
+          if (bundle) {
+            rawData.value = bundle.display;
+            saveLastValidSnapshot(bundle.display, currentMessageIdNumber);
+            if (!_.isEqual(statData, bundle.canonical)) {
+              void syncCanonicalStatDataToCurrentFloor(statData, bundle.canonical);
+            }
           }
         }
         // 解析失败或压根没有 stat_data 时，不回初始值，优先沿用稳定快照
@@ -411,6 +422,7 @@ export const useDataStore = defineStore(
     const viewMessage = (targetMessageId: number, options: { preserveGallery?: boolean } = {}) => {
       if (!Number.isFinite(targetMessageId) || targetMessageId < 0) return;
       viewedMessageId.value = targetMessageId;
+      preserveGalleryOnViewed = Boolean(options.preserveGallery);
       if (targetMessageId === currentMessageIdNumber) {
         initData();
         return;
@@ -425,7 +437,11 @@ export const useDataStore = defineStore(
             snapshot = parseCanonicalStatData(statData);
           }
         }
-        if (snapshot) rawData.value = reconcileTransientStateFromNarrative(snapshot, content);
+        if (snapshot) {
+          const previousData = rawData.value ?? lastValidData.value ?? loadLastValidSnapshot();
+          const normalized = normalizeTrackConsistency(snapshot, previousData);
+          rawData.value = reconcileTransientStateFromNarrative(normalized, content);
+        }
         if (!options.preserveGallery) parseCurrentMessageCards(targetMessageId);
       } catch (error) {
         console.warn(`[灯火阑珊·伪同层] 读取第 ${targetMessageId} 楼状态快照失败`, error);
@@ -517,7 +533,7 @@ export const useDataStore = defineStore(
     const refreshViewedMessage = () => {
       const targetMessageId = Number(viewedMessageId.value);
       if (!Number.isFinite(targetMessageId) || targetMessageId < 0) return;
-      viewMessage(targetMessageId);
+      viewMessage(targetMessageId, { preserveGallery: preserveGalleryOnViewed });
     };
     const forceRefreshViewedMessage = async () => {
       const targetMessageId = Number(viewedMessageId.value);
@@ -679,7 +695,7 @@ export const useDataStore = defineStore(
       });
     // 防抖定时器 - 避免短时间内重复加载
     let updateDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-    const debouncedInitData = (delay: number = 200) => {
+    const debouncedRefreshViewed = (delay: number = 200) => {
       if (disposed || !isFrameRendered()) return;
       if (updateDebounceTimer) {
         clearTimeout(updateDebounceTimer);
@@ -687,16 +703,16 @@ export const useDataStore = defineStore(
       updateDebounceTimer = setTimeout(() => {
         updateDebounceTimer = null;
         if (disposed || !isFrameRendered()) return;
-        initData();
+        refreshViewedMessage();
       }, delay);
     };
     // 监听消息更新事件，实时刷新数据
     // 监听本楼层的消息更新事件
     eventStops.push(
       eventOn(tavern_events.MESSAGE_UPDATED, id => {
-        if (id === message_id) {
-          debugLog('[踏月寻仙] 检测到本楼层消息更新，防抖延迟200ms后重新加载');
-          debouncedInitData(200);
+        if (Number(id) === viewedMessageId.value || (viewedMessageId.value === currentMessageIdNumber && id === message_id)) {
+          debugLog('[踏月寻仙] 检测到当前查看楼层消息更新，防抖延迟200ms后重新加载');
+          debouncedRefreshViewed(200);
         }
       }).stop,
     );
@@ -705,6 +721,7 @@ export const useDataStore = defineStore(
       eventOn(tavern_events.MESSAGE_DELETED, id => {
         if (id === message_id && viewedMessageId.value === currentMessageIdNumber) {
           debugLog('[踏月寻仙] 检测到本楼层消息删除（可能是重新roll），清空数据');
+          lastPolledSignature = '';
           rawData.value = null;
           galleryCards.value = [];
         }
@@ -713,18 +730,18 @@ export const useDataStore = defineStore(
     // 监听本楼层的消息接收事件
     eventStops.push(
       eventOn(tavern_events.MESSAGE_RECEIVED, id => {
-        if (id === message_id) {
-          debugLog('[踏月寻仙] 检测到本楼层消息接收，防抖延迟300ms后重新加载');
-          debouncedInitData(300);
+        if (Number(id) === viewedMessageId.value || (viewedMessageId.value === currentMessageIdNumber && id === message_id)) {
+          debugLog('[踏月寻仙] 检测到当前查看楼层消息接收，防抖延迟300ms后重新加载');
+          debouncedRefreshViewed(300);
         }
       }).stop,
     );
     // 监听本楼层的消息页（开场白 swipe）切换事件，保证多开局互跳时即时同步变量与立绘卡片
     eventStops.push(
       eventOn(tavern_events.MESSAGE_SWIPED, id => {
-        if (Number(id) === message_id || viewedMessageId.value === currentMessageIdNumber) {
+        if (Number(id) === viewedMessageId.value || viewedMessageId.value === currentMessageIdNumber) {
           cardCache.clear();
-          debouncedInitData(80);
+          debouncedRefreshViewed(80);
         }
       }).stop,
     );
@@ -737,8 +754,8 @@ export const useDataStore = defineStore(
         debugLog('[踏月寻仙] 开始监听 MVU 变量更新事件');
         eventStops.push(
           eventOn(Mvu.events.VARIABLE_UPDATE_ENDED, () => {
-            if (viewedMessageId.value !== currentMessageIdNumber) return;
-            debouncedInitData(200);
+            if (viewedMessageId.value < 0) return;
+            debouncedRefreshViewed(200);
           }).stop,
         );
       })
@@ -750,16 +767,25 @@ export const useDataStore = defineStore(
     // 解决 MVU 解析完成时机晚于初始加载、事件丢失等极端情况
     const { pause: stopPolling } = useIntervalFn(() => {
       if (disposed || !isFrameRendered()) return;
-      if (viewedMessageId.value !== currentMessageIdNumber) return;
+      const targetId = Number(viewedMessageId.value);
+      if (!Number.isInteger(targetId) || targetId < 0) return;
       try {
-        const variables = getMessageVariablesSafe(message_id);
+        const variables = getMessageVariablesSafe(targetId);
         const statData = _.get(variables, 'stat_data', null);
-        const messageContent = getCurrentMessageContent();
+        const messageContent = getMessageContentById(targetId);
+        const serializedStat = statData ? JSON.stringify(statData) : '';
+        const pollSignature = `${targetId}_${messageContent.length}_${hashString(messageContent)}_${serializedStat.length}_${hashString(serializedStat)}`;
+        if (pollSignature === lastPolledSignature) return;
+        lastPolledSignature = pollSignature;
+        if (targetId !== currentMessageIdNumber) {
+          viewMessage(targetId, { preserveGallery: preserveGalleryOnViewed });
+          return;
+        }
         if (statData && Object.keys(statData).length > 0) {
           const parsedData = tryParseStatData(statData, messageContent);
           if (parsedData && !_.isEqual(rawData.value, parsedData)) {
             debugLog('[踏月寻仙] 轮询检测到当前楼层数据变化，更新显示');
-            rawData.value = _.cloneDeep(parsedData);
+            rawData.value = parsedData;
             saveLastValidSnapshot(parsedData, currentMessageIdNumber);
           }
         }
@@ -787,22 +813,13 @@ export const useDataStore = defineStore(
       galleryImageChangeTokens.clear();
     };
     // 计算属性：安全获取各部分数据
-    const 世界时钟 = computed(
-      () =>
-        rawData.value?.世界时钟 ?? {
-          纪元: '盛法时代',
-          年份: 1,
-          月份: 1,
-          日期: 1,
-          时辰: '子时',
-        },
-    );
+    const 世界时钟 = computed(() => rawData.value?.世界时钟 ?? defaultStatData.世界时钟);
     const 世界地图 = computed(() => rawData.value?.世界地图 ?? {});
     const 世界图志 = computed(() => rawData.value?.世界图志 ?? {});
     const 世界事件 = computed(() => getWorldEventEntries(世界图志.value));
     const 活跃世界事件 = computed(() => getActiveWorldEvents(世界图志.value));
     const $地图锚点 = computed(() => rawData.value?.$地图锚点 ?? {});
-    const 本尊 = computed(() => rawData.value?.本尊 ?? Schema.parse({}).本尊);
+    const 本尊 = computed(() => rawData.value?.本尊 ?? defaultProtagonistState);
     const 红颜 = computed(() => {
       const companions = rawData.value?.红颜 ?? {};
       const companionLib = rawData.value?.红颜角色库 ?? {};
@@ -821,15 +838,7 @@ export const useDataStore = defineStore(
     const 可选行动数 = computed(() => 可参与机遇.value.length);
     const 世闻数 = computed(() => 活跃世界事件.value.length);
     // 系统设置
-    const 系统设置 = computed(
-      () =>
-        rawData.value?._系统设置 ?? {
-          启用行动提示: true,
-          修炼系统版本: CURRENT_CULTIVATION_VERSION,
-          变量结构版本: CURRENT_SCHEMA_VERSION,
-          _临时状态手动覆盖签名: '',
-        },
-    );
+    const 系统设置 = computed(() => rawData.value?._系统设置 ?? defaultStatData._系统设置);
     const 启用行动提示 = computed(() => 系统设置.value.启用行动提示);
     // 切换行动提示开关
     const toggleActionPrompt = async () => {
@@ -838,17 +847,18 @@ export const useDataStore = defineStore(
         const newVal = !currentVal;
         // 更新本地状态
         if (rawData.value) {
-          if (!rawData.value._系统设置) {
-            rawData.value._系统设置 = {
+          rawData.value = {
+            ...rawData.value,
+            _系统设置: {
+              ...(rawData.value._系统设置 ?? {
+                修炼系统版本: CURRENT_CULTIVATION_VERSION,
+                变量结构版本: CURRENT_SCHEMA_VERSION,
+                _临时状态手动覆盖签名: '',
+              }),
               启用行动提示: newVal,
-              修炼系统版本: CURRENT_CULTIVATION_VERSION,
-              变量结构版本: CURRENT_SCHEMA_VERSION,
-              _临时状态手动覆盖签名: '',
-            };
-          } else {
-            rawData.value._系统设置.启用行动提示 = newVal;
-            rawData.value._系统设置._临时状态手动覆盖签名 = rawData.value._系统设置._临时状态手动覆盖签名 ?? '';
-          }
+              _临时状态手动覆盖签名: rawData.value._系统设置?._临时状态手动覆盖签名 ?? '',
+            },
+          };
         }
         // 更新 MVU 变量
         await waitGlobalInitialized('Mvu');

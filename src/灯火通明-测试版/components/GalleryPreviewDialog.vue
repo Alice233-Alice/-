@@ -13,7 +13,7 @@
         <div class="preview-dialog" @click.stop>
           <header class="preview-header">
             <div class="preview-identity">
-              <strong>{{ displayName }}</strong>
+              <strong>{{ cardDisplay.displayName }}</strong>
               <span>{{ card.isFlipped ? '背面立绘' : '正面立绘' }}</span>
             </div>
             <button type="button" class="preview-close" aria-label="关闭大图预览" title="关闭" @click="galleryUi.closePreview">
@@ -35,13 +35,13 @@
 
           <div class="preview-media">
             <Transition name="preview-portrait" mode="out-in">
-              <img :key="visibleImage" :src="visibleImage" :alt="displayName" class="preview-image" />
+              <img :key="cardDisplay.visibleImage" :src="cardDisplay.visibleImage" :alt="cardDisplay.displayName" class="preview-image" />
             </Transition>
             <div v-if="card.isFlipped && card.backText" class="preview-thought">「{{ card.backText }}」</div>
           </div>
 
           <footer class="preview-actions">
-            <template v-if="visiblePool.length > 1">
+            <template v-if="cardDisplay.visibleCandidates.length > 1">
               <button type="button" aria-label="上一张立绘" title="上一张" @click="galleryUi.browsePreview(-1)">
                 <i class="fa-solid fa-chevron-left"></i>
               </button>
@@ -63,27 +63,15 @@
 </template>
 
 <script setup lang="ts">
-import { useDataStore, useGalleryUiStore, useThemeStore } from '../store';
+import { getGalleryCardDisplay, useDataStore, useGalleryUiStore, useThemeStore } from '../store';
 
 const data = useDataStore();
 const galleryUi = useGalleryUiStore();
 const appearance = useThemeStore();
 const card = computed(() => galleryUi.previewCard);
-const displayName = computed(() => {
-  const value = card.value;
-  if (!value) return '';
-  return value.isFlipped ? value.backName || value.name : value.frontName || value.name;
-});
-const visibleImage = computed(() => {
-  const value = card.value;
-  if (!value) return '';
-  return value.isFlipped ? value.back : value.front;
-});
-const visiblePool = computed(() => {
-  const value = card.value;
-  if (!value) return [];
-  return value.isFlipped ? value.backCandidates : value.frontCandidates;
-});
+const cardDisplay = computed(() =>
+  card.value ? getGalleryCardDisplay(card.value) : { displayName: '', visibleImage: '', visibleCandidates: [] },
+);
 const previewThemeStyles = computed(() => {
   const { colors, materials, tokens } = appearance.currentTheme;
   return {

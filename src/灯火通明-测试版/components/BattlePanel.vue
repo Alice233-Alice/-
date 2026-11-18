@@ -146,8 +146,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { usePseudoLayerStore } from '../store';
-import type { CombatState, EnemyRecord } from './combat-utils';
+import { useDataStore, usePseudoLayerStore } from '../store';
 import {
   getBurdenTone,
   getEnemyStateIcon,
@@ -156,46 +155,44 @@ import {
   isEnemyActive,
 } from './combat-utils';
 
-const props = defineProps<{
-  combatState: CombatState;
-  currentEnemies: EnemyRecord;
-  playerLevel: number;
-}>();
-
+const store = useDataStore();
 const pseudo = usePseudoLayerStore();
+const combatState = computed(() => store.本尊.战斗状态);
+const currentEnemies = computed(() => store.本尊.当前敌人);
+const playerLevel = computed(() => store.本尊.等级);
 const canAct = computed(() => !pseudo.isGenerating && (pseudo.isDetachedMode || pseudo.isStoryHistoryLatest));
 
 const momentumSteps = ['敌方压制', '敌方占先', '相持', '我方占先', '我方压制'] as const;
-const momentumIndex = computed(() => Math.max(0, momentumSteps.indexOf(props.combatState.战局.态势)));
-const enemyEntries = computed(() => Object.entries(props.currentEnemies ?? {}));
+const momentumIndex = computed(() => Math.max(0, momentumSteps.indexOf(combatState.value.战局.态势)));
+const enemyEntries = computed(() => Object.entries(currentEnemies.value));
 const activeEnemyCount = computed(() => enemyEntries.value.filter(([, enemy]) => isEnemyActive(enemy)).length);
 const burdenItems = computed(() => [
   {
     label: '真元',
-    value: props.combatState.负荷.真元,
+    value: combatState.value.负荷.真元,
     icon: 'fa-solid fa-fire-flame-curved',
-    tone: getBurdenTone(props.combatState.负荷.真元),
+    tone: getBurdenTone(combatState.value.负荷.真元),
   },
   {
     label: '神识',
-    value: props.combatState.负荷.神识,
+    value: combatState.value.负荷.神识,
     icon: 'fa-solid fa-eye',
-    tone: getBurdenTone(props.combatState.负荷.神识),
+    tone: getBurdenTone(combatState.value.负荷.神识),
   },
   {
     label: '肉身',
-    value: props.combatState.负荷.肉身,
+    value: combatState.value.负荷.肉身,
     icon: 'fa-solid fa-heart-pulse',
-    tone: getBurdenTone(props.combatState.负荷.肉身),
+    tone: getBurdenTone(combatState.value.负荷.肉身),
   },
 ]);
 const revealedMethods = computed(() => [
-  ...props.combatState.战局.已显手段.我方.map(text => ({ text, side: 'mine' })),
-  ...props.combatState.战局.已显手段.敌方.map(text => ({ text, side: 'enemy' })),
+  ...combatState.value.战局.已显手段.我方.map(text => ({ text, side: 'mine' })),
+  ...combatState.value.战局.已显手段.敌方.map(text => ({ text, side: 'enemy' })),
 ]);
 
 function draftPressAdvantage() {
-  const opening = props.combatState.战局.战机[0];
+  const opening = combatState.value.战局.战机[0];
   pseudo.performAction(
     '抢攻破绽',
     opening
@@ -205,7 +202,7 @@ function draftPressAdvantage() {
 }
 
 function draftSteadyDefense() {
-  const crisis = props.combatState.战局.危机[0];
+  const crisis = combatState.value.战局.危机[0];
   pseudo.performAction(
     '稳守寻机',
     crisis

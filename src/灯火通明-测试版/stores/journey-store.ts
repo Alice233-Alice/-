@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, ref, watch } from 'vue';
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { defineStore } from 'pinia';
 import { klona } from 'klona';
 import { useActionPreferences } from '../action-preferences';
@@ -38,15 +38,15 @@ export const useJourneyStore = defineStore('bright-test-journeys', () => {
   const error = ref('');
   const preference = ref('');
   const inspiration = ref('');
-  const proposals = ref<JourneyProposal[]>([]);
+  const proposals = shallowRef<JourneyProposal[]>([]);
   const panelOpen = ref(false);
-  const historyRows = ref<JourneyHistoryRow[]>([]);
-  const selectedMessageIds = ref<number[]>([]);
+  const historyRows = shallowRef<JourneyHistoryRow[]>([]);
+  const selectedMessageIds = shallowRef<number[]>([]);
   const historyMode = ref<'all' | 'manual'>('all');
   const rangeStart = ref(0);
   const rangeEnd = ref(0);
   const historyLastMessageId = ref(-1);
-  const worldbooks = ref<JourneyWorldbook[]>([]);
+  const worldbooks = shallowRef<JourneyWorldbook[]>([]);
   const contextLoading = ref(false);
   const contextError = ref('');
   const worldReady = ref(false);
@@ -524,7 +524,7 @@ export const useJourneyStore = defineStore('bright-test-journeys', () => {
       proposalsInvalidated,
     ],
     saveDraft,
-    { deep: true, flush: 'sync' },
+    { flush: 'sync' },
   );
   const historyListeners = [
     tavern_events.MESSAGE_SENT,

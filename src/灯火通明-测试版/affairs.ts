@@ -8,11 +8,6 @@ export type AffairsDestination = {
   id: string;
   nonce: number;
 };
-export type AffairsFocus = {
-  section: 'actions' | 'tasks' | 'events' | 'results' | 'journeys';
-  id?: string;
-  nonce: number;
-};
 
 /** 旧存档缺少关联字段时，仅从原文辨认已收录的完整名称，不写回变量。 */
 export function inferTaskReferences(

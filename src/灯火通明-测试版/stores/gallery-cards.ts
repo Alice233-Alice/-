@@ -24,6 +24,18 @@ export interface CustomPortraitOverride {
     back?: string;
 }
 
+export function getGalleryCardDisplay(card: GalleryCard): {
+    visibleImage: string;
+    displayName: string;
+    visibleCandidates: string[];
+} {
+    return {
+        visibleImage: card.isFlipped ? card.back : card.front,
+        displayName: card.isFlipped ? card.backName || card.name : card.frontName || card.name,
+        visibleCandidates: card.isFlipped ? card.backCandidates : card.frontCandidates,
+    };
+}
+
 const imagePreloadCache = new Map<string, Promise<void>>();
 
 // AI 有时会在思维链、正文和变量更新块中重复输出 visual_cards，

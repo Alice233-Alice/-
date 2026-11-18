@@ -172,7 +172,7 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { buildQuestAction } from '../action-feed';
 import { ensureSentence } from '../action-text';
-import { focusStageElement, inferTaskReferences, type AffairsFocus } from '../affairs';
+import { focusStageElement, inferTaskReferences } from '../affairs';
 import { inferLayerFromTrack, normalizeRegionName } from '../region-utils';
 import { useDataStore } from '../store';
 import { useAffairsStore } from '../stores/affairs-store';
@@ -180,15 +180,23 @@ import { eventParticipationLabelMap, selectWorldEventsForDisplay, type WorldEven
 import AffairsActions from './AffairsActions.vue';
 import JourneyPanel from './JourneyPanel.vue';
 import AffairsLinks from './AffairsLinks.vue';
-const props = defineProps<{ focus?: AffairsFocus | null }>();
 const root = ref<HTMLElement>();
 const data = useDataStore();
 const affairs = useAffairsStore();
+const focusTarget = computed(() => {
+  const nav = affairs.navigation;
+  if (!nav || (nav.kind !== 'journey' && nav.kind !== 'task' && nav.kind !== 'event')) return null;
+  return {
+    section: nav.kind === 'journey' ? 'journeys' : nav.kind === 'event' ? 'events' : data.任务列表[nav.id] ? 'tasks' : 'results',
+    id: nav.id,
+    nonce: nav.nonce,
+  } as const;
+});
 const knownReferences = computed(() => ({
   people: [...Object.keys(data.红颜), ...Object.keys(data.NPC图鉴)],
   places: [...Object.keys(data.地点库), ...Object.keys(data.世界地图), data.本尊.行踪.当前区域],
   items: [data.本尊.法宝, data.本尊.背包, data.本尊.杂物袋].flatMap(record =>
-    Object.entries(record ?? {}).flatMap(([id, item]) => [id, item.名称]),
+    Object.entries(record).flatMap(([id, item]) => [id, item.名称]),
   ),
 }));
 const displayLayer = computed(() =>
@@ -216,7 +224,7 @@ const taskReferences = computed(() =>
 );
 const events = computed(() => {
   const visible = selectWorldEventsForDisplay(data.世界事件);
-  const focused = data.世界事件.find(event => event.id === props.focus?.id);
+  const focused = data.世界事件.find(event => event.id === focusTarget.value?.id);
   return focused && !visible.some(event => event.id === focused.id) ? [...visible, focused] : visible;
 });
 const relatedTasks = (eventId: string) => tasks.value.filter(([, task]) => task.关联事件ID === eventId);
@@ -238,7 +246,7 @@ const inquireEvent = (event: WorldEventView) => {
 const askForNews = () =>
   affairs.perform('打听近闻', `在${data.本尊.行踪.当前区域}四下转转，寻个顺嘴的由头向旁人打听几句近日的新鲜消息。`);
 watch(
-  () => props.focus,
+  focusTarget,
   async target => {
     if (!target) return;
     await nextTick();
