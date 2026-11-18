@@ -1,8 +1,14 @@
-﻿# Apeiria Code 0.3.5
+﻿# Apeiria Code 0.3.6
 
 在同一个 VS Code 窗口中使用独立的 Codex 原生客户端，连接自己的第三方模型。活动栏保留官方 Codex，另有 Apeiria Code 入口，分别维护渠道、凭证、配置和会话。
 
 0.3 使用固定版本 `26.1021.22027` 的 Codex 扩展客户端与网页资源，保留原生聊天界面、会话菜单、编辑器引用、工具卡片、审批、文件差异、设置与快捷操作。自写设置界面负责第三方模型渠道、子代理默认值和费用。原先 0.1 的自写聊天面板已经退出运行入口。
+
+## 0.3.6 MCP 截图的多层 JSON 包装
+
+- 修复截图结果被 MCP 桥接层连续包装为 JSON 文本后仍显示代码块的问题。原生聊天在解析工具结果时识别其中的图片，复用原生图片预览；历史截图按相同方式显示，原始会话记录保持完整。
+- Vertex 图片转换与原生聊天共用包装识别，最多展开 8 层。多张截图、周围文字、结构化内容、元数据与错误标记得到保留；图片字节作为多模态内容发送，避免把 Base64 当成普通文本。
+- 普通 JSON、格式错误的内容与带独立受众注解的文本保留原有表现。验证使用带两层包装的本地 MCP 服务、真实内核和独立 VS Code 测试窗口，付费模型请求为零。
 
 ## 0.3.5 中文、模型与子代理设置及性能
 
@@ -62,7 +68,7 @@
 
 ## 安装与开始
 
-1. 在此目录运行 `powershell -ExecutionPolicy Bypass -File ./install-apeiria.ps1`，安装 `apeiria-code-0.3.5-win32-x64.vsix` 并启用该独立扩展需要的原生 API。安装脚本先备份 `argv.json`，只在 `enable-proposed-api` 列表加入 `ayanami-local.apeiria-code`，保留其他启动选项。
+1. 在此目录运行 `powershell -ExecutionPolicy Bypass -File ./install-apeiria.ps1`，安装 `apeiria-code-0.3.6-win32-x64.vsix` 并启用该独立扩展需要的原生 API。安装脚本先备份 `argv.json`，只在 `enable-proposed-api` 列表加入 `ayanami-local.apeiria-code`，保留其他启动选项。
 2. 完全退出并重新打开 VS Code，点击左侧 Apeiria Code 图标，或运行 `Apeiria Code：打开原生聊天`。
 3. 点击齿轮中的“模型提供商”，添加 OpenAI 兼容或 Google Vertex Gemini 渠道。侧栏标题栏也提供管理齿轮。
 4. 回到原生聊天，从输入框底部原有模型菜单选择已保存的模型。

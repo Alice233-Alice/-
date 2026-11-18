@@ -19,7 +19,7 @@ test('Vertex native code tools execute shell, apply_patch and MCP, return image 
   const dimensions=Buffer.alloc(13);dimensions.writeUInt32BE(16);dimensions.writeUInt32BE(16,4);dimensions[8]=8;dimensions[9]=6;const row=Buffer.from([0,...Array.from({length:16},()=>[20,100,180,255]).flat()]);
   const png=Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',dimensions),chunk('IDAT',deflateSync(Buffer.concat(Array.from({length:16},()=>row)))),chunk('IEND',Buffer.alloc(0))]).toString('base64');
   fs.writeFileSync(path.join(workspace,'input.txt'),'LOCAL_READ_OK\n');
-  fs.writeFileSync(path.join(home,'config.toml'),`[mcp_servers.audit]\ncommand=${JSON.stringify(process.execPath)}\nargs=[${JSON.stringify(path.resolve('test/fixtures/tool-audit-mcp.mjs'))}]\nstartup_timeout_sec=10\ntool_timeout_sec=10\nenv={APEIRIA_AUDIT_IMAGE=${JSON.stringify(png)}}\n`);
+  fs.writeFileSync(path.join(home,'config.toml'),`[mcp_servers.audit]\ncommand=${JSON.stringify(process.execPath)}\nargs=[${JSON.stringify(path.resolve('test/fixtures/tool-audit-mcp.mjs'))}]\nstartup_timeout_sec=10\ntool_timeout_sec=10\nenv={APEIRIA_AUDIT_IMAGE=${JSON.stringify(png)},APEIRIA_AUDIT_WRAPPERS="2"}\n`);
   fs.writeFileSync(path.join(data,'providers.json'),JSON.stringify({version:1,providers:[{id:'vertex',label:'Local Vertex',type:'vertex',project:'fixture-project',location:'global',models:['gemini-4-carbon'],modelMetadata:{'gemini-4-carbon':{imageInput:true}}}]}));
   const store=new ProviderStore(data,{get:async()=>undefined,store:async()=>{},delete:async()=>{}}),catalog=applyNativeModelBaseline(store.catalog(),JSON.parse(fs.readFileSync(baselinePath,'utf8')));
   const events:Json[]=[],errors:string[]=[],approvals:string[]=[];let rounds=0;
@@ -27,7 +27,7 @@ test('Vertex native code tools execute shell, apply_patch and MCP, return image 
   const code=`const command=await tools.exec_command(${JSON.stringify({cmd:'Get-Content -LiteralPath input.txt',workdir:workspace,sandbox_permissions:'require_escalated',justification:'Local tool audit command.',max_output_tokens:500})});text(command.output);
 text(await tools.apply_patch(${JSON.stringify(patch)}));text('LOCAL_PATCH_COMPLETED');
 const screenshotTool=ALL_TOOLS.find(tool=>/audit.*inspect_image/i.test(tool.name));if(!screenshotTool)throw Error('Local MCP image tool missing');
-const screenshot=await tools[screenshotTool.name]({});for(const part of screenshot.content||[])if(part.type==='image')image(part);else if(part.type==='text')text(part.text);
+const screenshot=await tools[screenshotTool.name]({});text(screenshot);
 const failureTool=ALL_TOOLS.find(tool=>/audit.*fail_script/i.test(tool.name));if(!failureTool)throw Error('Local MCP failure tool missing');try{text(await tools[failureTool.name]({}));}catch(error){text(String(error));}`;
   const bridge=await createBridge({root:data,store,vertexAuth:{getToken:async()=> 'local-fixture-token',invalidate(){}}as any,fetcher:async(url:any,options:any)=>{
     try{

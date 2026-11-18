@@ -15,6 +15,7 @@ const historyEditMode = process.argv.includes('--history-edit');
 const continuationMode = process.argv.includes('--continue-fixture');
 const localeMode = process.argv.includes('--locale-fixture');
 const agentSettingsMode = process.argv.includes('--agents-fixture');
+const screenshotMode = process.argv.includes('--screenshot-fixture');
 const retryFixtureMode = process.argv.includes('--retry-fixture');
 const fixtureMode = process.argv.includes('--fixture') || configureFixtureMode || resaveFixtureMode;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -417,6 +418,32 @@ async function sendFixture(document, prompt = 'Apeiria native UI smoke test') {
   throw Error(`Native UI did not display the local fixture reply: ${expectedReply}`);
 }
 
+async function exerciseScreenshot(native){
+  check('native model menu opens for the screenshot fixture',(await clickControl(native,'model')).clicked);
+  await chooseFixtureB(await refreshDocument(native));
+  await sendFixture(native,'Inspect the private local screenshot fixture.');
+  const fixture=JSON.parse(await fs.readFile(path.join(output,'fixture-image.json'),'utf8'));
+  let state;
+  for(let attempt=0;attempt<16;attempt++){
+    state=await evaluate(sessionOf(native),`(${function(png){
+      const visible=e=>!!(e.getBoundingClientRect().width&&e.getBoundingClientRect().height);
+      const images=[...document.images].filter(e=>visible(e)&&e.src==='data:image/png;base64,'+png);
+      if(images.length)return {images:images.map(e=>({width:e.naturalWidth,height:e.naturalHeight,complete:e.complete})),base64Visible:document.body.innerText.includes(png)};
+      const label=[...document.querySelectorAll('span')].filter(visible).find(e=>/^(?:take screenshot|inspect image|used audit integration)$/i.test(e.textContent?.trim()||''));
+      const button=label?.closest('div')?.querySelector('button[aria-expanded]');
+      if(button)button.click();return {images:[],expanded:button?.textContent};
+    }.toString()})(${JSON.stringify(fixture.png)})`,native.contextId);
+    if(state.images.some(image=>image.complete&&image.width===fixture.width&&image.height===fixture.height))break;
+    await delay(300);
+  }
+  report.mcpScreenshot=state;
+  check('a real native MCP card renders the twice-wrapped screenshot as a decoded image',state.images.some(image=>image.complete&&image.width===fixture.width&&image.height===fixture.height));
+  check('the expanded screenshot card does not print its base64 into visible text',!state.base64Visible);
+  check('MCP screenshot rendering raises no native runtime exception',!report.runtimeErrors.some(error=>error.sessionId===native.sessionId));
+  await saveWorkbenchScreenshot('native-mcp-screenshot.png');
+  return await refreshDocument(native);
+}
+
 async function editLegacyFixture(document) {
   check('legacy conversation is listed by the native client', (await clickText(document, 'Legacy history fixture')).clicked);
   for(let i=0;i<60;i++){document=await refreshDocument(document);if(document.text.includes('HISTORY_NETWORK_FAILURE'))break;await delay(300);}
@@ -593,6 +620,8 @@ try {
     native=await exerciseLocale(native);report.passed=true;
   } else if(agentSettingsMode){
     native=await exerciseAgentSettings(native);report.passed=true;
+  } else if(screenshotMode){
+    native=await exerciseScreenshot(native);report.passed=true;
   } else if(continuationMode){
     native=await exerciseContinuation(native);
     const workbench=[...sessions.values()].find(session=>/workbench.*\.html/i.test(session.targetInfo.url));const screenshot=await cdp.send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false},workbench?.sessionId||native.sessionId);await fs.writeFile(path.join(output,'native-continuation.png'),Buffer.from(screenshot.data,'base64'));

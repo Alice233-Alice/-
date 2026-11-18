@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type {Json} from './config.ts';
+import {normalizeMcpImages} from './mcp-images.ts';
 
 export interface Binding { wireName:string; name:string; namespace?:string; custom:boolean; description?:string; parameters:Json; }
 export function bindings(tools:Json[] = [], namespace?:string): Binding[] {
@@ -82,7 +83,7 @@ export function toolOutputParts(output:any):Json[]{
     if(part.type==='input_image')return [part];
     if(typeof part.text!=='string'||!part.text.trimStart().startsWith('{'))return [part];
     try{
-      const result=JSON.parse(part.text);if(!Array.isArray(result?.content))return [part];
+      const result=normalizeMcpImages(JSON.parse(part.text));if(!Array.isArray(result?.content))return [part];
       const images:Json[]=[];
       const normalized=result.content.map((item:Json)=>{
         if(item?.type!=='image'||typeof item.mimeType!=='string'||!/^image\/[\w.+-]+$/.test(item.mimeType)||typeof item.data!=='string'||!item.data.length||!/^[A-Za-z0-9+/]+={0,2}$/.test(item.data))return item;

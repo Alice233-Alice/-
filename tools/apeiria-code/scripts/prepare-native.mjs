@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {isolateNativeName,nativeContainerId} from '../src/native-names.ts';
 import {canResumeProviderErrorMessage} from '../src/native-resume-policy.ts';
+import {normalizeMcpImages} from '../src/mcp-images.ts';
 
 export const supportedNativeVersion='26.1021.22027';
 export const nativeProfileMenu='webview/assets/profile-dropdown-items-31555d8c5bbd.js';
@@ -13,6 +14,7 @@ export const nativeHostServices='webview/assets/initialize-app-host-services.ext
 export const nativeConversationState='webview/assets/src-622b307a9baf.js';
 export const nativeConversationUi='webview/assets/local-conversation-thread-a37d62aef644.js';
 export const nativeComposerContent='webview/assets/composer-content-8ab21f1a1982.js';
+export const nativeMcpResults='webview/assets/aeon-task-tool-call-fc501d2d5c82.js';
 const digest=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 
 function mapContributions(value){
@@ -72,6 +74,12 @@ export function patchNativeOfflineEvaluations(source){
 /** Local UI translations must remain available without remote experiment services. */
 export function patchNativeLocale(source){
   return replaceExactlyOnce(source,'c=s?.get(`enable_i18n`,!1)','c=!0','local UI translations');
+}
+
+/** Reuse native image previews for screenshots wrapped by one or more MCP bridges. */
+export function patchNativeMcpImages(source){
+  return replaceExactlyOnce(source,'function I(e,t,n,r){if(!e&&!t)',
+    'function I(e,t,n,r){e=normalizeMcpImages(e);if(!e&&!t)','nested MCP screenshot results')+'\n'+normalizeMcpImages.toString()+'\n';
 }
 
 /** The retained client uses the current core's revert API for edits of older turns. */
@@ -197,6 +205,7 @@ export function prepareNative(sourceRoot,targetRoot){
   const conversationOriginal=fs.readFileSync(path.join(source,nativeConversationState),'utf8'),conversationUiOriginal=fs.readFileSync(path.join(source,nativeConversationUi),'utf8'),composerOriginal=fs.readFileSync(path.join(source,nativeComposerContent),'utf8');
   const profilePatched=patchNativeProfileMenu(profileOriginal),hostPatched=patchNativeHost(hostOriginal),modelsPatched=patchNativeModelQueries(modelsOriginal),servicesPatched=patchNativeLocale(patchNativeOfflineEvaluations(servicesOriginal));
   const conversationPatched=patchNativeConversationState(conversationOriginal),conversationUiPatched=patchNativeConversationUi(conversationUiOriginal),composerPatched=patchNativeComposerContinuation(composerOriginal);
+  const mcpPatched=patchNativeMcpImages(fs.readFileSync(path.join(source,nativeMcpResults),'utf8'));
   // Verify every planned source and patch before creating or modifying the destination.
   for(const relative of ['out','webview','resources','syntaxes','LICENSE.md','package.json',nativeMessageBus])if(!fs.existsSync(path.join(source,relative)))throw Error('Native source is incomplete: '+relative);
   fs.mkdirSync(target,{recursive:true});
@@ -218,6 +227,7 @@ export function prepareNative(sourceRoot,targetRoot){
     else if(normalized===nativeConversationState)after=Buffer.from(conversationPatched);
     else if(normalized===nativeConversationUi)after=Buffer.from(conversationUiPatched);
     else if(normalized===nativeComposerContent)after=Buffer.from(composerPatched);
+    else if(normalized===nativeMcpResults)after=Buffer.from(mcpPatched);
     else if(normalized==='out/extension.js')after=Buffer.from(hostPatched);
     else if(normalized==='syntaxes/starlark.tmLanguage.json'){
       const grammar=JSON.parse(before.toString('utf8'));

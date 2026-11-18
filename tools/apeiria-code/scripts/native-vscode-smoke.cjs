@@ -96,7 +96,7 @@ if(require.main===module)(async()=>{
     const http=require('node:http');
     const compiled=require('esbuild').buildSync({entryPoints:[path.join(root,'src','conversion.ts')],bundle:true,platform:'node',format:'cjs',write:false}).outputFiles[0].text;
     const fixtureModule={exports:{}};new Function('require','module','exports',compiled)(require,fixtureModule,fixtureModule.exports);
-    const {ResponseEmitter}=fixtureModule.exports;
+    const {ResponseEmitter,bindings}=fixtureModule.exports;
     const requests=[];
     const writeRequests=()=>fs.writeFileSync(path.join(testRoot,'fixture-requests.json'),JSON.stringify(requests,null,2));
     fixtureServer=http.createServer(async(req,res)=>{
@@ -108,7 +108,7 @@ if(require.main===module)(async()=>{
         const lastUser=body.input?.filter(item=>item.role==='user').at(-1),lastUserText=JSON.stringify(lastUser?.content||'');
         assert.ok(['fixture-native-a','fixture-native-b'].includes(body.model),'known fixture model');
         assert.equal(req.headers.authorization,undefined,'no official or local bridge authorization reaches fixture upstream');
-        if((process.argv.includes('--continue-fixture')||process.argv.includes('--agents-fixture'))&&lastUserText.includes('Generate a concise UI title')){
+        if((process.argv.includes('--continue-fixture')||process.argv.includes('--agents-fixture')||process.argv.includes('--screenshot-fixture'))&&lastUserText.includes('Generate a concise UI title')){
           res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache'});
           const title=new ResponseEmitter(body.model,event=>res.write('event: '+event.type+'\ndata: '+JSON.stringify(event)+'\n\n'));
           title.start();title.text(JSON.stringify({title:'Continuation fixture',description:'Local continuation fixture'}));title.finish({input_tokens:10,output_tokens:5,total_tokens:15});res.end();return;
@@ -120,6 +120,11 @@ if(require.main===module)(async()=>{
         res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache'});
         const emitter=new ResponseEmitter(body.model,event=>res.write('event: '+event.type+'\ndata: '+JSON.stringify(event)+'\n\n'));
         emitter.start();
+        if(process.argv.includes('--screenshot-fixture')&&requests.length===1){
+          const exec=bindings(body.tools).find(tool=>tool.name==='exec');assert(exec,'Native Code Mode must expose exec.');
+          emitter.tool(exec,{input:'const tool=ALL_TOOLS.find(tool=>/audit.*inspect_image/i.test(tool.name));if(!tool)throw Error("Local screenshot fixture unavailable");text(await tools[tool.name]({}));'});
+          emitter.finish();res.end();return;
+        }
         if(process.argv.includes('--continue-fixture')&&requests.length===1){emitter.text('Apeiria interrupted partial reply');emitter.fail('Vertex 请求失败（HTTP 503 / NETWORK_ERROR，已尝试 1 次）。Google 连接超时或中断。');res.end();return;}
         if(process.argv.includes('--continue-fixture')&&requests.length===3){emitter.text('Apeiria stoppable partial reply');return;}
         emitter.text('Apeiria native UI fixture reply');emitter.finish({input_tokens:42,output_tokens:8,total_tokens:50});res.end();
@@ -128,9 +133,18 @@ if(require.main===module)(async()=>{
     await new Promise((resolve,reject)=>{fixtureServer.once('error',reject);fixtureServer.listen(0,'127.0.0.1',resolve);});
     const providerDirectory=path.join(userDirectory,'globalStorage',ID);fs.mkdirSync(providerDirectory,{recursive:true});
     const fixtureHome=path.join(providerDirectory,'engine-home');fs.mkdirSync(fixtureHome,{recursive:true});
-    // Only the isolated text-only fixture skips the first-use Windows sandbox setup.
-    // Its upstream cannot emit tools and never reaches any real model service.
+    // Fixture requests stay on loopback. The screenshot scenario may call only
+    // its private MCP server and never connects to the user's browser.
     fs.writeFileSync(path.join(fixtureHome,'config.toml'),'sandbox_mode = "danger-full-access"\napproval_policy = "on-request"\n');
+    if(process.argv.includes('--screenshot-fixture')){
+      const {crc32,deflateSync}=require('node:zlib'),width=320,height=180;
+      const chunk=(type,data)=>{const size=Buffer.alloc(4),crc=Buffer.alloc(4),payload=Buffer.concat([Buffer.from(type),data]);size.writeUInt32BE(data.length);crc.writeUInt32BE(crc32(payload));return Buffer.concat([size,payload,crc]);};
+      const dimensions=Buffer.alloc(13);dimensions.writeUInt32BE(width);dimensions.writeUInt32BE(height,4);dimensions[8]=8;dimensions[9]=6;
+      const rows=Array.from({length:height},(_,y)=>Buffer.from([0,...Array.from({length:width},(_,x)=>x<width/2?[32,118,205,255]:[35,178,y<height/2?100:145,255]).flat()]));
+      const png=Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',dimensions),chunk('IDAT',deflateSync(Buffer.concat(rows))),chunk('IEND',Buffer.alloc(0))]).toString('base64');
+      fs.writeFileSync(path.join(testRoot,'fixture-image.json'),JSON.stringify({width,height,png}));
+      fs.appendFileSync(path.join(fixtureHome,'config.toml'),'\n[mcp_servers.audit]\ncommand='+JSON.stringify(process.execPath)+'\nargs=['+JSON.stringify(path.join(root,'test/fixtures/tool-audit-mcp.mjs'))+']\nstartup_timeout_sec=10\nenv={APEIRIA_AUDIT_IMAGE='+JSON.stringify(png)+',APEIRIA_AUDIT_WRAPPERS="2"}\n');
+    }
     const fixtureProvider={id:'native-smoke',label:'Native Fixture',type:'responses',enabled:true,baseUrl:'http://127.0.0.1:'+fixtureServer.address().port+'/v1',models:process.argv.includes('--continue-fixture')?['fixture-native-b','fixture-native-a']:['fixture-native-a','fixture-native-b'],modelMetadata:{'fixture-native-a':{displayName:'Fixture Native A',contextWindow:64000,maxOutputTokens:4096,imageInput:true},'fixture-native-b':{displayName:'Fixture Native B',contextWindow:64000,maxOutputTokens:4096,imageInput:true}},reasoning:{'fixture-native-a':'default','fixture-native-b':'default'}};
     if(process.argv.includes('--agents-fixture'))fixtureProvider.reasoning={'fixture-native-a':'low-medium-high','fixture-native-b':'low-medium-high'};
     fs.writeFileSync(path.join(testRoot,'fixture-config.json'),JSON.stringify(fixtureProvider));
