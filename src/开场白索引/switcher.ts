@@ -1,4 +1,5 @@
 import type { GreetingOpeningEntry } from './catalog';
+import { Schema } from '../灯火通明-测试版/schema';
 
 const LAST_VALID_STAT_DATA_KEY = '__踏月寻仙_last_valid_stat_data';
 const LAST_VALID_STAT_DATA_MESSAGE_ID_KEY = '__踏月寻仙_last_valid_stat_data_message_id';
@@ -154,29 +155,31 @@ function clearStaleChatSnapshots(): void {
   }
 }
 
-async function ensureOpeningMvuInitialized(messageId: number, fallbackRawContent: string): Promise<void> {
-  try {
-    await Promise.race([
-      waitGlobalInitialized('Mvu'),
-      new Promise(resolve => window.setTimeout(resolve, 1800)),
-    ]);
-    if (typeof Mvu === 'undefined' || typeof Mvu.parseMessage !== 'function') return;
+async function prepareOpeningMvuData(rawContent: string, savedData: Record<string, any>): Promise<Mvu.MvuData> {
+  await waitGlobalInitialized('Mvu');
+  const activeContent = substitudeMacros(rawContent);
+  const baseData = klona(savedData) as Mvu.MvuData;
+  const initBlocks = [...activeContent.matchAll(/<initvar\b[^>]*>([\s\S]*?)<\/initvar\s*>/gi)];
 
-    const messages = getChatMessages(messageId);
-    const activeContent = String(messages?.[0]?.message || fallbackRawContent || '');
-    if (!activeContent || !/<initvar\b|<UpdateVariable\b/i.test(activeContent)) return;
-
-    const emptyBaseData: Mvu.MvuData = {
-      initialized_lorebooks: {},
-      stat_data: {},
-    };
-    const parsedData = await Mvu.parseMessage(activeContent, emptyBaseData);
-    if (parsedData && typeof parsedData === 'object' && Object.keys(parsedData).length > 0) {
-      await Mvu.replaceMvuData(parsedData, { type: 'message', message_id: messageId });
+  // parseMessage 只执行变量更新指令，开局的 YAML 初始值需要先载入解析基底。
+  if (initBlocks.length > 0) {
+    const initialValues = {};
+    for (const block of initBlocks) {
+      const yaml = block[1].trim().replace(/^```[^\n]*\n([\s\S]*?)\n```\s*$/, '$1');
+      const values = YAML.parse(yaml);
+      if (!values || typeof values !== 'object' || Array.isArray(values)) {
+        throw new Error('开局初始变量必须是 YAML 对象');
+      }
+      _.merge(initialValues, values);
     }
-  } catch (error) {
-    console.warn('[开场白索引] 同步开局初始 MVU 变量时出现非致命异常', error);
+    baseData.stat_data = Schema.parse(initialValues);
+  } else {
+    baseData.stat_data = Schema.parse(baseData.stat_data ?? {});
   }
+  baseData.initialized_lorebooks ??= {};
+  const parsedData = await Mvu.parseMessage(activeContent, baseData);
+  parsedData.stat_data = Schema.parse(parsedData.stat_data);
+  return parsedData;
 }
 
 export interface SwitchOpeningOptions {
@@ -200,12 +203,19 @@ export async function executeSwitchOpening(
   }
 
   const lastMessageId = getLastMessageId();
-  let deletedLaterFloors = false;
   if (typeof lastMessageId === 'number' && lastMessageId > greetingMessage.message_id) {
     if (!options.clearLaterMessages) {
       toastr.warning('当前聊天已有后续推演楼层，请确认清空后再切换开局。');
       return false;
     }
+  }
+
+  // 在刷新舞台及清理后续楼层前完成初始化，避免界面先读到空变量或解析失败后丢失聊天。
+  const swipesData = klona(greetingMessage.swipes_data);
+  swipesData[swipeId] = await prepareOpeningMvuData(greetingMessage.swipes[swipeId], swipesData[swipeId] ?? {});
+
+  let deletedLaterFloors = false;
+  if (typeof lastMessageId === 'number' && lastMessageId > greetingMessage.message_id) {
     const idsToDelete: number[] = [];
     for (let id = greetingMessage.message_id + 1; id <= lastMessageId; id += 1) {
       idsToDelete.push(id);
@@ -225,12 +235,12 @@ export async function executeSwitchOpening(
       {
         message_id: greetingMessage.message_id,
         swipe_id: swipeId,
+        swipes_data: swipesData,
       },
     ],
     { refresh: deletedLaterFloors ? 'all' : 'affected' },
   );
 
-  await ensureOpeningMvuInitialized(greetingMessage.message_id, target.rawContent);
   await eventEmit(tavern_events.MESSAGE_SWIPED, greetingMessage.message_id);
   await eventEmit(tavern_events.MESSAGE_UPDATED, greetingMessage.message_id);
 
