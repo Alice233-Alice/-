@@ -39,6 +39,29 @@ type WithoutEnvelope<T> = T extends unknown ? Omit<T, 'channel' | 'version'> : n
 type ResponsePayload = WithoutEnvelope<PseudoLayerResponse>;
 type ChatRefreshMode = 'none' | 'affected' | 'all';
 
+const syncNativeLastMessageClass = () => {
+  const messages = [...tavernDocument.querySelectorAll<HTMLElement>('#chat > .mes')];
+  messages.forEach((element, index) => {
+    element.classList.toggle('last_mes', index === messages.length - 1);
+  });
+};
+
+// JS-Slash-Runner 的 deleteChatMessages(..., { refresh: 'affected' }) 一次删除多条消息时，
+// 会把被删的后续楼层误判为需要重排并调用 YV(不存在的新索引)，导致抛出 TypeError 且残留空楼层 DOM。
+// 逐条倒序删除可让每次调用仅移除一条尾部/目标楼层 DOM，避免索引错位。
+const deleteChatMessagesSafely = async (messageIds: number[], refresh: ChatRefreshMode = 'affected') => {
+  const sortedDesc = [...new Set(messageIds.filter(id => Number.isInteger(id) && id >= 0))].sort((a, b) => b - a);
+  if (sortedDesc.length === 0) return;
+  if (refresh !== 'affected' || sortedDesc.length === 1) {
+    await deleteChatMessages(sortedDesc, { refresh });
+  } else {
+    for (const messageId of sortedDesc) {
+      await deleteChatMessages([messageId], { refresh: 'affected' });
+    }
+  }
+  if (refresh === 'affected') syncNativeLastMessageClass();
+};
+
 type NativeSwipeMessage = {
   mes?: string;
   send_date?: unknown;
@@ -2289,7 +2312,7 @@ const rollbackNativeGenerationInput = async (generation: ActiveGeneration) => {
   const previousDeletingMessageId = deletingMessageId;
   deletingMessageId = Math.max(...transactionMessageIds);
   try {
-    await deleteChatMessages(transactionMessageIds, { refresh: 'affected' });
+    await deleteChatMessagesSafely(transactionMessageIds, 'affected');
   } finally {
     deletingMessageId = previousDeletingMessageId;
   }
@@ -2515,7 +2538,7 @@ const rollbackDialogueOperation = async (generation: ActiveGeneration) => {
   const previousDeletingMessageId = deletingMessageId;
   deletingMessageId = Math.max(...ids);
   try {
-    await deleteChatMessages(ids, { refresh: 'affected' });
+    await deleteChatMessagesSafely(ids, 'affected');
   } finally {
     deletingMessageId = previousDeletingMessageId;
   }
@@ -2854,12 +2877,7 @@ const beginReroll = async (request: Extract<PseudoLayerRequest, { type: 'reroll'
     if (dependentIds.length > 0) {
       deletingMessageId = Math.max(...dependentIds);
       try {
-        await deleteChatMessages(
-          [...new Set(dependentIds)].sort((left, right) => left - right),
-          {
-            refresh: 'affected',
-          },
-        );
+        await deleteChatMessagesSafely(dependentIds, 'affected');
       } catch (error) {
         send(source, {
           type: 'error',
@@ -3367,7 +3385,7 @@ const deleteLatestTurn = async (
 
   deletingMessageId = Math.max(...sortedMessageIds);
   try {
-    await deleteChatMessages(sortedMessageIds, { refresh: 'affected' });
+    await deleteChatMessagesSafely(sortedMessageIds, 'affected');
     invalidateStageSnapshot();
     selectedMessageId = latestStoryStageId() ?? null;
     selectedHistoryKind = null;
@@ -3445,7 +3463,7 @@ const recoverPendingInput = async (
   const chatId = getCurrentChatId();
   deletingMessageId = Math.max(...removableIds);
   try {
-    await deleteChatMessages(removableIds, { refresh: 'affected' });
+    await deleteChatMessagesSafely(removableIds, 'affected');
     if (getCurrentChatId() !== chatId) throw new Error('撤回期间聊天已经切换。');
     invalidateStageSnapshot();
     selectedMessageId = latestStageId() ?? null;

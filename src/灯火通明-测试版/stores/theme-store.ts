@@ -1,3 +1,4 @@
+import { DEFAULT_GLOW_INTENSITY, clampGlowIntensity } from '../rarity';
 import { getDefaultTheme, getThemeById, isThemeId, themes, type Theme, type ThemeId } from '../themes';
 
 export type ReadingMeasure = 'narrow' | 'standard' | 'wide';
@@ -12,6 +13,7 @@ export interface ReadingPreferences {
   measure: ReadingMeasure;
   measureWidth: number;
   dialogueColors: DialogueColorOverrides;
+  glowIntensity: number;
   reasoningAppearance: ReasoningAppearanceMode;
   showPortraitRail: boolean;
   reduceMotion: boolean;
@@ -30,6 +32,7 @@ const DEFAULT_PREFERENCES: ReadingPreferences = {
   measure: 'standard',
   measureWidth: 76,
   dialogueColors: {},
+  glowIntensity: DEFAULT_GLOW_INTENSITY,
   reasoningAppearance: 'auto',
   showPortraitRail: true,
   reduceMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
@@ -82,6 +85,7 @@ const clampPreferences = (value: Partial<ReadingPreferences>): ReadingPreference
       100,
     ),
     dialogueColors: sanitizeDialogueColors(value.dialogueColors),
+    glowIntensity: clampGlowIntensity(value.glowIntensity),
     reasoningAppearance: ['auto', 'preset', 'theme'].includes(String(value.reasoningAppearance))
       ? (value.reasoningAppearance as ReasoningAppearanceMode)
       : DEFAULT_PREFERENCES.reasoningAppearance,

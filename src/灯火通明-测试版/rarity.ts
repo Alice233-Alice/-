@@ -52,3 +52,18 @@ export function resolveThemeRarityStyle(themeId: ThemeId | string): ThemeRarityS
   if (themeId === 'peachPudding') return 'peach';
   return 'classic';
 }
+
+export const DEFAULT_GLOW_INTENSITY = 100;
+
+export function clampGlowIntensity(value: unknown): number {
+  if (value === '' || value === null || value === undefined || typeof value === 'boolean') {
+    return DEFAULT_GLOW_INTENSITY;
+  }
+  if (typeof value === 'string' && value.trim() === '') {
+    return DEFAULT_GLOW_INTENSITY;
+  }
+  const num = Number(value);
+  if (!Number.isFinite(num)) return DEFAULT_GLOW_INTENSITY;
+  const clamped = Math.min(150, Math.max(0, Math.round(num)));
+  return clamped === 0 ? 0 : clamped;
+}

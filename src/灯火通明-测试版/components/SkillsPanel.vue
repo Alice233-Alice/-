@@ -442,7 +442,7 @@ const filteredSkills = computed(() =>
 
     &.filled {
       background: var(--tier-color);
-      box-shadow: 0 0 8px color-mix(in srgb, var(--tier-color) 38%, transparent);
+      box-shadow: 0 0 8px color-mix(in srgb, var(--tier-color) clamp(0%, calc(38% * var(--glow-scale, 1)), 100%), transparent);
     }
   }
 }
@@ -453,7 +453,7 @@ const filteredSkills = computed(() =>
 
 .skill-strip.rank-tier-immortal .proficiency-pips .pip.filled {
   background: linear-gradient(90deg, var(--tier-immortal), var(--tier-heaven));
-  box-shadow: 0 0 10px color-mix(in srgb, var(--tier-immortal) 42%, transparent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--tier-immortal) clamp(0%, calc(42% * var(--glow-scale, 1)), 100%), transparent);
 }
 
 .empty-hint {

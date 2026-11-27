@@ -5,7 +5,7 @@
     opacity: 0;
   }
   50% {
-    opacity: 0.44;
+    opacity: clamp(0, calc(0.42 * var(--glow-scale, 1)), 0.72);
   }
   82%,
   100% {
@@ -132,18 +132,27 @@
       border-left-width: 3.5px;
       border-left-color: var(--tier-color);
       background:
-        linear-gradient(132deg, color-mix(in srgb, var(--tier-color) 11%, transparent), transparent 48%),
-        radial-gradient(circle at 95% 8%, color-mix(in srgb, var(--tier-color) 13%, transparent), transparent 46%),
+        linear-gradient(
+          132deg,
+          color-mix(in srgb, var(--tier-color) clamp(3%, calc(11% * var(--glow-scale, 1)), 18%), transparent),
+          transparent 48%
+        ),
+        radial-gradient(
+          circle at 95% 8%,
+          color-mix(in srgb, var(--tier-color) clamp(2%, calc(13% * var(--glow-scale, 1)), 22%), transparent),
+          transparent 46%
+        ),
         var(--choice-surface, var(--surface-inset));
       box-shadow:
-        0 4px 16px color-mix(in srgb, var(--tier-color) 10%, transparent),
+        0 4px 14px color-mix(in srgb, var(--stage-shadow) 14%, transparent),
+        0 4px 16px color-mix(in srgb, var(--tier-color) clamp(0%, calc(10% * var(--glow-scale, 1)), 100%), transparent),
         inset 0 1px 0 color-mix(in srgb, var(--tier-color) 28%, var(--paper-highlight));
 
       #{$name-sel} {
         color: color-mix(in srgb, var(--tier-earth) 26%, #ffffff);
         text-shadow:
           0 1px 2px rgba(0, 0, 0, 0.68),
-          0 0 12px color-mix(in srgb, var(--tier-earth) 30%, transparent);
+          0 0 12px color-mix(in srgb, var(--tier-earth) clamp(0%, calc(30% * var(--glow-scale, 1)), 100%), transparent);
       }
 
       #{$emblem-sel} {
@@ -152,7 +161,7 @@
           radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--tier-color) 26%, transparent), transparent 72%),
           color-mix(in srgb, var(--tier-color) 13%, var(--surface-raised));
         box-shadow:
-          0 0 12px color-mix(in srgb, var(--tier-color) 24%, transparent),
+          0 0 12px color-mix(in srgb, var(--tier-color) clamp(0%, calc(24% * var(--glow-scale, 1)), 100%), transparent),
           inset 0 1px 0 color-mix(in srgb, var(--tier-color) 36%, var(--paper-highlight));
       }
 
@@ -164,7 +173,7 @@
           color-mix(in srgb, var(--tier-color) 9%, transparent)
         );
         box-shadow:
-          0 1px 6px color-mix(in srgb, var(--tier-color) 16%, transparent),
+          0 1px 6px color-mix(in srgb, var(--tier-color) clamp(0%, calc(16% * var(--glow-scale, 1)), 100%), transparent),
           inset 0 1px 0 color-mix(in srgb, var(--tier-color) 24%, transparent);
       }
     }
@@ -176,12 +185,21 @@
       border-left-width: 4px;
       border-left-color: var(--tier-color);
       background:
-        radial-gradient(circle at 94% 6%, color-mix(in srgb, var(--tier-color) 13%, transparent), transparent 46%),
-        linear-gradient(122deg, color-mix(in srgb, var(--tier-color) 11%, transparent), transparent 58%),
+        radial-gradient(
+          circle at 94% 6%,
+          color-mix(in srgb, var(--tier-color) clamp(2%, calc(13% * var(--glow-scale, 1)), 22%), transparent),
+          transparent 46%
+        ),
+        linear-gradient(
+          122deg,
+          color-mix(in srgb, var(--tier-color) clamp(3%, calc(11% * var(--glow-scale, 1)), 18%), transparent),
+          transparent 58%
+        ),
         var(--choice-surface, var(--surface-inset));
       box-shadow:
-        0 6px 20px color-mix(in srgb, var(--tier-color) 16%, transparent),
-        0 0 18px color-mix(in srgb, var(--tier-color) 20%, transparent),
+        0 4px 14px color-mix(in srgb, var(--stage-shadow) 14%, transparent),
+        0 6px 20px color-mix(in srgb, var(--tier-color) clamp(0%, calc(16% * var(--glow-scale, 1)), 100%), transparent),
+        0 0 18px color-mix(in srgb, var(--tier-color) clamp(0%, calc(20% * var(--glow-scale, 1)), 100%), transparent),
         inset 0 0 0 1px color-mix(in srgb, var(--tier-color) 24%, transparent),
         inset 0 1px 0 color-mix(in srgb, var(--tier-color) 48%, var(--paper-highlight));
       outline: 1px solid color-mix(in srgb, var(--tier-color) 36%, transparent);
@@ -199,7 +217,7 @@
           color-mix(in srgb, var(--tier-color) 16%, rgba(255, 255, 255, 0.2)) 50%,
           transparent 72%
         );
-        opacity: 0.34;
+        opacity: clamp(0, calc(0.32 * var(--glow-scale, 1)), 0.56);
         transform: translateX(-65%);
         transition:
           transform 520ms ease,
@@ -207,7 +225,7 @@
       }
 
       &:hover::after {
-        opacity: 0.72;
+        opacity: clamp(0, calc(0.68 * var(--glow-scale, 1)), 0.92);
         transform: translateX(65%);
       }
 
@@ -220,7 +238,7 @@
         );
         box-shadow:
           0 0 0 1px color-mix(in srgb, var(--tier-color) 24%, transparent),
-          0 0 14px color-mix(in srgb, var(--tier-color) 28%, transparent),
+          0 0 14px color-mix(in srgb, var(--tier-color) clamp(0%, calc(28% * var(--glow-scale, 1)), 100%), transparent),
           inset 0 1px 0 color-mix(in srgb, var(--tier-color) 58%, #fff);
       }
 
@@ -228,7 +246,7 @@
         color: color-mix(in srgb, var(--tier-heaven) 42%, #ffffff);
         text-shadow:
           0 1px 2px rgba(0, 0, 0, 0.75),
-          0 0 14px color-mix(in srgb, var(--tier-heaven) 36%, transparent);
+          0 0 14px color-mix(in srgb, var(--tier-heaven) clamp(0%, calc(36% * var(--glow-scale, 1)), 100%), transparent);
       }
 
       #{$rank-sel} {
@@ -239,7 +257,7 @@
           color-mix(in srgb, var(--tier-color) 10%, transparent)
         );
         box-shadow:
-          0 2px 8px color-mix(in srgb, var(--tier-color) 20%, transparent),
+          0 2px 8px color-mix(in srgb, var(--tier-color) clamp(0%, calc(20% * var(--glow-scale, 1)), 100%), transparent),
           inset 0 1px 0 color-mix(in srgb, var(--tier-color) 40%, #fff);
       }
     }
@@ -250,9 +268,21 @@
       border: 2px solid transparent;
       padding-left: 18px;
       background:
-        radial-gradient(circle at 92% 8%, color-mix(in srgb, var(--tier-immortal) 13%, transparent), transparent 46%),
-        radial-gradient(circle at 12% 94%, color-mix(in srgb, var(--tier-earth) 11%, transparent), transparent 48%),
-        linear-gradient(122deg, color-mix(in srgb, var(--tier-heaven) 9%, transparent), transparent 56%),
+        radial-gradient(
+          circle at 92% 8%,
+          color-mix(in srgb, var(--tier-immortal) clamp(2%, calc(13% * var(--glow-scale, 1)), 22%), transparent),
+          transparent 46%
+        ),
+        radial-gradient(
+          circle at 12% 94%,
+          color-mix(in srgb, var(--tier-earth) clamp(2%, calc(11% * var(--glow-scale, 1)), 20%), transparent),
+          transparent 48%
+        ),
+        linear-gradient(
+          122deg,
+          color-mix(in srgb, var(--tier-heaven) clamp(2%, calc(9% * var(--glow-scale, 1)), 16%), transparent),
+          transparent 56%
+        ),
         linear-gradient(var(--surface, var(--choice-surface)), var(--surface, var(--choice-surface))),
         linear-gradient(125deg, var(--tier-immortal), var(--tier-heaven), var(--tier-earth), var(--tier-immortal));
       background-clip: padding-box, padding-box, padding-box, padding-box, border-box;
@@ -260,8 +290,9 @@
       background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 240% 240%;
       background-position: 0% 0%, 0% 0%, 0% 0%, 0% 0%, 0% 50%;
       box-shadow:
-        0 8px 24px color-mix(in srgb, var(--tier-immortal) 18%, transparent),
-        0 2px 12px color-mix(in srgb, var(--tier-heaven) 14%, transparent),
+        0 4px 14px color-mix(in srgb, var(--stage-shadow) 14%, transparent),
+        0 8px 24px color-mix(in srgb, var(--tier-immortal) clamp(0%, calc(18% * var(--glow-scale, 1)), 100%), transparent),
+        0 2px 12px color-mix(in srgb, var(--tier-heaven) clamp(0%, calc(14% * var(--glow-scale, 1)), 100%), transparent),
         inset 0 0 0 1px color-mix(in srgb, var(--tier-heaven) 22%, transparent),
         inset 0 1px 0 color-mix(in srgb, var(--tier-heaven) 42%, var(--paper-highlight));
       outline: 1px solid color-mix(in srgb, var(--tier-heaven) 40%, transparent);
@@ -277,6 +308,7 @@
         width: 4px;
         pointer-events: none;
         background: linear-gradient(180deg, var(--tier-immortal), var(--tier-heaven), var(--tier-earth));
+        box-shadow: 0 0 10px color-mix(in srgb, var(--tier-immortal) clamp(0%, calc(36% * var(--glow-scale, 1)), 60%), transparent);
       }
 
       &::after {
@@ -292,7 +324,7 @@
           color-mix(in srgb, var(--tier-immortal) 14%, rgba(255, 255, 255, 0.16)) 56%,
           transparent 74%
         );
-        opacity: 0.44;
+        opacity: clamp(0, calc(0.42 * var(--glow-scale, 1)), 0.72);
         transform: translateX(-115%);
         animation: rarityImmortalFlow 7s ease-in-out infinite;
       }
@@ -311,7 +343,7 @@
         background-origin: padding-box, padding-box, border-box;
         color: color-mix(in srgb, var(--tier-heaven) 46%, var(--tier-immortal));
         box-shadow:
-          0 0 16px color-mix(in srgb, var(--tier-immortal) 28%, transparent),
+          0 0 16px color-mix(in srgb, var(--tier-immortal) clamp(0%, calc(28% * var(--glow-scale, 1)), 100%), transparent),
           inset 0 1px 0 rgba(255, 255, 255, 0.34);
       }
 
@@ -319,8 +351,8 @@
         color: color-mix(in srgb, var(--tier-immortal) 28%, #fff8fa);
         text-shadow:
           0 1px 2px rgba(0, 0, 0, 0.78),
-          0 0 14px color-mix(in srgb, var(--tier-immortal) 42%, transparent),
-          0 0 24px color-mix(in srgb, var(--tier-heaven) 22%, transparent);
+          0 0 14px color-mix(in srgb, var(--tier-immortal) clamp(0%, calc(42% * var(--glow-scale, 1)), 100%), transparent),
+          0 0 24px color-mix(in srgb, var(--tier-heaven) clamp(0%, calc(22% * var(--glow-scale, 1)), 100%), transparent);
       }
 
       #{$rank-sel} {
@@ -333,7 +365,7 @@
         );
         color: color-mix(in srgb, var(--tier-color) 70%, #ffffff);
         box-shadow:
-          0 2px 10px color-mix(in srgb, var(--tier-immortal) 22%, transparent),
+          0 2px 10px color-mix(in srgb, var(--tier-immortal) clamp(0%, calc(22% * var(--glow-scale, 1)), 100%), transparent),
           inset 0 1px 0 rgba(255, 255, 255, 0.35);
       }
     }
@@ -373,7 +405,7 @@
           linear-gradient(var(--surface, var(--choice-surface)), var(--surface, var(--choice-surface)));
         box-shadow:
           0 10px 26px rgba(4, 8, 24, 0.42),
-          0 0 18px rgba(184, 140, 255, 0.2),
+          0 0 18px color-mix(in srgb, #b88cff clamp(0%, calc(20% * var(--glow-scale, 1)), 100%), transparent),
           inset 0 1px 0 rgba(232, 216, 255, 0.36),
           inset 0 0 0 1px rgba(184, 140, 255, 0.24);
         outline: 1px solid rgba(184, 140, 255, 0.3);
@@ -388,7 +420,7 @@
           linear-gradient(var(--surface, var(--choice-surface)), var(--surface, var(--choice-surface)));
         box-shadow:
           0 12px 28px rgba(4, 8, 24, 0.45),
-          0 0 20px rgba(255, 209, 102, 0.22),
+          0 0 20px color-mix(in srgb, #ffd166 clamp(0%, calc(22% * var(--glow-scale, 1)), 100%), transparent),
           inset 0 2px 0 rgba(255, 224, 140, 0.62),
           inset 0 0 0 1px rgba(255, 209, 102, 0.28);
         outline: 1px solid rgba(255, 209, 102, 0.34);
@@ -411,7 +443,7 @@
         background-size: 100% 100%, 100% 100%, 240% 240%;
         box-shadow:
           0 12px 28px rgba(4, 8, 24, 0.48),
-          0 0 18px color-mix(in srgb, var(--tier-immortal) 22%, transparent),
+          0 0 18px color-mix(in srgb, var(--tier-immortal) clamp(0%, calc(22% * var(--glow-scale, 1)), 100%), transparent),
           inset 0 0 0 1px rgba(214, 246, 255, 0.22),
           inset 0 1px 0 rgba(214, 246, 255, 0.34);
         outline: 1px solid rgba(214, 246, 255, 0.34);
@@ -423,7 +455,7 @@
           border-radius: 7px;
           box-shadow:
             0 0 0 1px color-mix(in srgb, var(--tier-color) 24%, rgba(214, 246, 255, 0.2)),
-            0 0 14px color-mix(in srgb, var(--tier-color) 28%, transparent),
+            0 0 14px color-mix(in srgb, var(--tier-color) clamp(0%, calc(28% * var(--glow-scale, 1)), 100%), transparent),
             inset 0 1px 0 rgba(214, 246, 255, 0.36);
         }
 
@@ -431,8 +463,8 @@
           backdrop-filter: blur(6px);
           border-radius: 999px;
           box-shadow:
-            0 0 10px color-mix(in srgb, var(--tier-color) 24%, transparent),
-            inset 0 0 8px color-mix(in srgb, var(--tier-color) 12%, transparent);
+            0 0 10px color-mix(in srgb, var(--tier-color) clamp(0%, calc(24% * var(--glow-scale, 1)), 100%), transparent),
+            inset 0 0 8px color-mix(in srgb, var(--tier-color) clamp(0%, calc(12% * var(--glow-scale, 1)), 100%), transparent);
         }
       }
     }
@@ -472,8 +504,16 @@
       &:is(.tier-immortal, .rank-tier-immortal) {
         background:
           repeating-linear-gradient(135deg, transparent 0 14px, rgba(255, 210, 117, 0.04) 14px 15px),
-          radial-gradient(circle at 92% 8%, rgba(255, 92, 138, 0.13), transparent 46%),
-          linear-gradient(125deg, rgba(197, 143, 255, 0.1), transparent 55%),
+          radial-gradient(
+            circle at 92% 8%,
+            color-mix(in srgb, #ff5c8a clamp(2%, calc(13% * var(--glow-scale, 1)), 22%), transparent),
+            transparent 46%
+          ),
+          linear-gradient(
+            125deg,
+            color-mix(in srgb, #c58fff clamp(2%, calc(10% * var(--glow-scale, 1)), 18%), transparent),
+            transparent 55%
+          ),
           linear-gradient(var(--surface, var(--choice-surface)), var(--surface, var(--choice-surface))),
           linear-gradient(125deg, var(--tier-immortal), var(--tier-heaven), var(--tier-earth), var(--tier-immortal));
         background-clip: padding-box, padding-box, padding-box, padding-box, border-box;
@@ -515,7 +555,8 @@
 
       &:is(.tier-earth, .rank-tier-earth) {
         box-shadow:
-          0 5px 18px color-mix(in srgb, var(--tier-color) 12%, transparent),
+          0 4px 14px color-mix(in srgb, var(--stage-shadow) 14%, transparent),
+          0 5px 18px color-mix(in srgb, var(--tier-color) clamp(0%, calc(12% * var(--glow-scale, 1)), 100%), transparent),
           inset 0 0 0 1px color-mix(in srgb, var(--tier-color) 24%, transparent),
           inset 0 1px 0 color-mix(in srgb, var(--tier-color) 36%, var(--paper-highlight));
         outline: 1px solid color-mix(in srgb, var(--tier-color) 36%, transparent);
@@ -524,8 +565,9 @@
 
       &:is(.tier-heaven, .rank-tier-heaven) {
         box-shadow:
-          0 6px 20px color-mix(in srgb, var(--tier-color) 16%, transparent),
-          0 0 18px color-mix(in srgb, var(--tier-color) 22%, transparent),
+          0 4px 14px color-mix(in srgb, var(--stage-shadow) 14%, transparent),
+          0 6px 20px color-mix(in srgb, var(--tier-color) clamp(0%, calc(16% * var(--glow-scale, 1)), 100%), transparent),
+          0 0 18px color-mix(in srgb, var(--tier-color) clamp(0%, calc(22% * var(--glow-scale, 1)), 100%), transparent),
           inset 0 0 0 1px color-mix(in srgb, var(--tier-color) 28%, transparent),
           inset 0 1px 0 color-mix(in srgb, var(--tier-color) 46%, var(--paper-highlight));
         outline: 1px solid color-mix(in srgb, var(--tier-color) 44%, transparent);
@@ -642,8 +684,9 @@
         border-left-width: 4px;
         border-left-color: color-mix(in srgb, var(--tier-color) 74%, #f3b8c8);
         box-shadow:
+          0 4px 12px color-mix(in srgb, var(--stage-shadow) 10%, transparent),
           inset 0 0 0 3px rgba(255, 255, 255, 0.92),
-          0 6px 18px color-mix(in srgb, var(--tier-color) 14%, transparent);
+          0 6px 18px color-mix(in srgb, var(--tier-color) clamp(0%, calc(14% * var(--glow-scale, 1)), 100%), transparent);
         outline: 1.5px dashed color-mix(in srgb, var(--tier-color) 48%, transparent);
         outline-offset: -7px;
       }
@@ -651,8 +694,16 @@
       &:is(.tier-immortal, .rank-tier-immortal) {
         border: 2px solid transparent;
         background:
-          radial-gradient(circle at 90% 10%, rgba(255, 118, 162, 0.12), transparent 44%),
-          radial-gradient(circle at 12% 90%, rgba(255, 206, 112, 0.12), transparent 46%),
+          radial-gradient(
+            circle at 90% 10%,
+            color-mix(in srgb, #ff76a2 clamp(2%, calc(12% * var(--glow-scale, 1)), 20%), transparent),
+            transparent 44%
+          ),
+          radial-gradient(
+            circle at 12% 90%,
+            color-mix(in srgb, #ffce70 clamp(2%, calc(12% * var(--glow-scale, 1)), 20%), transparent),
+            transparent 46%
+          ),
           linear-gradient(125deg, rgba(255, 168, 196, 0.09), transparent 58%),
           linear-gradient(var(--surface, var(--choice-surface)), var(--surface, var(--choice-surface))),
           linear-gradient(125deg, #ff6b9d, #ffaa78, #ffd666, #ff85b3, #ff6b9d);
@@ -660,9 +711,10 @@
         background-origin: padding-box, padding-box, padding-box, padding-box, border-box;
         background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 240% 240%;
         box-shadow:
+          0 4px 14px color-mix(in srgb, var(--stage-shadow) 10%, transparent),
           inset 0 0 0 3px rgba(255, 255, 255, 0.94),
-          0 8px 24px rgba(255, 107, 157, 0.2),
-          0 2px 10px rgba(255, 190, 112, 0.18);
+          0 8px 24px color-mix(in srgb, #ff6b9d clamp(0%, calc(20% * var(--glow-scale, 1)), 100%), transparent),
+          0 2px 10px color-mix(in srgb, #ffbe70 clamp(0%, calc(18% * var(--glow-scale, 1)), 100%), transparent);
         outline: 1.5px dashed rgba(230, 69, 122, 0.52);
         outline-offset: -7px;
 
@@ -679,7 +731,7 @@
           color-mix(in srgb, var(--tier-color) 14%, #fffaf7);
         box-shadow:
           inset 0 2px 0 rgba(255, 255, 255, 0.88),
-          0 4px 10px color-mix(in srgb, var(--tier-color) 22%, transparent);
+          0 4px 10px color-mix(in srgb, var(--tier-color) clamp(4%, calc(22% * var(--glow-scale, 1)), 100%), transparent);
       }
 
       #{$rank-sel} {
@@ -687,7 +739,7 @@
         background: color-mix(in srgb, var(--tier-color) 14%, #fff);
         box-shadow:
           0 0 0 1px color-mix(in srgb, var(--tier-color) 32%, transparent),
-          0 3px 8px color-mix(in srgb, var(--tier-color) 16%, transparent);
+          0 3px 8px color-mix(in srgb, var(--tier-color) clamp(4%, calc(16% * var(--glow-scale, 1)), 100%), transparent);
       }
 
       &:is(.tier-earth, .rank-tier-earth, .tier-heaven, .rank-tier-heaven, .tier-immortal, .rank-tier-immortal) {
@@ -748,7 +800,7 @@
         &::after {
           animation: none;
           transform: translateX(0);
-          opacity: 0.22;
+          opacity: clamp(0, calc(0.22 * var(--glow-scale, 1)), 0.42);
         }
       }
     }
@@ -766,7 +818,7 @@
         &::after {
           animation: none;
           transform: translateX(0);
-          opacity: 0.22;
+          opacity: clamp(0, calc(0.22 * var(--glow-scale, 1)), 0.42);
         }
       }
     }

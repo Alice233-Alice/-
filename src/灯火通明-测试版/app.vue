@@ -416,6 +416,7 @@ const themeStyles = computed(() => {
     '--reading-font-size': `${themeStore.preferences.fontSize}px`,
     '--reading-line-height': String(themeStore.preferences.lineHeight),
     '--reading-measure': `${themeStore.preferences.measureWidth}%`,
+    '--glow-scale': String(themeStore.preferences.glowIntensity / 100),
   };
 });
 
@@ -856,13 +857,15 @@ onBeforeUnmount(() => {
 .cultivation-status[data-theme='lantern'] :deep(.tab-btn.active) {
   border-color: color-mix(in srgb, var(--gold) 28%, transparent);
   box-shadow:
-    inset 0 8px 20px color-mix(in srgb, var(--gold) 11%, transparent),
-    0 0 14px color-mix(in srgb, var(--gold) 5%, transparent);
+    inset 0 calc(8px * var(--glow-scale, 1)) calc(20px * var(--glow-scale, 1))
+      color-mix(in srgb, var(--gold) calc(11% * var(--glow-scale, 1)), transparent),
+    0 0 calc(14px * var(--glow-scale, 1)) color-mix(in srgb, var(--gold) calc(5% * var(--glow-scale, 1)), transparent);
 }
 .cultivation-status[data-theme='lantern'] :deep(.primary-command:not(.stop)) {
   box-shadow:
-    inset 0 0 14px color-mix(in srgb, var(--gold) 10%, transparent),
-    0 0 12px color-mix(in srgb, var(--gold) 6%, transparent);
+    inset 0 0 calc(14px * var(--glow-scale, 1))
+      color-mix(in srgb, var(--gold) calc(10% * var(--glow-scale, 1)), transparent),
+    0 0 calc(12px * var(--glow-scale, 1)) color-mix(in srgb, var(--gold) calc(6% * var(--glow-scale, 1)), transparent);
 }
 .cultivation-status[data-theme='duskInk'] .frame-overlay {
   opacity: 0.34;
@@ -962,7 +965,7 @@ onBeforeUnmount(() => {
   box-shadow:
     0 12px 28px rgba(4, 8, 24, 0.38),
     inset 0 1px 0 rgba(214, 246, 255, 0.2),
-    inset 0 0 24px rgba(92, 225, 230, 0.04);
+    inset 0 0 calc(24px * var(--glow-scale, 1)) rgba(92, 225, 230, calc(0.04 * var(--glow-scale, 1)));
 }
 .cultivation-status[data-theme='velvetOpera'] {
   border-color: rgba(232, 74, 111, 0.4);
@@ -982,13 +985,15 @@ onBeforeUnmount(() => {
   border-color: rgba(232, 74, 111, 0.44);
   box-shadow:
     inset 0 1px 0 rgba(237, 208, 157, 0.18),
-    inset 0 -8px 18px rgba(232, 74, 111, 0.14);
+    inset 0 calc(-8px * var(--glow-scale, 1)) calc(18px * var(--glow-scale, 1))
+      rgba(232, 74, 111, calc(0.14 * var(--glow-scale, 1)));
 }
 .cultivation-status[data-theme='velvetOpera'] :deep(.primary-command:not(.stop)) {
   border-color: rgba(237, 208, 157, 0.48);
   box-shadow:
     inset 0 1px 0 rgba(237, 208, 157, 0.2),
-    0 4px 14px rgba(232, 74, 111, 0.16);
+    0 calc(4px * var(--glow-scale, 1)) calc(14px * var(--glow-scale, 1))
+      rgba(232, 74, 111, calc(0.16 * var(--glow-scale, 1)));
 }
 .cultivation-status[data-theme='velvetOpera']
   :deep(

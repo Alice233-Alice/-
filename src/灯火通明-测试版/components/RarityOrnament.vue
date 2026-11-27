@@ -582,19 +582,20 @@ const activeCorners = computed(() =>
   height: 2px;
   width: clamp(44px, 22%, 108px);
   border-radius: 999px;
+  opacity: clamp(0.32, calc(0.32 + 0.68 * var(--glow-scale, 1)), 1);
 
   &.is-top-left {
     top: 0;
     left: 22px;
     background: linear-gradient(90deg, var(--tier-color), color-mix(in srgb, var(--tier-color) 45%, #ffffff) 42%, transparent);
-    box-shadow: 0 0 8px color-mix(in srgb, var(--tier-color) 55%, transparent);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--tier-color) clamp(0%, calc(55% * var(--glow-scale, 1)), 100%), transparent);
   }
 
   &.is-bottom-right {
     bottom: 0;
     right: 22px;
     background: linear-gradient(270deg, var(--tier-color), color-mix(in srgb, var(--tier-color) 45%, #ffffff) 42%, transparent);
-    box-shadow: 0 0 8px color-mix(in srgb, var(--tier-color) 55%, transparent);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--tier-color) clamp(0%, calc(55% * var(--glow-scale, 1)), 100%), transparent);
   }
 }
 

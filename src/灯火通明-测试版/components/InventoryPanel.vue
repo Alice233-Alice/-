@@ -251,12 +251,12 @@ watch(
     box-shadow:
       0 10px 24px rgba(4, 8, 24, 0.36),
       inset 0 1px 0 rgba(214, 246, 255, 0.24),
-      inset 0 0 18px color-mix(in srgb, var(--stone-color) 10%, transparent);
+      inset 0 0 18px color-mix(in srgb, var(--stone-color) clamp(0%, calc(10% * var(--glow-scale, 1)), 100%), transparent);
 
     .spirit-stone-emblem {
       border-color: color-mix(in srgb, var(--stone-color) 48%, rgba(214, 246, 255, 0.4));
       box-shadow:
-        0 0 12px color-mix(in srgb, var(--stone-color) 28%, transparent),
+        0 0 12px color-mix(in srgb, var(--stone-color) clamp(0%, calc(28% * var(--glow-scale, 1)), 100%), transparent),
         inset 0 1px 0 rgba(255, 255, 255, 0.36);
     }
   }
@@ -581,7 +581,7 @@ watch(
   font-weight: 600;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 0 20px color-mix(in srgb, var(--stone-color) 18%, transparent);
+  text-shadow: 0 0 20px color-mix(in srgb, var(--stone-color) clamp(0%, calc(18% * var(--glow-scale, 1)), 100%), transparent);
   overflow-wrap: anywhere;
 }
 
