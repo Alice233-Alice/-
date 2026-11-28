@@ -5,11 +5,18 @@ const PRIMARY_BODY_TAGS = [
   '正文',
   'narrative',
   'story',
+  'game',
   'main_text',
   'text_output',
   'response',
   'answer',
   'final',
+  'prose',
+  'novel',
+  'main_story',
+  'scene',
+  'chapter',
+  'output',
 ] as const;
 
 const CHOICE_BLOCK_TAGS = [
@@ -27,14 +34,45 @@ const CHOICE_BLOCK_TAGS = [
   '行动选项',
 ] as const;
 
-const STRUCTURAL_TAGS = [
-  'visual_cards',
-  ...CHOICE_BLOCK_TAGS,
+const COMMENTARY_TAGS = [
+  'comment',
   'aftertalk',
   'afterword',
   'twin_aftertalk',
-  'ooc',
   'tucao',
+  'whisper',
+  'author_note',
+  'authors_note',
+  'ps',
+  'postscript',
+  'aside',
+  'theater',
+  'small_theater',
+  'mini_theater',
+  '悄悄话',
+  '碎碎念',
+  '作者的话',
+  '小剧场',
+] as const;
+
+const STANDALONE_SUMMARY_TAGS = [
+  'recap',
+  'plot_summary',
+  'chapter_summary',
+  'digest',
+  'memo',
+  '剧情摘要',
+  '本章总结',
+  '剧情总结',
+  '场记',
+] as const;
+
+const STRUCTURAL_TAGS = [
+  'visual_cards',
+  ...CHOICE_BLOCK_TAGS,
+  ...COMMENTARY_TAGS,
+  ...STANDALONE_SUMMARY_TAGS,
+  'ooc',
   'current_event',
   'progress',
   'advice',
@@ -70,18 +108,45 @@ const DIALOGUE_BODY_TAGS = ['正文', 'dialogue', 'reply', 'speech', 'response']
 const DIALOGUE_STATE_TAGS = ['会话状态', 'dialogue_state', 'conversation_state'] as const;
 const DIALOGUE_TAGS = [...DIALOGUE_REACTION_TAGS, ...DIALOGUE_BODY_TAGS, ...DIALOGUE_STATE_TAGS] as const;
 
-const REASONING_TAG_NAME_SOURCE =
-  'think(?:ing)?|planning|konatan_planning~?|reasoning|thought|reflection|inner[_-]?monologue|internal[_-]?monologue|chain[_-]?of[_-]?thought|scratchpad|cot|think_?fox~?|思考|思维链|推理';
+const REASONING_TAG_ROOT_SOURCE =
+  'think(?:ing)?|plan(?:ning)?|thoughts?|reason(?:ing)?|reflect(?:ion)?|monologue|scratchpad|cot|draft|brainstorm|deduc(?:tion)?|report';
+const REASONING_TAG_NAME_SOURCE = `(?:(?:[a-z0-9]+[_-])*(?:${REASONING_TAG_ROOT_SOURCE})(?:[_-][a-z0-9]+)*~?|think_?(?:fox|nya)~?|report_?nya~?|(?:inner|internal)[_-]?monologue|chain[_-]?of[_-]?thought|思考|思维链|推理|推演|构思|草稿|分析|内心独白)`;
+const REASONING_BRIDGE_COMMENT_SOURCE = `(?:[ \\t\\r\\n]*<!--\\s*(?:<\\/(?:${REASONING_TAG_NAME_SOURCE})\\s*>)?\\s*-->)`;
+const REASONING_TRAILING_PARTIAL_BRIDGE_SOURCE = `(?:[ \\t\\r\\n]*<!--(?:\\s*(?:<\\/?[a-z0-9_~-]*(?:\\s*>)?)?\\s*-{0,2})?$|[ \\t\\r\\n]*<!-?$)`;
+const REASONING_CLOSE_TAIL_SOURCE = `${REASONING_BRIDGE_COMMENT_SOURCE}*(?:${REASONING_TRAILING_PARTIAL_BRIDGE_SOURCE})?`;
 const REASONING_OPEN_PATTERN = new RegExp(`<(?:${REASONING_TAG_NAME_SOURCE})(?=[\\s>])[^>]*>`, 'gi');
-const REASONING_CLOSE_PATTERN = new RegExp(`<\\/(?:${REASONING_TAG_NAME_SOURCE})\\s*>`, 'gi');
+const REASONING_CLOSE_PATTERN = new RegExp(
+  `(?:<!--\\s*<\\/(?:${REASONING_TAG_NAME_SOURCE})\\s*>\\s*-->|<\\/(?:${REASONING_TAG_NAME_SOURCE})\\s*>)${REASONING_CLOSE_TAIL_SOURCE}`,
+  'gi',
+);
 const REASONING_BLOCK_PATTERN = new RegExp(
-  `<(?:${REASONING_TAG_NAME_SOURCE})(?=[\\s>])[^>]*>([\\s\\S]*?)(<\\/(?:${REASONING_TAG_NAME_SOURCE})\\s*>|$)`,
+  `<(${REASONING_TAG_NAME_SOURCE})(?=[\\s>])[^>]*>([\\s\\S]*?)(<\\/\\1\\s*>${REASONING_CLOSE_TAIL_SOURCE}|$)`,
   'gi',
 );
 const REASONING_CLOSED_BLOCK_PATTERN = new RegExp(
-  `<(?:${REASONING_TAG_NAME_SOURCE})(?=[\\s>])[^>]*>[\\s\\S]*?<\\/(?:${REASONING_TAG_NAME_SOURCE})\\s*>`,
+  `<(${REASONING_TAG_NAME_SOURCE})(?=[\\s>])[^>]*>[\\s\\S]*?<\\/\\1\\s*>${REASONING_CLOSE_TAIL_SOURCE}`,
   'gi',
 );
+const REASONING_BRIDGE_COMMENT_STRIP_PATTERN = new RegExp('<!--\\s*(?:<\\/[^>]+>)?\\s*-->', 'gi');
+const REASONING_TRAILING_PARTIAL_BRIDGE_PATTERN = new RegExp(REASONING_TRAILING_PARTIAL_BRIDGE_SOURCE, 'i');
+const LEADING_COMMENT_CLOSE_PATTERN = new RegExp('^[ \\t\\r\\n]*-->');
+const LEADING_HTML_COMMENT_MARKERS_PATTERN = new RegExp('^(?:\\s*(?:<!--|-->))+', 'g');
+const TRAILING_HTML_COMMENT_MARKERS_PATTERN = new RegExp('(?:\\s*(?:<!--|-->))+$', 'g');
+const ZERO_WIDTH_SPACE_PATTERN = /(?:\u200B|&#8203;|&#x0*200b;)/gi;
+
+const decodeCommonHtmlEntities = (value: string) =>
+  value
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&amp;/gi, '&');
+
+const stripLeadingBridgeRemnants = (value: string) =>
+  value
+    .replace(new RegExp(`^${REASONING_BRIDGE_COMMENT_SOURCE}+`, 'i'), '')
+    .replace(REASONING_TRAILING_PARTIAL_BRIDGE_PATTERN, '')
+    .replace(LEADING_COMMENT_CLOSE_PATTERN, '');
 const BODY_TAG_NAME_SOURCE = PRIMARY_BODY_TAGS.map(escapeRegExp).join('|');
 const STRUCTURAL_TAG_NAME_SOURCE = STRUCTURAL_TAGS.map(escapeRegExp).join('|');
 const REASONING_FALLBACK_BOUNDARY = new RegExp(
@@ -125,6 +190,29 @@ const REASONING_BODY_AFTER_CLOSE_PATTERN = new RegExp(
   `^\\s*(?:#{1,6}\\s*(?:正文|content|narrative|story|response|answer|final)\\s*)?${REASONING_FALLBACK_BOUNDARY.source}`,
   'i',
 );
+const STANDARD_HTML_TAG_PATTERN =
+  /^(?:div|p|span|blockquote|details|summary|style|script|img|table|ul|ol|li|a|em|strong|b|i|u|s|q|ruby|rt|rp|pre|code|section|article|header|footer|aside|main|nav|figure|figcaption|h[1-6]|br|hr)$/i;
+const NON_REASONING_CUSTOM_TAGS = new Set(
+  [...PRIMARY_BODY_TAGS, ...STRUCTURAL_TAGS, ...DIALOGUE_TAGS].map(tag => tag.toLowerCase()),
+);
+const TOPOLOGICAL_REASONING_PREFIX_PATTERN = new RegExp(
+  `^\\s*<([a-z][a-z0-9_-]{1,31}~?|[\\u4e00-\\u9fa5]{2,12})>([\\s\\S]*?)<\\/\\1\\s*>${REASONING_BRIDGE_COMMENT_SOURCE}*`,
+  'i',
+);
+const EXPLICIT_BODY_START_PATTERN = new RegExp(`^\\s*<(?:${BODY_TAG_NAME_SOURCE})(?=[\\s/>])`, 'i');
+
+// Conservative fallback for unknown preset reasoning tags: only accept a closed
+// leading custom XML tag immediately followed by an explicit primary body tag.
+const findTopologicalReasoningPrefix = (text: string) => {
+  const match = TOPOLOGICAL_REASONING_PREFIX_PATTERN.exec(text);
+  if (!match) return null;
+  const tag = match[1].toLowerCase();
+  if (STANDARD_HTML_TAG_PATTERN.test(tag) || NON_REASONING_CUSTOM_TAGS.has(tag)) return null;
+  const end = match[0].length;
+  if (!EXPLICIT_BODY_START_PATTERN.test(text.slice(end))) return null;
+  const cleaned = sanitizeReasoningText(match[2]);
+  return cleaned ? { text: cleaned, source: match[0].trim(), end } : null;
+};
 
 // Some presets end an untagged reasoning prefix with a handoff sentence.
 // Only accept it immediately before the real body (or at the live stream's end).
@@ -172,11 +260,12 @@ const stripReasoningPrefix = (text: string) => {
   const analysisPrefix = REASONING_ANALYSIS_PREFIX_PATTERN.exec(text);
   if (analysisPrefix?.[3]) delimitedPrefixEnd = Math.max(delimitedPrefixEnd, analysisPrefix[0].length);
 
+  const searchable = maskMarkdownCode(text);
   REASONING_CLOSE_PATTERN.lastIndex = 0;
   let lastClosingEnd = -1;
   let lastClosingStart = -1;
   let closingMatch: RegExpExecArray | null;
-  while ((closingMatch = REASONING_CLOSE_PATTERN.exec(text)) !== null) {
+  while ((closingMatch = REASONING_CLOSE_PATTERN.exec(searchable)) !== null) {
     lastClosingStart = closingMatch.index;
     lastClosingEnd = closingMatch.index + closingMatch[0].length;
   }
@@ -196,10 +285,10 @@ const stripReasoningPrefix = (text: string) => {
       REASONING_ORPHAN_PREFIX_CUE.test(closingPrefix) ||
       REASONING_BODY_AFTER_CLOSE_PATTERN.test(closingSuffix));
   const completedPrefixEnd = Math.max(delimitedPrefixEnd, closingActsAsPrefix ? lastClosingEnd : -1);
-  if (completedPrefixEnd >= 0) return text.slice(completedPrefixEnd);
+  if (completedPrefixEnd >= 0) return stripLeadingBridgeRemnants(text.slice(completedPrefixEnd));
 
   REASONING_OPEN_PATTERN.lastIndex = Math.max(0, lastClosingEnd);
-  const unfinishedOpening = REASONING_OPEN_PATTERN.exec(text);
+  const unfinishedOpening = REASONING_OPEN_PATTERN.exec(searchable);
   REASONING_OPEN_PATTERN.lastIndex = 0;
   let opening: { index: number; marker: string } | null =
     unfinishedOpening?.index === undefined ? null : { index: unfinishedOpening.index, marker: unfinishedOpening[0] };
@@ -215,7 +304,10 @@ const stripReasoningPrefix = (text: string) => {
   } else if (!opening && analysisPrefix?.[1] && !analysisPrefix[3]) {
     opening = { index: 0, marker: analysisPrefix[1] };
   }
-  if (!opening) return text;
+  if (!opening) {
+    const topological = findTopologicalReasoningPrefix(text);
+    return topological ? stripLeadingBridgeRemnants(text.slice(topological.end)) : text;
+  }
 
   const remainder = text.slice(opening.index + opening.marker.length);
   const bodyBoundary = maskMarkdownCode(remainder).search(REASONING_FALLBACK_BOUNDARY);
@@ -291,11 +383,16 @@ const stripReasoningFrontendBootstrap = (text: string) => {
 export const sanitizeReasoningText = (text: string) => {
   const withoutPresentation = stripReasoningFrontendBootstrap(stripEmbeddedHtmlDocuments(String(text ?? '')))
     .replace(REASONING_MARKER_PATTERN, '')
+    .replace(REASONING_BRIDGE_COMMENT_STRIP_PATTERN, '')
     .replace(REASONING_OPEN_PATTERN, '')
     .replace(REASONING_CLOSE_PATTERN, '')
+    .replace(REASONING_TRAILING_PARTIAL_BRIDGE_PATTERN, '')
+    .replace(LEADING_HTML_COMMENT_MARKERS_PATTERN, '')
+    .replace(TRAILING_HTML_COMMENT_MARKERS_PATTERN, '')
+    .replace(ZERO_WIDTH_SPACE_PATTERN, '')
     .replace(/\r\n?/g, '\n');
 
-  return withoutPresentation
+  const cleaned = withoutPresentation
     .split('\n')
     .filter(
       line =>
@@ -307,6 +404,8 @@ export const sanitizeReasoningText = (text: string) => {
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+
+  return decodeCommonHtmlEntities(cleaned).trim();
 };
 
 // Native SillyTavern reasoning is authoritative. Inline tags are only a
@@ -356,7 +455,7 @@ const CHOICE_SECTION_HEADING_PATTERN =
 const BRANCH_CHOICE_LINE_PATTERN =
   /^\s*(?:[-*•]\s*)?[（(【[]?\s*([A-Za-z]|\d{1,2}|[①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳])\s*[）)】\]]?\s*(?:[.．、,，:：—-]\s*|\s+)(.+?\S)\s*$/;
 const BULLET_CHOICE_LINE_PATTERN = /^\s*[-*•]\s+(.+?\S)\s*$/;
-const STATIC_CHOICE_ELEMENT_PATTERN = /<(button|option|li|a)(?=[\s>])([^>]*)>([\s\S]*?)<\/\1\s*>/gi;
+const STATIC_CHOICE_ELEMENT_PATTERN = /<(button|option|li|a|choice|branch|item)(?=[\s>])([^>]*)>([\s\S]*?)<\/\1\s*>/gi;
 
 const cleanChoiceText = (value: string) =>
   value
@@ -383,22 +482,23 @@ const normalizeChoiceKey = (value: string, fallbackIndex: number) => {
 // generated choices as data instead: this preserves the action itself without
 // moving host DOM or executing the preset's arbitrary iframe script.
 export const extractBranchChoices = (text: string): BranchChoice[] => {
+  const source = stripAuxiliaryPresentation(text);
   const blocks: string[] = [];
   CHOICE_BLOCK_PATTERN.lastIndex = 0;
   let match: RegExpExecArray | null;
-  while ((match = CHOICE_BLOCK_PATTERN.exec(text)) !== null) {
+  while ((match = CHOICE_BLOCK_PATTERN.exec(source)) !== null) {
     blocks.push(match[2]);
     if (!new RegExp(`<\\/${escapeRegExp(match[1])}\\s*>`, 'i').test(match[0])) break;
   }
   CHOICE_BLOCK_PATTERN.lastIndex = 0;
 
   CHOICE_DETAILS_PATTERN.lastIndex = 0;
-  while ((match = CHOICE_DETAILS_PATTERN.exec(text)) !== null) blocks.push(match[1]);
+  while ((match = CHOICE_DETAILS_PATTERN.exec(source)) !== null) blocks.push(match[1]);
   CHOICE_DETAILS_PATTERN.lastIndex = 0;
 
-  const heading = CHOICE_SECTION_HEADING_PATTERN.exec(text);
+  const heading = CHOICE_SECTION_HEADING_PATTERN.exec(source);
   if (heading?.index !== undefined) {
-    const remainder = text.slice(heading.index + heading[0].length);
+    const remainder = source.slice(heading.index + heading[0].length);
     const nextHeading = remainder.search(/^#{1,6}\s+\S+/m);
     blocks.push(remainder.slice(0, nextHeading >= 0 ? nextHeading : undefined));
   }
@@ -473,7 +573,7 @@ export const extractBranchChoices = (text: string): BranchChoice[] => {
 
     const lines = block
       .replace(/<br\s*\/?\s*>/gi, '\n')
-      .replace(/<\/?(?:details|summary|p|div|li|button|option|a)[^>]*>/gi, '\n')
+      .replace(/<\/?(?:details|summary|p|div|li|button|option|a|choice|branch|item)[^>]*>/gi, '\n')
       .replace(/<[^>]+>/g, '')
       .split(/\r?\n/);
 
@@ -555,8 +655,8 @@ export const extractInlineReasoning = (text: string): InlineReasoning | null => 
   let match: RegExpExecArray | null;
 
   while ((match = REASONING_BLOCK_PATTERN.exec(text)) !== null) {
-    const closingTag = match[2];
-    let content = match[1];
+    const closingTag = match[3];
+    let content = match[2];
     if (!closingTag) {
       const boundary = maskMarkdownCode(content).search(REASONING_FALLBACK_BOUNDARY);
       if (boundary >= 0) content = content.slice(0, boundary);
@@ -641,7 +741,17 @@ export const extractInlineReasoning = (text: string): InlineReasoning | null => 
     });
   }
 
-  if (!fragments.length) return extractOrphanClosingReasoning(text);
+  if (!fragments.length) {
+    const topological = findTopologicalReasoningPrefix(text);
+    if (topological) {
+      return {
+        text: topological.text,
+        source: topological.source,
+        isComplete: true,
+      };
+    }
+    return extractOrphanClosingReasoning(text);
+  }
   fragments.sort((left, right) => left.start - right.start);
   return {
     text: fragments
@@ -948,16 +1058,224 @@ export const summarizeVariableDiagnostics = (
   return unique;
 };
 
+export type StorySupplementalNotes = {
+  commentary: string;
+  summary: string;
+};
+
+type TextRange = {
+  start: number;
+  end: number;
+  contentStart: number;
+  contentEnd: number;
+  isClosed: boolean;
+};
+
+const COMMENTARY_TAG_NAME_SOURCE = COMMENTARY_TAGS.map(escapeRegExp).join('|');
+const COMMENTARY_BLOCK_PATTERN = new RegExp(
+  `<(${COMMENTARY_TAG_NAME_SOURCE})(?=[\\s>])[^>]*>([\\s\\S]*?)(?:<\\/\\1\\s*>|$)`,
+  'gi',
+);
+const STANDALONE_SUMMARY_TAG_NAME_SOURCE = STANDALONE_SUMMARY_TAGS.map(escapeRegExp).join('|');
+const STANDALONE_SUMMARY_BLOCK_PATTERN = new RegExp(
+  `<(${STANDALONE_SUMMARY_TAG_NAME_SOURCE})(?=[\\s>])[^>]*>([\\s\\S]*?)(?:<\\/\\1\\s*>|$)`,
+  'gi',
+);
+const SUMMARY_PARENT_OR_SELF_PATTERN =
+  /<(\/?)(details|update(?:[_-]?variables?)?|variable[_-]?update|state[_-]?update|summary)(?=[\s/>])[^>]*>/gi;
+const VARIABLE_UPDATE_BLOCK_MASK_PATTERN =
+  /<(update(?:[_-]?variables?)?|variable[_-]?update|state[_-]?update)(?=[\s/>])[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi;
+
+const cleanSupplementalNoteText = (value: string) =>
+  decodeCommonHtmlEntities(
+    value
+      .replace(/<br\s*\/?\s*>/gi, '\n')
+      .replace(/<\/(?:p|div|li|h[1-6]|blockquote)\s*>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/<[^>]*$/g, '')
+      .replace(/&nbsp;|&#160;/gi, ' ')
+      .replace(ZERO_WIDTH_SPACE_PATTERN, ''),
+  )
+    .replace(/\r\n?/g, '\n')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+// Detect <summary> blocks outside <details>, variable-update tags, and Markdown code
+// so standalone plot recaps can be extracted and stripped without harming HTML <details>.
+const findStandaloneSummaryRanges = (text: string): TextRange[] => {
+  const searchable = maskMarkdownCode(text);
+  const ranges: TextRange[] = [];
+  let detailsDepth = 0;
+  let variableDepth = 0;
+  let openStandalone: { start: number; contentStart: number } | null = null;
+
+  SUMMARY_PARENT_OR_SELF_PATTERN.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = SUMMARY_PARENT_OR_SELF_PATTERN.exec(searchable)) !== null) {
+    const isClose = match[1] === '/';
+    const tag = match[2].toLowerCase();
+    const isSelfClosing = !isClose && /\/\s*>$/.test(match[0]);
+
+    if (tag === 'details') {
+      if (isSelfClosing) continue;
+      if (!isClose) detailsDepth += 1;
+      else detailsDepth = Math.max(0, detailsDepth - 1);
+      continue;
+    }
+
+    if (tag !== 'summary') {
+      if (isSelfClosing) continue;
+      if (!isClose) {
+        if (openStandalone) {
+          ranges.push({
+            start: openStandalone.start,
+            end: match.index,
+            contentStart: openStandalone.contentStart,
+            contentEnd: match.index,
+            isClosed: false,
+          });
+          openStandalone = null;
+        }
+        variableDepth += 1;
+      } else {
+        variableDepth = Math.max(0, variableDepth - 1);
+      }
+      continue;
+    }
+
+    if (detailsDepth > 0 || variableDepth > 0) continue;
+
+    if (isSelfClosing) {
+      const end = match.index + match[0].length;
+      ranges.push({ start: match.index, end, contentStart: end, contentEnd: end, isClosed: true });
+      continue;
+    }
+
+    if (!isClose) {
+      if (!openStandalone) {
+        openStandalone = { start: match.index, contentStart: match.index + match[0].length };
+      }
+    } else if (openStandalone) {
+      ranges.push({
+        start: openStandalone.start,
+        end: match.index + match[0].length,
+        contentStart: openStandalone.contentStart,
+        contentEnd: match.index,
+        isClosed: true,
+      });
+      openStandalone = null;
+    }
+  }
+  SUMMARY_PARENT_OR_SELF_PATTERN.lastIndex = 0;
+
+  if (openStandalone) {
+    const tailStop = searchable
+      .slice(openStandalone.contentStart)
+      .search(new RegExp(`<(?:${STRUCTURAL_TAG_NAME_SOURCE}|details)(?=[\\s/>])`, 'i'));
+    const end = tailStop >= 0 ? openStandalone.contentStart + tailStop : text.length;
+    ranges.push({
+      start: openStandalone.start,
+      end,
+      contentStart: openStandalone.contentStart,
+      contentEnd: end,
+      isClosed: false,
+    });
+  }
+
+  return ranges;
+};
+
+const stripRanges = (text: string, ranges: Array<{ start: number; end: number }>) => {
+  if (!ranges.length) return text;
+  const sorted = [...ranges].sort((a, b) => a.start - b.start);
+  let result = '';
+  let cursor = 0;
+  for (const range of sorted) {
+    if (range.start < cursor) continue;
+    result += text.slice(cursor, range.start);
+    cursor = range.end;
+  }
+  return result + text.slice(cursor);
+};
+
+const stripStandaloneSummaryBlocks = (text: string) => stripRanges(text, findStandaloneSummaryRanges(text));
+
+const stripStructuralTagOutsideCode = (text: string, tag: string) => {
+  const masked = maskMarkdownCode(text);
+  const open = openTagPattern(tag);
+  const close = closeTagPattern(tag);
+  const pattern = new RegExp(
+    `${open}[\\s\\S]*?${close}|<${escapeRegExp(tag)}(?=[\\s/>])[^>]*\\/>|${open}[\\s\\S]*$`,
+    'gi',
+  );
+  const ranges: Array<{ start: number; end: number }> = [];
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(masked)) !== null) {
+    ranges.push({ start: match.index, end: match.index + match[0].length });
+  }
+  return stripRanges(text, ranges);
+};
+
+const extractTaggedNoteEntries = (source: string, masked: string, pattern: RegExp) => {
+  const entries: Array<{ start: number; text: string }> = [];
+  pattern.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(masked)) !== null) {
+    const openEnd = match[0].indexOf('>');
+    if (openEnd < 0) continue;
+    const contentStart = match.index + openEnd + 1;
+    const closeMatch = new RegExp(`<\\/${escapeRegExp(match[1])}\\s*>$`, 'i').exec(match[0]);
+    let contentEnd: number;
+    if (closeMatch) {
+      contentEnd = match.index + match[0].length - closeMatch[0].length;
+    } else {
+      const stopBoundary = masked
+        .slice(contentStart)
+        .search(new RegExp(`<(?:${STRUCTURAL_TAG_NAME_SOURCE}|summary)(?=[\\s/>])`, 'i'));
+      contentEnd = stopBoundary >= 0 ? contentStart + stopBoundary : source.length;
+    }
+    const cleaned = cleanSupplementalNoteText(source.slice(contentStart, contentEnd));
+    if (cleaned) entries.push({ start: match.index, text: cleaned });
+    if (!closeMatch) break;
+  }
+  pattern.lastIndex = 0;
+  return entries;
+};
+
+export const extractStorySupplementalNotes = (text: string): StorySupplementalNotes => {
+  const source = stripAuxiliaryPresentation(text);
+  if (!source) return { commentary: '', summary: '' };
+
+  const maskedNotes = maskMarkdownCode(source).replace(VARIABLE_UPDATE_BLOCK_MASK_PATTERN, block =>
+    block.replace(/[^\r\n]/g, ' '),
+  );
+  const commentaryParts = extractTaggedNoteEntries(source, maskedNotes, COMMENTARY_BLOCK_PATTERN).map(
+    entry => entry.text,
+  );
+  const summaryParts = [
+    ...findStandaloneSummaryRanges(source).map(range => ({
+      start: range.start,
+      text: cleanSupplementalNoteText(source.slice(range.contentStart, range.contentEnd)),
+    })),
+    ...extractTaggedNoteEntries(source, maskedNotes, STANDALONE_SUMMARY_BLOCK_PATTERN),
+  ]
+    .filter(entry => entry.text)
+    .sort((left, right) => left.start - right.start)
+    .map(entry => entry.text);
+
+  return {
+    commentary: commentaryParts.join('\n\n'),
+    summary: summaryParts.join('\n\n'),
+  };
+};
+
 export const stripStructuredBlocks = (text: string) => {
   let result = stripEmbeddedHtmlDocuments(text);
   STRUCTURAL_TAGS.forEach(tag => {
-    const open = openTagPattern(tag);
-    const close = closeTagPattern(tag);
-    result = result
-      .replace(new RegExp(`${open}[\\s\\S]*?${close}`, 'gi'), '')
-      .replace(new RegExp(`${open}[\\s\\S]*$`, 'gi'), '')
-      .replace(new RegExp(`<${escapeRegExp(tag)}(?=[\\s/>])[^>]*/>`, 'gi'), '');
+    result = stripStructuralTagOutsideCode(result, tag);
   });
+  result = stripStandaloneSummaryBlocks(result);
   result = result.replace(CHOICE_DETAILS_PATTERN, '');
   const choiceHeading = CHOICE_SECTION_HEADING_PATTERN.exec(result);
   if (choiceHeading?.index !== undefined) result = result.slice(0, choiceHeading.index);
@@ -1001,6 +1319,8 @@ export type ParsedMessageContent = {
   reasoning: InlineReasoning | null;
   narrative: string;
   choices: BranchChoice[];
+  commentary: string;
+  summary: string;
   dialogue: {
     reaction: string;
     dialogue: string;
@@ -1020,10 +1340,13 @@ export const parseMessageContent = (text: string): ParsedMessageContent => {
     return cached;
   }
 
+  const notes = extractStorySupplementalNotes(text);
   const parsed: ParsedMessageContent = {
     reasoning: extractInlineReasoning(text),
     narrative: extractNarrative(text),
     choices: extractBranchChoices(text),
+    commentary: notes.commentary,
+    summary: notes.summary,
     dialogue: extractDialogueContent(text),
   };
   parsedMessageCache.set(text, parsed);
@@ -1178,6 +1501,36 @@ export const isRichPresetHtml = (html: string) => {
   );
 };
 
+const INCOMPATIBLE_PRESET_CODE_START_PATTERN = /^(?:<!doctype\s+html\b|<html(?=[\s>])|<body(?=[\s>]))/i;
+
+// Detect preset regex outputs that wrap an entire HTML document in a code fence
+// or embed an iframe widget, which conflicts with the pseudo-layer renderer.
+export const isIncompatiblePresetFrontendHtml = (html: string): boolean => {
+  const source = String(html ?? '').trim();
+  if (!source) return false;
+
+  if (typeof document !== 'undefined') {
+    const template = document.createElement('template');
+    template.innerHTML = source;
+    if (template.content.querySelector('iframe')) return true;
+    const codeBlocks = template.content.querySelectorAll('pre > code, code');
+    for (const block of codeBlocks) {
+      const trimmed = (block.textContent ?? '').trim();
+      if (INCOMPATIBLE_PRESET_CODE_START_PATTERN.test(trimmed)) return true;
+    }
+    return false;
+  }
+
+  if (/<iframe(?=[\s/>])/i.test(source)) return true;
+  const codePattern = /<code(?=[\s>])[^>]*>([\s\S]*?)<\/code\s*>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = codePattern.exec(source)) !== null) {
+    const plain = decodeCommonHtmlEntities(match[1].replace(/<[^>]+>/g, '')).trim();
+    if (INCOMPATIBLE_PRESET_CODE_START_PATTERN.test(plain)) return true;
+  }
+  return false;
+};
+
 // A preset that brings its own <details> is already a complete thought-chain
 // entrance. Callers can render it directly instead of placing a second
 // pseudo-layer disclosure around it.
@@ -1185,7 +1538,13 @@ export const hasInlineReasoningPresetDisclosure = (rawMessage: string, messageId
   const inline = extractInlineReasoning(rawMessage);
   if (!inline?.source || !inline.isComplete) return false;
 
+  const formatted = formatMessageHtml(inline.source, messageId);
+  if (isIncompatiblePresetFrontendHtml(formatted)) return false;
+
+  if (typeof document === 'undefined') {
+    return /<details(?=[\s>])[^>]*>[\s\S]*?<summary(?=[\s>])/i.test(formatted);
+  }
   const template = document.createElement('template');
-  template.innerHTML = formatMessageHtml(inline.source, messageId);
+  template.innerHTML = formatted;
   return Boolean(template.content.querySelector('details > summary'));
 };

@@ -5,6 +5,9 @@
 </template>
 
 <script setup lang="ts">
+import { hasReasoningFrontendBootstrap } from '../message-content';
+import { useThemeStore } from '../store';
+
 defineOptions({ inheritAttrs: false });
 
 const props = defineProps<{
@@ -12,11 +15,14 @@ const props = defineProps<{
   messageId: number;
 }>();
 
+const appearance = useThemeStore();
 const host = ref<HTMLElement | null>(null);
 const cleanupCallbacks: Array<() => void> = [];
 let generatedFrameIndex = 0;
+let hasMutatedHost = false;
 
 const FRONTEND_DOCUMENT_PATTERN = /^\s*(?:<!doctype\s+html(?=[\s>])|<html(?=[\s>])|<body(?=[\s>]))/i;
+const SELF_LOADER_PATTERN = /(?:灯火通明|灯火阑珊)(?:-测试版)?\/index\.html/i;
 const TAVERN_THEME_VARIABLES = [
   '--SmartThemeBodyColor',
   '--SmartThemeEmColor',
@@ -212,18 +218,37 @@ const createFrontendFrame = (source: string, nativeFrame?: HTMLIFrameElement) =>
   return frame;
 };
 
+const extractPresetWidgetTitle = (source: string) => {
+  const raw = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(source)?.[1] ?? '';
+  const cleaned = raw
+    .replace(/<[^>]+>/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/^(?:document|untitled|预设前端|预设附加面板|预设附加视图)\s*[-·|:：]?\s*/i, '')
+    .trim();
+  return cleaned ? cleaned.slice(0, 48) : '预设附加视图';
+};
+
 const mountPresetFrontends = () => {
   clearFrameObservers();
+  hasMutatedHost = false;
   const root = host.value;
   if (!root) return;
 
   const nativeCandidates = collectNativeFrontendFrames();
   const consumedCandidates = new Set<number>();
   const codeBlocks = [...root.querySelectorAll<HTMLElement>('pre > code')];
+  const preservePresetWidgets = appearance.preferences.reasoningAppearance === 'preset';
 
   codeBlocks.forEach(code => {
     const source = normalizeFrontendSource(code.textContent ?? '');
     if (!FRONTEND_DOCUMENT_PATTERN.test(source)) return;
+
+    const target = code.closest('pre') ?? code;
+    if (hasReasoningFrontendBootstrap(source) || SELF_LOADER_PATTERN.test(source)) {
+      target.remove();
+      hasMutatedHost = true;
+      return;
+    }
 
     const candidateIndex = nativeCandidates.findIndex(
       (candidate, index) => !consumedCandidates.has(index) && candidate.source === source,
@@ -231,17 +256,57 @@ const mountPresetFrontends = () => {
     const nativeFrame = candidateIndex >= 0 ? nativeCandidates[candidateIndex].frame : undefined;
     if (candidateIndex >= 0) consumedCandidates.add(candidateIndex);
 
-    const frame = createFrontendFrame(source, nativeFrame);
     const wrapper = document.createElement('div');
     wrapper.className = 'dhl-pseudo-preset-frontend';
-    wrapper.append(frame);
-    (code.closest('pre') ?? code).replaceWith(wrapper);
+
+    if (preservePresetWidgets) {
+      wrapper.append(createFrontendFrame(source, nativeFrame));
+      target.replaceWith(wrapper);
+      hasMutatedHost = true;
+      return;
+    }
+
+    const details = document.createElement('details');
+    details.className = 'dhl-preset-widget-fold';
+
+    const summary = document.createElement('summary');
+    summary.className = 'dhl-preset-widget-summary';
+
+    const title = document.createElement('span');
+    title.className = 'dhl-preset-widget-title';
+    title.textContent = `预设附加面板 · ${extractPresetWidgetTitle(source)}`;
+
+    const hint = document.createElement('span');
+    hint.className = 'dhl-preset-widget-hint';
+    hint.textContent = '展开查看';
+
+    summary.append(title, hint);
+    details.append(summary, wrapper);
+
+    let mounted = false;
+    const handleToggle = () => {
+      hint.textContent = details.open ? '收起' : '展开查看';
+      if (!details.open || mounted) return;
+      mounted = true;
+      wrapper.append(createFrontendFrame(source, nativeFrame));
+    };
+    details.addEventListener('toggle', handleToggle);
+    cleanupCallbacks.push(() => details.removeEventListener('toggle', handleToggle));
+
+    target.replaceWith(details);
+    hasMutatedHost = true;
   });
 };
 
 watch(
-  () => [props.html, props.messageId] as const,
-  () => void nextTick(mountPresetFrontends),
+  () => [props.html, props.messageId, appearance.preferences.reasoningAppearance] as const,
+  ([html], previous) => {
+    if (host.value && hasMutatedHost && previous && previous[0] === html) {
+      host.value.innerHTML = html;
+      hasMutatedHost = false;
+    }
+    void nextTick(mountPresetFrontends);
+  },
   { immediate: true, flush: 'post' },
 );
 
@@ -268,5 +333,59 @@ onBeforeUnmount(clearFrameObservers);
   min-height: 1px;
   border: 0;
   background: transparent;
+}
+
+.rendered-message-html :deep(.dhl-preset-widget-fold) {
+  width: 100%;
+  max-width: 100%;
+  margin: 0.65rem 0;
+  overflow: hidden;
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-md, 10px);
+  background: var(--choice-surface);
+  transition: border-color 0.16s ease;
+}
+
+.rendered-message-html :deep(.dhl-preset-widget-fold[open]),
+.rendered-message-html :deep(.dhl-preset-widget-fold:hover) {
+  border-color: var(--line-strong);
+}
+
+.rendered-message-html :deep(.dhl-preset-widget-summary) {
+  box-sizing: border-box;
+  min-height: 34px;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--gold-soft);
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.rendered-message-html :deep(.dhl-preset-widget-summary::-webkit-details-marker) {
+  display: none;
+}
+
+.rendered-message-html :deep(.dhl-preset-widget-title) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rendered-message-html :deep(.dhl-preset-widget-hint) {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.rendered-message-html :deep(.dhl-preset-widget-fold > .dhl-pseudo-preset-frontend) {
+  margin: 0;
+  border-top: 1px solid var(--line-subtle);
 }
 </style>

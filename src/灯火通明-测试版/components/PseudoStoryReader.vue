@@ -159,10 +159,23 @@
                 />
               </section>
 
-              <!-- eslint-disable-next-line vue/no-v-html -->
-              <article v-if="storyHtml" class="story-copy" v-html="storyHtml"></article>
+              <RenderedMessageHtml
+                v-if="storyHtml"
+                class="story-copy"
+                :html="storyHtml"
+                :message-id="storyMessageId"
+              />
+              <StoryNotesPanel
+                v-if="storyCommentary || storySummary"
+                :commentary="storyCommentary"
+                :summary="storySummary"
+              />
               <GenerationRecoveryPanel
-                v-if="!isStoryGenerating && (pseudo.storyFloorNotice || (!storyHtml && !branchChoices.length))"
+                v-if="
+                  !isStoryGenerating &&
+                  (pseudo.storyFloorNotice ||
+                    (!storyHtml && !branchChoices.length && !storyCommentary && !storySummary))
+                "
                 :message-id="storyMessageId"
                 :raw-message="currentRawMessage"
                 :notice="pseudo.storyFloorNotice"
@@ -247,6 +260,7 @@ import {
   formatNarrativeHtml,
   hasInlineReasoningPresetDisclosure,
   parseMessageContent,
+  sanitizeReasoningText,
   selectReasoningText,
   stripStructuredBlocks,
   summarizeVariableDiagnostics,
@@ -260,7 +274,9 @@ import GenerationRecoveryPanel from './GenerationRecoveryPanel.vue';
 import InlineInputEditor from './InlineInputEditor.vue';
 import JourneyTrail from './JourneyTrail.vue';
 import ReasoningDisplay from './ReasoningDisplay.vue';
+import RenderedMessageHtml from './RenderedMessageHtml.vue';
 import ScenePortraitRail from './ScenePortraitRail.vue';
+import StoryNotesPanel from './StoryNotesPanel.vue';
 import VariableDiagnosticsPanel from './VariableDiagnosticsPanel.vue';
 
 const props = defineProps<{ immersive?: boolean; mobileLayout?: boolean; initialPosition?: ReadingPosition | null }>();
@@ -376,6 +392,8 @@ watch(
   { immediate: true },
 );
 const branchChoices = computed(() => parsedMessage.value.choices);
+const storyCommentary = computed(() => parsedMessage.value.commentary);
+const storySummary = computed(() => parsedMessage.value.summary);
 const variableDiagnostics = computed(() => extractVariableUpdateDiagnostics(currentRawMessage.value));
 const variableSummaryPills = computed(() => summarizeVariableDiagnostics(variableDiagnostics.value, 3));
 const variableStatusLabel = computed(() => {
@@ -404,7 +422,11 @@ const liveReasoningStreaming = computed(
     (pseudo.liveReasoningState === 'thinking' || Boolean(inlineStreamReasoning.value?.isComplete === false)),
 );
 const reasoningText = computed(() => {
-  if (!isStoryGenerating.value) return pseudo.storyFloorReasoning;
+  if (!isStoryGenerating.value) {
+    return pseudo.storyFloorReasoningEditable
+      ? selectReasoningText(pseudo.storyFloorReasoning, parsedMessage.value.reasoning?.text ?? '')
+      : sanitizeReasoningText(parsedMessage.value.reasoning?.text || pseudo.storyFloorReasoning || '');
+  }
   const liveText = selectReasoningText(pseudo.liveReasoning, inlineStreamReasoning.value?.text ?? '');
   return liveText;
 });

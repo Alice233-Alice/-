@@ -752,13 +752,27 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
   const timelineEntriesOverlap = (left: PseudoLayerTimelineEntry, right: PseudoLayerTimelineEntry) =>
     left.representativeMessageId === right.representativeMessageId ||
     left.messageIds.some(messageId => right.messageIds.includes(messageId));
+  const normalizeTimelineEntry = (entry: PseudoLayerTimelineEntry): PseudoLayerTimelineEntry => ({
+    ...entry,
+    turns: entry.turns.map(turn => {
+      const inlineReasoning = extractInlineReasoning(turn.assistantText ?? '');
+      const reasoning = turn.reasoningEditable
+        ? selectReasoningText(turn.reasoning ?? '', inlineReasoning?.text ?? '')
+        : sanitizeReasoningText(inlineReasoning?.text || turn.reasoning || '');
+      return {
+        ...turn,
+        reasoning,
+      };
+    }),
+  });
   const mergeTimelineEntries = (incoming: PseudoLayerTimelineEntry[], reset: boolean) => {
+    const normalized = incoming.map(normalizeTimelineEntry);
     if (reset) {
-      timelineEntries.value = incoming;
+      timelineEntries.value = normalized;
       return;
     }
     const merged = [...timelineEntries.value];
-    incoming.forEach(entry => {
+    normalized.forEach(entry => {
       const existingIndex = merged.findIndex(existing => timelineEntriesOverlap(existing, entry));
       if (existingIndex >= 0) merged.splice(existingIndex, 1, entry);
       else merged.push(entry);

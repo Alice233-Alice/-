@@ -236,11 +236,9 @@ export const useDataStore = defineStore(
         data.世界地图,
         prevLayer,
       );
-      let changed = false;
       if (inferredLayer && inferredLayer !== layerRaw) {
         const next = _.cloneDeep(data);
         next.本尊.行踪.所属层级 = inferredLayer;
-        changed = true;
         return next;
       }
       // 有效变量中的当前位置是权威值：苍茫古径、神州等地图域也可以是当前位置。
@@ -827,7 +825,10 @@ export const useDataStore = defineStore(
       const allowedNames = new Set([...Object.keys(DEFAULT_CHARACTER_LIB), ...Object.keys(companionLib)]);
       return Object.fromEntries(Object.entries(companions).filter(([name]) => allowedNames.has(name)));
     });
-    const 红颜角色库 = computed(() => ({ ...DEFAULT_CHARACTER_LIB, ...rawData.value?.红颜角色库 }));
+    const 红颜角色库 = computed<SchemaType['红颜角色库']>(() => ({
+      ...defaultStatData.红颜角色库,
+      ...rawData.value?.红颜角色库,
+    }));
     const NPC图鉴 = computed(() => rawData.value?.NPC图鉴 ?? {});
     const 任务列表 = computed(() => rawData.value?.任务列表 ?? {});
     const 声望系统 = computed(() => rawData.value?.声望系统 ?? {});

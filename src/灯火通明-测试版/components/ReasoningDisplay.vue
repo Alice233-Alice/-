@@ -89,6 +89,7 @@ import {
   formatMessageHtml,
   formatReasoningHtml,
   hasReasoningFrontendBootstrap,
+  isIncompatiblePresetFrontendHtml,
   isRichPresetHtml,
 } from '../message-content';
 import { usePseudoLayerStore, useThemeStore } from '../store';
@@ -126,13 +127,20 @@ const presetHtml = computed(() => {
   return formatMessageHtml(inline.source, props.messageId);
 });
 
-const hasPresetPresentation = computed(() => {
+const hasIncompatiblePresetFrontend = computed(() => {
   const inline = inlineReasoning.value;
   if (
-    !inline?.source ||
-    /<!doctype\s+html|<html(?=[\s>])/i.test(inline.source) ||
-    hasReasoningFrontendBootstrap(inline.source)
+    inline?.source &&
+    (/<!doctype\s+html|<html(?=[\s>])/i.test(inline.source) || hasReasoningFrontendBootstrap(inline.source))
   ) {
+    return true;
+  }
+  return isIncompatiblePresetFrontendHtml(presetHtml.value);
+});
+
+const hasPresetPresentation = computed(() => {
+  const inline = inlineReasoning.value;
+  if (!inline?.source || hasIncompatiblePresetFrontend.value) {
     return false;
   }
   return isRichPresetHtml(presetHtml.value);
@@ -154,7 +162,10 @@ const supplementalHtml = computed(() =>
 const presentationKind = computed<'preset' | 'theme' | 'plain'>(() => {
   const mode = appearance.preferences.reasoningAppearance;
   if (mode === 'theme') return 'theme';
-  if (mode === 'preset') return hasPresetPresentation.value ? 'preset' : 'plain';
+  if (mode === 'preset') {
+    if (hasPresetPresentation.value) return 'preset';
+    return hasIncompatiblePresetFrontend.value ? 'theme' : 'plain';
+  }
   return hasPresetPresentation.value ? 'preset' : 'theme';
 });
 

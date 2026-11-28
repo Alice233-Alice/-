@@ -209,6 +209,11 @@
                 :html="getStoryView(entry).storyHtml"
                 :message-id="entry.turns[0].assistantMessageId"
               />
+              <StoryNotesPanel
+                v-if="getStoryView(entry).commentary || getStoryView(entry).summary"
+                :commentary="getStoryView(entry).commentary"
+                :summary="getStoryView(entry).summary"
+              />
               <BranchChoicePanel v-if="getStoryView(entry).choices.length" :choices="getStoryView(entry).choices" />
               <GenerationRecoveryPanel
                 v-if="getStoryView(entry).showRecovery"
@@ -360,7 +365,7 @@
                     </em>
                     <button
                       v-if="
-                        (isRerollTargetTurn(turn.assistantMessageId) ? liveReasoningText : turn.reasoning) &&
+                        (isRerollTargetTurn(turn.assistantMessageId) ? liveReasoningText : resolveTurnReasoning(turn)) &&
                         !messageUsesOwnDisclosure(
                           isRerollTargetTurn(turn.assistantMessageId) ? pseudo.streamText : turn.assistantText,
                           turn.assistantMessageId,
@@ -460,11 +465,14 @@
                       :message-id="turn.assistantMessageId"
                     />
                     <section
-                      v-if="turn.reasoning && messageUsesOwnDisclosure(turn.assistantText, turn.assistantMessageId)"
+                      v-if="
+                        resolveTurnReasoning(turn) &&
+                        messageUsesOwnDisclosure(turn.assistantText, turn.assistantMessageId)
+                      "
                       class="context-detail reasoning-detail"
                     >
                       <ReasoningDisplay
-                        :text="turn.reasoning"
+                        :text="resolveTurnReasoning(turn)"
                         :raw-message="turn.assistantText"
                         :message-id="turn.assistantMessageId"
                         :open-preset-disclosure="false"
@@ -472,11 +480,11 @@
                       />
                     </section>
                     <section
-                      v-else-if="expandedDialogueReasoning === turn.assistantMessageId"
+                      v-else-if="expandedDialogueReasoning === turn.assistantMessageId && resolveTurnReasoning(turn)"
                       class="context-detail reasoning-detail"
                     >
                       <ReasoningDisplay
-                        :text="turn.reasoning"
+                        :text="resolveTurnReasoning(turn)"
                         :raw-message="turn.assistantText"
                         :message-id="turn.assistantMessageId"
                         :editable="Boolean(turn.reasoningEditable)"
@@ -613,6 +621,11 @@
             <i class="fa-solid fa-feather-pointed"></i>
             {{ pseudo.generationWaitingText }}
           </div>
+          <StoryNotesPanel
+            v-if="liveMessageContent.commentary || liveMessageContent.summary"
+            :commentary="liveMessageContent.commentary"
+            :summary="liveMessageContent.summary"
+          />
           <BranchChoicePanel v-if="liveBranchChoices.length" :choices="liveBranchChoices" />
           <div v-if="liveVariableDiagnostics" class="entry-context">
             <button
@@ -692,11 +705,13 @@ import { useStreamFollow } from '../composables/use-stream-follow';
 import { restoreReadingPosition, type ReadingPosition } from '../reading-position';
 import {
   type BranchChoice,
+  extractInlineReasoning,
   extractVariableUpdateDiagnostics,
   formatMessageHtml,
   formatNarrativeHtml,
   hasInlineReasoningPresetDisclosure,
   parseMessageContent,
+  sanitizeReasoningText,
   selectReasoningText,
   stripStructuredBlocks,
   summarizeVariableDiagnostics,
@@ -712,6 +727,7 @@ import JourneyTrail from './JourneyTrail.vue';
 import ReasoningDisplay from './ReasoningDisplay.vue';
 import RenderedMessageHtml from './RenderedMessageHtml.vue';
 import ScenePortraitRail from './ScenePortraitRail.vue';
+import StoryNotesPanel from './StoryNotesPanel.vue';
 import VariableDiagnosticsPanel from './VariableDiagnosticsPanel.vue';
 
 const props = defineProps<{
@@ -828,6 +844,12 @@ const cleanUserText = (text: string) =>
 const dialogueVisible = (text: string) => parseMessageContent(text).dialogue;
 const formatDialogue = (text: string, messageId: number) =>
   formatMessageHtml(parseMessageContent(text).dialogue.dialogue, messageId);
+const resolveTurnReasoning = (turn: { assistantText: string; reasoning?: string; reasoningEditable?: boolean }) => {
+  const inline = extractInlineReasoning(turn.assistantText);
+  return turn.reasoningEditable
+    ? selectReasoningText(turn.reasoning ?? '', inline?.text ?? '')
+    : sanitizeReasoningText(inline?.text || turn.reasoning || '');
+};
 const variableStatusLabel = (diagnostics: ReturnType<typeof extractVariableUpdateDiagnostics>) => {
   if (!diagnostics) return '';
   if (!diagnostics.isComplete) return '接收中';
@@ -842,13 +864,15 @@ type StoryEntryView = {
   reasoningText: string;
   usesOwnDisclosure: boolean;
   storyHtml: string;
+  commentary: string;
+  summary: string;
   choices: BranchChoice[];
   showRecovery: boolean;
   diagnostics: VariableUpdateDiagnostics | null;
   summaryPills: string[];
   statusLabel: string;
 };
-type StaticStoryEntryView = Omit<StoryEntryView, 'rerolling'> & { hasNarrative: boolean };
+type StaticStoryEntryView = StoryEntryView & { hasNarrative: boolean };
 
 const EMPTY_STORY_VIEW: StoryEntryView = {
   rerolling: false,
@@ -856,6 +880,8 @@ const EMPTY_STORY_VIEW: StoryEntryView = {
   reasoningText: '',
   usesOwnDisclosure: false,
   storyHtml: '',
+  commentary: '',
+  summary: '',
   choices: [],
   showRecovery: true,
   diagnostics: null,
@@ -871,12 +897,18 @@ const staticStoryViews = computed(() => {
     const rawMessage = turn.assistantText;
     const parsed = parseMessageContent(rawMessage);
     const diagnostics = extractVariableUpdateDiagnostics(rawMessage);
+    const reasoningText = turn.reasoningEditable
+      ? selectReasoningText(turn.reasoning ?? '', parsed.reasoning?.text ?? '')
+      : sanitizeReasoningText(parsed.reasoning?.text || turn.reasoning || '');
     views.set(entry.representativeMessageId, {
+      rerolling: false,
       rawMessage,
-      reasoningText: turn.reasoning ?? '',
+      reasoningText,
       usesOwnDisclosure: messageUsesOwnDisclosure(rawMessage, turn.assistantMessageId),
       storyHtml: formatNarrativeHtml(parsed.narrative, turn.assistantMessageId),
       hasNarrative: parsed.narrative.trim().length > 0,
+      commentary: parsed.commentary,
+      summary: parsed.summary,
       choices: parsed.choices,
       showRecovery: Boolean(turn.generationNotice || !parsed.narrative.trim()),
       diagnostics,
@@ -898,6 +930,8 @@ const getStoryView = (entry: PseudoLayerTimelineEntry): StoryEntryView => {
       reasoningText: liveReasoningText.value,
       usesOwnDisclosure: messageUsesOwnDisclosure(pseudo.streamText, turn.assistantMessageId),
       storyHtml: '',
+      commentary: liveMessageContent.value.commentary,
+      summary: liveMessageContent.value.summary,
       choices: liveBranchChoices.value,
       showRecovery: false,
       diagnostics,
