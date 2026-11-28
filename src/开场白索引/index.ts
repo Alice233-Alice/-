@@ -107,6 +107,13 @@ $(() => {
   errorCatched(() => {
     const parentWin = window.parent;
     const parentDoc = parentWin.document;
+    const originalRequestAnimationFrame = window.requestAnimationFrame;
+    const originalCancelAnimationFrame = window.cancelAnimationFrame;
+
+    // Vue 在隐藏的脚本 iframe 中运行；Firefox 会暂停这里的动画帧，导致外部弹窗一直透明。
+    // 将动画调度交给可见的酒馆窗口，让弹窗及其子弹窗的过渡都能完成。
+    window.requestAnimationFrame = parentWin.requestAnimationFrame.bind(parentWin);
+    window.cancelAnimationFrame = parentWin.cancelAnimationFrame.bind(parentWin);
 
     parentDoc.getElementById(HOST_IFRAME_ID)?.remove();
 
@@ -307,6 +314,8 @@ $(() => {
       parentDoc.getElementById(NATIVE_FLOOR0_TRIGGER_ID)?.remove();
       hostIframe.remove();
       URL.revokeObjectURL(hostBlobUrl);
+      window.requestAnimationFrame = originalRequestAnimationFrame;
+      window.cancelAnimationFrame = originalCancelAnimationFrame;
     });
 
     console.info('[开场白索引] 独立红颜画卷选定器已就绪');
