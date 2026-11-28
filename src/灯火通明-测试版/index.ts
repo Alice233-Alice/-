@@ -1,6 +1,7 @@
 import { createPinia, disposePinia } from 'pinia';
 import { createApp } from 'vue';
 import App from './app.vue';
+import './mobile-compact.scss';
 import { getFrontendRevision } from './frontend-revision';
 import { PSEUDO_LAYER_DETACHED_STORAGE_KEY } from './pseudo-layer-protocol';
 

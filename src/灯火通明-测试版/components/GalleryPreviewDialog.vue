@@ -35,7 +35,18 @@
 
           <div class="preview-media">
             <Transition name="preview-portrait" mode="out-in">
-              <img :key="cardDisplay.visibleImage" :src="cardDisplay.visibleImage" :alt="cardDisplay.displayName" class="preview-image" />
+              <img
+                v-if="cardDisplay.visibleImage && !failedUrls.has(cardDisplay.visibleImage)"
+                :key="cardDisplay.visibleImage"
+                :src="cardDisplay.visibleImage"
+                :alt="cardDisplay.displayName"
+                class="preview-image"
+                @error="failedUrls.add(cardDisplay.visibleImage)"
+              />
+              <div v-else key="preview-fallback" class="portrait-fallback">
+                <i class="fa-solid fa-scroll" aria-hidden="true"></i>
+                <span>立绘暂未载入</span>
+              </div>
             </Transition>
             <div v-if="card.isFlipped && card.backText" class="preview-thought">「{{ card.backText }}」</div>
           </div>
@@ -72,6 +83,7 @@ const card = computed(() => galleryUi.previewCard);
 const cardDisplay = computed(() =>
   card.value ? getGalleryCardDisplay(card.value) : { displayName: '', visibleImage: '', visibleCandidates: [] },
 );
+const failedUrls = reactive(new Set<string>());
 const previewThemeStyles = computed(() => {
   const { colors, materials, tokens } = appearance.currentTheme;
   return {
@@ -107,6 +119,7 @@ const onKeydown = (event: KeyboardEvent) => {
 watch(
   () => Boolean(card.value),
   open => {
+    failedUrls.clear();
     if (open) {
       originalOverflow = document.body.style.overflow;
       document.body.style.overflow = 'hidden';
@@ -131,6 +144,7 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   padding: 18px;
+  box-sizing: border-box;
   background: color-mix(in srgb, var(--surface-inset) 86%, transparent);
   backdrop-filter: blur(10px);
 }
@@ -140,9 +154,11 @@ onBeforeUnmount(() => {
   height: min(92dvh, 920px);
   max-width: 1100px;
   max-height: 920px;
+  min-width: 0;
   min-height: 0;
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   gap: 10px;
   padding: 14px;
   overflow: hidden;
@@ -159,6 +175,12 @@ onBeforeUnmount(() => {
   align-items: center;
 }
 
+.preview-header,
+.preview-character-tabs,
+.preview-actions {
+  flex-shrink: 0;
+}
+
 .preview-header { justify-content: space-between; gap: 16px; }
 .preview-identity { min-width: 0; gap: 10px; }
 .preview-identity strong { overflow: hidden; color: var(--text-primary); font-size: 18px; text-overflow: ellipsis; white-space: nowrap; }
@@ -166,6 +188,7 @@ onBeforeUnmount(() => {
 
 .preview-close,
 .preview-actions button {
+  flex-shrink: 0;
   width: 38px;
   height: 36px;
   display: inline-grid;
@@ -195,10 +218,29 @@ onBeforeUnmount(() => {
 }
 
 .preview-character-tabs button.active { border-color: var(--line-strong); color: var(--gold); background: var(--button-active); }
-.preview-media { position: relative; min-width: 0; min-height: 0; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--line-subtle); border-radius: var(--radius-md, 10px); background: var(--surface-inset); }
+.preview-media { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--line-subtle); border-radius: var(--radius-md, 10px); background: var(--surface-inset); }
 .preview-image { display: block; min-width: 0; min-height: 0; width: 100%; height: 100%; object-fit: contain; object-position: center; }
-.preview-thought { position: absolute; right: 12px; bottom: 12px; left: 12px; padding: 32px 14px 12px; color: var(--text-primary); background: var(--portrait-scrim); text-align: center; }
-.preview-actions { justify-content: center; gap: 6px; }
+
+.portrait-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--text-accent);
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  background:
+    radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--gold) 14%, transparent), transparent 60%),
+    linear-gradient(180deg, var(--surface-raised), var(--surface-inset));
+
+  i { font-size: 22px; color: var(--gold); opacity: 0.85; }
+}
+
+.preview-thought { position: absolute; right: 12px; bottom: 12px; left: 12px; max-height: 45%; overflow-y: auto; padding: 32px 14px 12px; color: var(--text-primary); background: var(--portrait-scrim); text-align: center; }
+.preview-actions { justify-content: center; flex-wrap: wrap; gap: 6px; }
 .preview-close:hover, .preview-actions button:hover { border-color: var(--line-strong); color: var(--gold); background: var(--button-hover); }
 .preview-fade-enter-active, .preview-fade-leave-active { transition: opacity 0.2s ease; }
 .preview-fade-enter-from, .preview-fade-leave-to { opacity: 0; }
@@ -207,6 +249,9 @@ onBeforeUnmount(() => {
 
 @media screen and (max-width: 480px) {
   .preview-overlay { padding: 8px; }
-  .preview-dialog { width: calc(100vw - 16px); height: calc(100dvh - 16px); padding: 10px; }
+  .preview-dialog { width: calc(100vw - 16px); height: calc(100dvh - 16px); padding: 10px; gap: 8px; }
+  .preview-close, .preview-actions button { width: 32px; height: 32px; }
+  .preview-identity strong { font-size: 15px; }
+  .preview-thought { right: 6px; bottom: 6px; left: 6px; padding: 16px 10px 8px; font-size: 12px; }
 }
 </style>

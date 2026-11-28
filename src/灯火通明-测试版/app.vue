@@ -210,8 +210,10 @@ const modeViewport = ref<HTMLElement>();
 const scrollPositions = new Map<StageView, number>();
 const hasEnteredStreaming = ref(false);
 const readParentViewportHeight = () => Math.round(window.parent.visualViewport?.height ?? window.parent.innerHeight);
+const readFrameInlineWidth = () => Math.round(window.innerWidth || document.documentElement.clientWidth || 0);
 const parentViewportHeight = ref(readParentViewportHeight());
 const appViewportWidth = ref(window.parent.innerWidth);
+const frameInlineWidth = ref(readFrameInlineWidth());
 const isMobileViewport = computed(() => viewportMode.value === 'mobile');
 const isPseudoStage = computed(() => pseudoLayerStore.isPseudoStage);
 const isDetachedMode = computed(() => pseudoLayerStore.isDetachedMode);
@@ -303,6 +305,7 @@ const updateViewport = () => {
   nativeStageHeight.value = availableNativeHeight > 0 ? Math.floor(availableNativeHeight) : null;
   parentViewportHeight.value = readParentViewportHeight();
   appViewportWidth.value = window.parent.innerWidth;
+  frameInlineWidth.value = readFrameInlineWidth();
   const nextMode = getViewportMode();
   if (nextMode !== viewportMode.value) {
     viewportMode.value = nextMode;
@@ -345,13 +348,26 @@ const stageHeight = computed(() => {
   return Math.round(Math.max(defaultHeight, expandedHeight));
 });
 
+const statusPanelHeight = computed(() => {
+  const baseHeight = Math.min(parentViewportHeight.value * 0.68, 560);
+  const inlineWidth = frameInlineWidth.value;
+  const isNarrowContainer = inlineWidth > 0 && inlineWidth <= 480;
+  if (!isMobileViewport.value && !isNarrowContainer) {
+    return Math.round(baseHeight + 24);
+  }
+  const viewportCap = Math.min(parentViewportHeight.value * 0.62, 480);
+  const effectiveWidth = inlineWidth > 0 ? inlineWidth : Math.min(appViewportWidth.value, 360);
+  const proportionalHeight = _.clamp(Math.round(effectiveWidth * 0.9 + 144), 350, 480);
+  return Math.round(Math.max(260, Math.min(viewportCap, proportionalHeight)));
+});
+
 const themeStyles = computed(() => {
   const theme = themeStore.currentTheme;
   const colors = theme.colors;
   const tokens = theme.tokens;
   return {
     '--stage-height': `${stageHeight.value}px`,
-    '--status-panel-height': `${Math.round(Math.min(parentViewportHeight.value * 0.68, 560) + (isMobileViewport.value ? 0 : 24))}px`,
+    '--status-panel-height': `${statusPanelHeight.value}px`,
     '--radius-sm': tokens.radiusSm,
     '--radius-md': tokens.radiusMd,
     '--radius-lg': tokens.radiusLg,
@@ -633,6 +649,7 @@ onMounted(() => {
   pseudoLayerStore.start();
   const parentChat = window.parent.document.querySelector('#chat');
   if (parentChat) parentChatResizeObserver.observe(parentChat);
+  window.addEventListener('resize', scheduleViewportUpdate);
   window.parent.addEventListener('resize', handleParentViewportResize);
   window.parent.visualViewport?.addEventListener('resize', handleParentViewportResize);
   scheduleViewportUpdate();
@@ -643,6 +660,7 @@ onBeforeUnmount(() => {
   movingPanelFit.dispose();
   pseudoLayerStore.dispose();
   store.dispose();
+  window.removeEventListener('resize', scheduleViewportUpdate);
   window.parent.removeEventListener('resize', handleParentViewportResize);
   window.parent.visualViewport?.removeEventListener('resize', handleParentViewportResize);
   if (viewportUpdateFrame !== null) window.parent.cancelAnimationFrame(viewportUpdateFrame);
@@ -651,6 +669,7 @@ onBeforeUnmount(() => {
 
 <style lang="scss" scoped>
 .cultivation-status {
+  box-sizing: border-box;
   width: 100%;
   height: var(--stage-height);
   min-height: 0;
@@ -660,6 +679,7 @@ onBeforeUnmount(() => {
   position: relative;
   container: bright-stage / inline-size;
   overflow: hidden;
+  overflow-x: hidden;
   border: 1px solid color-mix(in srgb, var(--line-strong) 72%, transparent);
   border-radius: var(--radius-lg, 12px);
   color: var(--text-primary);
@@ -730,14 +750,17 @@ onBeforeUnmount(() => {
   display: contents;
 }
 .stage-main {
+  min-width: 0;
   min-height: 0;
   flex: 1;
   display: flex;
+  overflow-x: hidden;
 }
 .stage-viewport {
   min-width: 0;
   min-height: 0;
   flex: 1;
+  overflow-x: hidden;
   overflow-y: auto;
   background: var(--stage-veil);
   scrollbar-color: var(--line-strong) transparent;
@@ -788,6 +811,12 @@ onBeforeUnmount(() => {
   .stage-viewport > :deep(.panel),
   .tribulation-panel {
     padding: 14px 12px !important;
+  }
+}
+@container bright-stage (max-width: 360px) {
+  .stage-viewport > :deep(.panel),
+  .tribulation-panel {
+    padding: 10px 8px !important;
   }
 }
 

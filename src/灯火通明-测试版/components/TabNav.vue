@@ -16,6 +16,8 @@
         :key="tab.id"
         :data-tab-id="tab.id"
         :class="['tab-btn', { active: activeTab === tab.id }]"
+        :title="tab.label"
+        :aria-label="tab.label"
         @click="$emit('update:activeTab', tab.id)"
       >
         <i :class="tab.icon"></i>
@@ -76,7 +78,7 @@ const updateScrollState = () => {
 const scrollTabs = (direction: -1 | 1) => {
   const nav = navRef.value;
   if (!nav) return;
-  nav.scrollBy({ left: direction * Math.max(132, nav.clientWidth * 0.62), behavior: 'smooth' });
+  nav.scrollBy({ left: direction * Math.max(104, nav.clientWidth * 0.62), behavior: 'smooth' });
 };
 
 const revealActiveTab = (behavior: ScrollBehavior = 'smooth') => {
@@ -101,6 +103,7 @@ watch(
   () => props.activeTab,
   () => nextTick(() => revealActiveTab()),
 );
+watch(() => props.tabs.length, () => nextTick(updateScrollState));
 
 onMounted(() => {
   nextTick(() => {
@@ -204,75 +207,67 @@ onUnmounted(() => resizeObserver?.disconnect());
 }
 
 .tab-scroll-control {
-  position: absolute;
-  z-index: 4;
-  top: 50%;
-  width: 28px;
-  height: 32px;
   display: none;
+  flex: 0 0 28px;
   place-items: center;
   padding: 0;
-  transform: translateY(-50%);
-  border: 1px solid var(--line-strong);
-  border-radius: 4px;
+  border: 0;
   color: var(--gold);
-  background: color-mix(in srgb, var(--surface-raised) 94%, transparent);
-  box-shadow: 0 0 16px var(--stage-shadow);
+  background: color-mix(in srgb, var(--surface-raised) 88%, var(--tab-bg));
   cursor: pointer;
 
-  &.is-left {
-    left: 4px;
-  }
-  &.is-right {
-    right: 4px;
-  }
+  &.is-left { border-right: 1px solid var(--line-subtle); }
+  &.is-right { border-left: 1px solid var(--line-subtle); }
 }
 
-// 手机端适配
-@media screen and (max-width: 480px) {
-  .tab-scroll-control {
-    display: grid;
+// 窄容器适配：滚动箭头作为 flex 兄弟排布在滚动口两侧，不遮挡页签图标
+@container bright-stage (max-width: 520px) {
+  .tab-nav-shell {
+    display: flex;
+    align-items: stretch;
+    background: var(--tab-bg);
+    border-top: 1px solid var(--line-subtle);
   }
 
+  .tab-scroll-control { display: grid; }
+
   .tab-nav {
-    padding: 3px 36px;
-    gap: 2px;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 4px 6px;
+    gap: 3px;
+    border-top: 0;
+    background: transparent;
     justify-content: flex-start;
     scroll-snap-type: x proximity;
 
     .tab-btn {
       flex: 0 0 auto;
-      min-width: auto;
-      min-width: 54px;
+      min-width: 52px;
       padding: 5px 8px;
       font-size: 11px;
-      gap: 3px;
-      scroll-snap-align: center;
+      gap: 4px;
+      scroll-snap-align: start;
 
-      i {
-        font-size: 12px;
-      }
+      i { font-size: 12px; }
     }
   }
 }
 
-// 超小屏幕适配
-@media screen and (max-width: 360px) {
+@container bright-stage (max-width: 360px) {
+  .tab-scroll-control { flex-basis: 26px; font-size: 11px; }
+
   .tab-nav {
-    padding: 5px 34px;
-    gap: 1px;
+    padding: 4px;
+    gap: 2px;
 
     .tab-btn {
-      padding: 5px 8px;
+      min-width: 42px;
+      padding: 5px 6px;
       font-size: 10px;
 
-      .tab-label {
-        display: none;
-      }
-
-      i {
-        font-size: 14px;
-      }
+      .tab-label { display: none; }
+      i { font-size: 14px; }
     }
   }
 }

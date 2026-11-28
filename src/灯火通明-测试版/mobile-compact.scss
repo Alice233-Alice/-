@@ -1,0 +1,117 @@
+@container bright-stage (max-width: 380px) {
+  .cultivation-status.cultivation-status {
+    :is(.sanctum-grid, .path-notes, .path-note-list, .companion-scroll, .scroll-left-column, .cultivation-grid, .relationship-note, .skill-record, .npc-ledger-list, .portrait-grid, .preferences-body, .affairs-actions:not(.inline) .action-choice, .trib-hero, .trib-metrics-grid, .cause-card, .battle-grid, .enemy-grid, .omen-sanctum, .omen-hero-main, .omen-telemetry, .burden-grid, .advice-card, .preset-panel .companion-grid) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    :is(.affairs-panel, .affairs-actions, .affairs-links, .cultivation-shell, .foundation-column, .skills-panel, .companions-panel, .inventory-panel, .tribulation-view, .trib-shell, .trib-surface, .battle-panel, .info-card, .enemy-card, .peace-panel, .peace-shell, .preset-panel, .preset-section, .item-card) {
+      min-width: 0;
+    }
+
+    :is(.brief-title, .brief-desc, .connections-list button, .affairs-panel footer > button, .result-link, .tracked-label, .source-chip, .main-art-chip, .skill-name, .skill-desc, .item-name, .item-desc, .status-seal, .protection-tag, .standing-badge, .residual-chip, .result-list span, .advice-prose, .evidence-row span, .scene-tag, .enemy-detail span, .telemetry-val strong, .companion-info, .talk-btn span) {
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+
+    :is(.affairs-panel h2, .section-header, .section-heading, .skills-masthead, .skill-header, .item-topline, .companions-topbar, .affinity-heading, .scroll-tabs, .cultivation-heading, .progress-title-group, .identity-masthead p, .metric-header, .burden-topline, .enemy-topline, .preset-panel .section-title, .preset-header h3) {
+      flex-wrap: wrap;
+      gap: 5px 8px;
+    }
+
+    :is(.spirit-stone-summary .section-rule, .peace-panel .heading-rule, .foundation-icon, .identity-name-row > span[aria-hidden='true'], .archive-trigger b, .scroll-left-column::after) {
+      display: none;
+    }
+
+    :is(.identity-eyebrow span, .masthead-eyebrow span) { width: 18px; }
+    :is(.talk-actions, .preset-panel .preset-actions) { flex-direction: column; gap: 7px; }
+    :is(.progress-actions, .omen-actions, .trib-actions) { width: 100%; flex-wrap: wrap; gap: 6px; }
+    :is(.cultivation-action-btn, .omen-action-btn, .trib-action-btn, .tactical-btn, .quick-actions button) {
+      flex: 1 1 auto;
+      justify-content: center;
+      padding: 5px 10px;
+      font-size: 11px;
+    }
+
+    // CultivationPanel
+    .cultivation-panel { overflow-x: hidden; overflow-y: auto; }
+    .cultivation-shell { min-height: 100%; justify-content: flex-start; gap: 12px; padding: 4px 0 10px; }
+    .identity-name-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 8px; }
+    .archive-trigger { margin: 0; padding: 3px 7px; }
+    .sanctum-grid { grid-template-areas: 'core' 'left' 'right'; align-items: start; gap: 10px; }
+    .realm-orbit { width: 146px; max-width: calc(100% - 28px); }
+    .foundation-item { min-height: 0; padding: 10px 11px; }
+    .path-heading { justify-content: flex-start; padding: 4px 0 6px; border-right: 0; border-bottom: 1px solid var(--line-subtle); }
+    .progress-foot { flex-direction: column; align-items: flex-start; gap: 2px; }
+
+    // CompanionsPanel
+    .companions-panel { height: auto; gap: 12px; }
+    .roster-strip { flex: 1 1 100%; }
+    .ledger-switch { margin-left: auto; }
+    .scroll-left-column { gap: 10px; padding: 0; }
+    .portrait-seat { display: flex; justify-content: center; }
+    .portrait-frame { width: min(132px, 58%); height: auto; max-height: none; }
+    .talk-btn { flex: none; width: 100%; min-height: 34px; padding: 7px 10px; font-size: 12px; i { flex: none; } }
+    :is(.scroll-page, .npc-ledger) { flex: none; overflow: visible; padding-inline: 0; }
+    .portrait-dialog { width: calc(100% - 16px); padding: 14px; }
+
+    // AffairsPanel / AffairsActions / AffairsLinks
+    .affairs-panel .ledger-card h3 { flex-basis: 100%; font-size: 15px; }
+    .affairs-panel footer > .intent-button { margin-left: 0; }
+    .affairs-actions:not(.inline) .action-choice { align-items: start; gap: 6px; padding: 10px 11px; }
+    .action-type { justify-self: start; }
+    .action-sources { padding: 0 11px 9px; }
+    .affairs-links { box-sizing: border-box; gap: 5px 6px; }
+
+    // SkillsPanel / InventoryPanel
+    :is(.skill-strip, .item-strip) { grid-template-columns: 28px minmax(0, 1fr); gap: 8px; padding: 10px; }
+    :is(.skill-emblem, .item-emblem) { width: 28px; height: 28px; font-size: 11px; }
+    :is(.skills-panel .skill-strip.rank-tier-immortal, .inventory-panel .item-strip.tier-immortal) { padding-left: 13px; }
+    .spirit-stone-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .spirit-stone-balance { gap: 10px; padding: 10px; }
+    .spirit-stone-count { font-size: 19px; }
+    .spirit-stone-tag { max-width: 100%; padding: 3px 9px; font-size: 11px; }
+
+    // BattlePanel / PeacePanel / TribulationPanel
+    .battle-header {
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 10px;
+      padding: 11px 10px;
+      .phase-mark { width: 38px; height: 38px; font-size: 15px; }
+      .round-seal { grid-column: 2; grid-row: 1; justify-self: end; min-width: 0; padding: 5px 10px; }
+      .phase-copy { grid-column: 1 / -1; grid-row: 2; > span:nth-of-type(2) { white-space: normal; overflow-wrap: anywhere; } }
+    }
+    .battle-panel .burden-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .battle-panel .burden-item { grid-template-columns: minmax(0, 1fr); justify-items: center; padding: 7px 4px; text-align: center; i { grid-row: auto; } }
+    .battle-panel .momentum-track { gap: 2px; }
+    .battle-panel .momentum-step small { max-width: 2.4em; font-size: 9.5px; }
+    .omen-telemetry { gap: 8px; padding: 10px 0 0; border-top: 1px solid color-mix(in srgb, var(--line-subtle) 82%, transparent); border-left: 0; }
+    :is(.omen-sanctum, .trib-hero, .trib-metric-card, .protection-card, .burden-card, .advice-card, .cause-card) { padding: 12px; }
+    :is(.omen-compass, .trib-crest) { width: 58px; height: 58px; :is(.compass-ring, .crest-ring) { width: 44px; height: 44px; font-size: 18px; } }
+    :is(.objective-row, .ledger-line) { grid-template-columns: 34px minmax(0, 1fr); gap: 6px; }
+
+    // PresetPanel
+    .preset-panel {
+      :is(.preset-section, .companion-card .companion-card-body) { padding: 10px; }
+      :is(.preset-section, .companion-card .companion-card-body) .form-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 5px;
+        margin-bottom: 10px;
+        &.form-row-top { align-items: stretch; }
+        label { flex: none; width: auto; text-align: left; font-size: 12px; }
+        :is(input, select, textarea, .input-with-hint, .favor-input-group, .relation-input, .relation-textarea) { width: 100%; min-width: 0; box-sizing: border-box; }
+      }
+      .preset-section .item-card .item-row { flex-direction: column; gap: 8px; }
+      .preset-section .item-card :is(.item-name-input, .item-field, .item-row .item-field input, .item-row .item-field select, .item-row .item-field textarea) { width: 100%; min-width: 0; box-sizing: border-box; }
+    }
+  }
+}
+
+@container bright-stage (max-width: 280px) {
+  .cultivation-status.cultivation-status {
+    .spirit-stone-grid { grid-template-columns: minmax(0, 1fr); }
+    .spirit-stone-balance { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 10px; }
+    .spirit-stone-caption { flex-wrap: nowrap; }
+    .spirit-stone-count { font-size: 17px; }
+  }
+}

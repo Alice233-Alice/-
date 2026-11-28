@@ -12,7 +12,17 @@
           <!-- 正面 -->
           <div class="card-face card-front">
             <Transition name="portrait-fade">
-              <img :key="card.front" :src="card.front" :alt="card.frontName || card.name" />
+              <img
+                v-if="card.front && !failedUrls.has(card.front)"
+                :key="card.front"
+                :src="card.front"
+                :alt="card.frontName || card.name"
+                @error="failedUrls.add(card.front)"
+              />
+              <div v-else key="front-fallback" class="portrait-fallback">
+                <i class="fa-solid fa-scroll" aria-hidden="true"></i>
+                <span>立绘暂未载入</span>
+              </div>
             </Transition>
             <div class="card-name-bar">{{ card.frontName || card.name }}</div>
           </div>
@@ -20,7 +30,18 @@
           <div class="card-face card-back">
             <div class="back-content">
               <Transition name="portrait-fade">
-                <img :key="card.back" :src="card.back" :alt="card.backName || card.name" class="back-image" />
+                <img
+                  v-if="card.back && !failedUrls.has(card.back)"
+                  :key="card.back"
+                  :src="card.back"
+                  :alt="card.backName || card.name"
+                  class="back-image"
+                  @error="failedUrls.add(card.back)"
+                />
+                <div v-else key="back-fallback" class="portrait-fallback is-back">
+                  <i class="fa-solid fa-scroll" aria-hidden="true"></i>
+                  <span>立绘暂未载入</span>
+                </div>
               </Transition>
               <div class="back-info-panel">
                 <div class="back-name">{{ card.backName || card.name }}</div>
@@ -62,12 +83,15 @@ const galleryUi = useGalleryUiStore();
 
 type GalleryCard = (typeof store.galleryCards)[number];
 type BrowseDirection = -1 | 1 | 'random';
+const failedUrls = reactive(new Set<string>());
 
 const getVisiblePool = (card: GalleryCard) => {
   return card.isFlipped ? card.backCandidates : card.frontCandidates;
 };
 
 const browseCard = (index: number, direction: BrowseDirection) => {
+  const card = store.galleryCards[index];
+  if (card) failedUrls.delete(card.isFlipped ? card.back : card.front);
   void store.changeGalleryCardImage(index, direction);
 };
 
@@ -286,6 +310,26 @@ const openPreview = (index: number) => {
     }
   }
 
+  .portrait-fallback {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 16px 12px 48px;
+    color: var(--text-accent);
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    background:
+      radial-gradient(circle at 50% 36%, color-mix(in srgb, var(--gold) 15%, transparent), transparent 62%),
+      linear-gradient(180deg, var(--surface-raised), var(--surface-inset));
+
+    &.is-back { padding-bottom: 84px; }
+    i { font-size: 20px; color: var(--gold); opacity: 0.85; }
+  }
+
   .empty-hint {
     text-align: center;
     padding: 20px;
@@ -304,18 +348,18 @@ const openPreview = (index: number) => {
   opacity: 0;
 }
 
-// 手机端适配
-@media screen and (max-width: 480px) {
+// 窄容器与脱出模式适配
+@container bright-stage (max-width: 520px) {
   .gallery-panel {
     padding: 8px !important;
 
     .gallery-container {
-      gap: 14px;
-      padding: 8px 0 6px;
+      gap: 12px;
+      padding: 6px 0 4px;
     }
 
     .gallery-card {
-      --gallery-portrait-width: clamp(150px, min(72cqw, calc((100cqh - 82px) * 0.6667)), 310px);
+      --gallery-portrait-width: min(100cqw, clamp(136px, min(80cqw, calc((100cqh - 56px) * 0.6667)), 310px));
 
       flex-direction: column;
     }
@@ -324,27 +368,16 @@ const openPreview = (index: number) => {
       display: none;
     }
 
-    .card-front {
-      .card-name-bar {
-        padding: 10px;
-        font-size: 14px;
-      }
+    .card-front .card-name-bar {
+      padding: 10px;
+      font-size: 14px;
     }
 
-    .card-back {
-      .back-content {
-        .back-info-panel {
-          padding: 16px 12px;
+    .card-back .back-content .back-info-panel {
+      padding: 16px 12px;
 
-          .back-name {
-            font-size: 15px;
-          }
-
-          .back-text {
-            font-size: 12px;
-          }
-        }
-      }
+      .back-name { font-size: 15px; }
+      .back-text { font-size: 12px; }
     }
 
     .card-image-controls {
@@ -362,6 +395,17 @@ const openPreview = (index: number) => {
     .gallery-card:focus-within .card-image-controls {
       transform: translateY(1px);
     }
+  }
+}
+
+@container bright-stage (max-width: 360px) {
+  .gallery-panel {
+    padding: 6px !important;
+
+    .gallery-container { gap: 10px; padding: 4px 0; }
+    .gallery-card { --gallery-portrait-width: min(100cqw, clamp(136px, min(84cqw, calc((100cqh - 52px) * 0.6667)), 280px)); }
+    .card-front .card-name-bar { padding: 8px; font-size: 13px; }
+    .card-image-controls { padding: 2px; button { width: 25px; height: 25px; font-size: 12px; } }
   }
 }
 

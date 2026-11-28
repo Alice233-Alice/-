@@ -403,6 +403,7 @@ const resetDefaults = () => {
 
 <style lang="scss" scoped>
 .settings-scrim {
+  box-sizing: border-box;
   position: fixed;
   inset: 0;
   z-index: 9000;
@@ -414,9 +415,12 @@ const resetDefaults = () => {
 }
 
 .settings-panel {
-  width: min(94vw, 720px);
+  box-sizing: border-box;
+  width: min(100%, 720px);
+  max-width: 100%;
   max-height: min(90dvh, 820px);
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-lg, 12px);
   color: var(--text-primary);
@@ -474,9 +478,10 @@ const resetDefaults = () => {
 .setting-heading {
   margin-bottom: 12px;
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
+  gap: 4px 12px;
 }
 .setting-heading > span {
   color: var(--text-accent);
@@ -629,6 +634,7 @@ const resetDefaults = () => {
 }
 .dialogue-color-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -912,7 +918,7 @@ const resetDefaults = () => {
     padding: 8px;
   }
   .settings-panel {
-    width: calc(100vw - 16px);
+    width: 100%;
     max-height: calc(100dvh - 16px);
   }
   .theme-setting,
@@ -924,6 +930,8 @@ const resetDefaults = () => {
     grid-template-columns: 1fr;
   }
   .theme-card {
+    box-sizing: border-box;
+    width: 100%;
     grid-template-columns: 82px minmax(0, 1fr);
   }
   .dialogue-color-heading {
@@ -948,6 +956,44 @@ const resetDefaults = () => {
 }
 @media screen and (max-width: 420px) {
   .glow-preset-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container bright-stage (max-width: 360px) {
+  .settings-scrim {
+    padding: 6px;
+  }
+  :is(.settings-panel > header, .theme-setting, .glow-settings, .reading-settings, .settings-panel footer) {
+    padding: 10px;
+  }
+  :is(.settings-panel > header > div, .glow-setting-heading > span, .reading-width-heading > span, .toggle-setting > span, .range-setting input, .glow-setting-body > input, .reading-width-setting > input) {
+    min-width: 0;
+    margin: 0;
+  }
+  .theme-card {
+    grid-template-columns: 58px minmax(0, 1fr);
+    gap: 8px;
+    padding: 7px 8px;
+  }
+  .theme-preview {
+    height: 48px;
+  }
+  .setting-group {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  :is(.segmented-control, .settings-panel footer button) {
+    box-sizing: border-box;
+    width: 100%;
+  }
+  :is(.segmented-control, .glow-preset-row, .width-preset-row) button {
+    flex: 1;
+    min-width: 0;
+    padding: 5px 4px;
+    gap: 4px;
+    font-size: 11px;
+  }
+  .dialogue-color-palette {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

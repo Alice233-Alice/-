@@ -894,11 +894,12 @@ onUnmounted(() => {
 }
 
 .tool-popover {
+  box-sizing: border-box;
   position: absolute;
   z-index: 50;
   top: calc(100% + 9px);
   right: 0;
-  width: 224px;
+  width: min(224px, calc(100cqw - 16px));
   padding: 6px;
   display: grid;
   gap: 3px;
@@ -1084,11 +1085,26 @@ onUnmounted(() => {
 }
 
 .stage-header.status-summary-bar {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   min-height: 40px;
   gap: 6px;
   padding: 4px 10px;
 
+  &:has(.tool-popover) {
+    margin-bottom: 240px;
+  }
+  .tool-menu-group {
+    position: static;
+  }
+  .tool-popover {
+    top: calc(100% + 6px);
+    right: 8px;
+  }
+  .compact-only-appearance {
+    display: flex;
+  }
   .utility-pill {
     height: 27px;
     padding: 0 8px;
@@ -1212,32 +1228,61 @@ onUnmounted(() => {
     min-width: 31px;
     padding: 0 7px;
   }
-  .stage-header.status-summary-bar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
-    align-items: flex-start;
-    .status-summary {
+  .tool-menu-group {
+    position: static;
+  }
+  .tool-popover {
+    top: calc(100% + 6px);
+    right: 8px;
+  }
+  .stage-header.native-status-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    :is(.scene-hud, .status-summary) {
+      grid-column: 1;
+      min-width: 0;
+      justify-content: flex-start;
+    }
+    .scene-location {
+      padding-inline: 4px;
+      justify-content: flex-start;
+    }
+    .scene-location-compact i {
+      flex-shrink: 0;
+      margin-right: 0;
+    }
+    .stage-utilities {
       grid-column: 2;
-      > :not(.summary-location) {
-        display: none;
-      }
-      .summary-location {
-        padding-top: 4px;
-        color: var(--gold);
-        font-size: 13px;
-        text-align: center;
-      }
+      flex-shrink: 0;
     }
-    .tool-menu-group {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
+  }
+  .stage-header.status-summary-bar {
+    min-height: 44px;
+    .status-summary > :not(.summary-location) {
+      display: none;
     }
-    .tool-popover {
-      position: relative;
-      top: auto;
-      right: auto;
-      margin-top: 8px;
+    .status-summary .summary-location {
+      color: var(--gold);
+      font-size: 13px;
+      text-align: left;
+    }
+  }
+}
+
+@container bright-stage (max-width: 360px) {
+  .stage-header.native-status-header {
+    gap: 4px;
+    padding: 5px 6px;
+    .opening-pick-pill {
+      display: none;
+    }
+    .stage-utilities {
+      gap: 3px;
+    }
+    .utility-pill {
+      height: 28px;
+      min-width: 28px;
+      padding: 0 5px;
     }
   }
 }
