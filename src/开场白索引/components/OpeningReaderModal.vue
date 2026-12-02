@@ -151,6 +151,7 @@ watch(
 }
 
 .reader-header {
+  flex-shrink: 0;
   padding: 13px 16px;
   display: flex;
   align-items: center;
@@ -181,6 +182,7 @@ watch(
 }
 
 .reader-nav-actions {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -278,6 +280,7 @@ watch(
 }
 
 .reader-footer {
+  flex-shrink: 0;
   padding: 11px 16px;
   display: flex;
   align-items: center;
@@ -327,13 +330,70 @@ watch(
 
 @media screen and (max-width: 680px) {
   .reader-backdrop {
-    padding: 8px;
+    padding: 0;
+    align-items: flex-end;
   }
+
+  .reader-sheet {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    border-width: 0;
+  }
+
+  .reader-header {
+    padding: max(10px, env(safe-area-inset-top)) 12px 10px;
+    align-items: flex-start;
+  }
+
+  .reader-heading {
+    h3 {
+      white-space: normal;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      -webkit-box-orient: vertical;
+      font-size: 14.5px;
+      line-height: 1.35;
+    }
+  }
+
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+  }
+
   .reader-body {
+    -webkit-overflow-scrolling: touch;
     padding: 14px;
   }
+
   .reader-prose {
     font-size: 14px;
+  }
+
+  .reader-footer {
+    padding: 10px 12px max(12px, env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.45fr);
+    gap: 8px;
+  }
+
+  .secondary-btn,
+  .primary-btn {
+    width: 100%;
+    justify-content: center;
+    min-height: 38px;
+    padding: 0 10px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+}
+
+@media screen and (max-width: 350px) {
+  .reader-footer {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

@@ -2,7 +2,7 @@
   <details class="branch-choice-panel" open>
     <summary>
       <span class="choice-kicker">✣</span>
-      <span>Make Your Choice</span>
+      <span>抉择时刻</span>
       <i class="fa-solid fa-chevron-up" aria-hidden="true"></i>
     </summary>
 
@@ -49,18 +49,19 @@ const choose = (letter: string, text: string) => {
 .branch-choice-panel {
   margin: 26px auto 10px;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--line-strong) 86%, transparent);
-  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--line-strong) 72%, transparent);
+  border-radius: var(--radius-md, 10px);
   color: var(--text-primary);
   background:
     radial-gradient(circle at 72% 4%, color-mix(in srgb, var(--gold) 10%, transparent), transparent 26%),
-    color-mix(in srgb, var(--surface-inset) 80%, transparent);
+    var(--choice-surface);
   box-shadow:
-    0 16px 42px color-mix(in srgb, var(--stage-shadow) 34%, transparent),
-    inset 0 0 0 1px color-mix(in srgb, var(--jade) 7%, transparent);
+    var(--card-shadow, 0 12px 32px rgba(0, 0, 0, 0.28)),
+    inset 0 1px 0 color-mix(in srgb, var(--paper-highlight) 52%, transparent);
 }
 
 .branch-choice-panel > summary {
+  position: relative;
   min-height: 46px;
   padding: 0 17px;
   display: flex;

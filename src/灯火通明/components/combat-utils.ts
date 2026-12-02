@@ -1,71 +1,57 @@
-import { compareRealmStanding } from '../schema';
+import { compareRealmStanding, type SchemaType } from '../schema';
 
-export type BattlePhase = '平静' | '对峙' | '试探' | '交锋' | '决胜' | '脱战' | '余波';
-export type BattleMomentum = '敌方压制' | '敌方占先' | '相持' | '我方占先' | '我方压制';
-export type EssenceBurden = string;
-export type SoulBurden = string;
-export type BodyBurden = string;
-export type EnemyState = '全盛' | '受制' | '负伤' | '重创' | '失能' | '退走' | '被擒' | '败亡';
+export type CombatState = SchemaType['本尊']['战斗状态'];
+export type BattlePhase = CombatState['阶段'];
+export type BattleMomentum = CombatState['战局']['态势'];
+export type EssenceBurden = CombatState['负荷']['真元'];
+export type SoulBurden = CombatState['负荷']['神识'];
+export type BodyBurden = CombatState['负荷']['肉身'];
+export type EnemyRecord = SchemaType['本尊']['当前敌人'];
+export type EnemyInfo = EnemyRecord[string];
+export type EnemyState = EnemyInfo['状态'];
+export type TribulationState = SchemaType['本尊']['渡劫状态'];
 export type BurdenTone = 'clear' | 'steady' | 'strained' | 'critical';
-
-export interface CombatState {
-  正在战斗: boolean;
-  阶段: BattlePhase;
-  交锋轮次: number;
-  战局: {
-    态势: BattleMomentum;
-    我方目的: string;
-    敌方目的: string;
-    战场要素: string[];
-    态势依据: string[];
-    战机: string[];
-    危机: string[];
-    已显手段: { 我方: string[]; 敌方: string[] };
-    最近转折: string;
-  };
-  负荷: {
-    真元: EssenceBurden;
-    神识: SoulBurden;
-    肉身: BodyBurden;
-  };
-  最近战果: {
-    结果: '无' | '胜' | '负' | '脱身' | '议和' | '中止';
-    对手: string[];
-    达成: string;
-    代价: string[];
-    后患: string[];
-  };
-}
-
-export interface EnemyInfo {
-  等级: number;
-  境界描述: string;
-  状态: EnemyState;
-  目的: string;
-  威胁手段: string[];
-  已暴露破绽: string[];
-}
-
-export type EnemyRecord = Record<string, EnemyInfo>;
-
-export interface TribulationState {
-  正在渡劫?: boolean;
-  劫种?: string;
-  劫难等级?: string;
-  当前阶段?: number;
-  总阶段数?: number;
-  劫力承受?: number;
-  劫难描述?: string;
-  触发原因?: string;
-  已用护道?: string[];
-  上次渡劫结果?: string;
-  渡劫冷却?: number;
-  失败惩罚记录?: string;
-}
+export type CombatStageMode = 'tribulation' | 'battle' | 'peace';
 
 const INACTIVE_ENEMY_STATES = new Set<EnemyState>(['失能', '退走', '被擒', '败亡']);
+const ACTIVE_BATTLE_PHASES = new Set<BattlePhase>(['对峙', '试探', '交锋', '决胜', '脱战']);
 
 export const isEnemyActive = (enemy: EnemyInfo): boolean => !INACTIVE_ENEMY_STATES.has(enemy.状态);
+
+export const resolveCombatStageMode = (
+  protagonist: Pick<SchemaType['本尊'], '战斗状态' | '当前敌人' | '渡劫状态'>,
+): { mode: CombatStageMode; isInRecovery: boolean } => {
+  const { 战斗状态: combatState, 当前敌人: currentEnemies, 渡劫状态: tribulationState } = protagonist;
+  if (tribulationState.正在渡劫) {
+    return { mode: 'tribulation', isInRecovery: false };
+  }
+  const hasActiveEnemies = Object.values(currentEnemies).some(isEnemyActive);
+  if (
+    combatState.正在战斗 ||
+    ACTIVE_BATTLE_PHASES.has(combatState.阶段) ||
+    (hasActiveEnemies && combatState.交锋轮次 > 0)
+  ) {
+    return { mode: 'battle', isInRecovery: false };
+  }
+  const burdens = combatState.负荷;
+  const burdened = burdens.真元 !== '充盈' || burdens.神识 !== '澄明' || burdens.肉身 !== '无恙';
+  const recentResult = combatState.最近战果;
+  const hasBattleResult =
+    recentResult.结果 !== '无' ||
+    recentResult.代价.length > 0 ||
+    recentResult.后患.length > 0 ||
+    Boolean(recentResult.达成.trim());
+  const battleAftermath = combatState.阶段 === '余波' && hasBattleResult;
+  const tribAftermath = tribulationState.劫力承受 < 100;
+  const usedProtection = tribulationState.已用护道.length > 0;
+  const recentTribResult = tribulationState.上次渡劫结果 !== '无';
+  return {
+    mode: 'peace',
+    isInRecovery: Boolean(
+      burdened || battleAftermath || tribAftermath || usedProtection || recentTribResult || hasActiveEnemies,
+    ),
+  };
+};
 
 export const getRealmStanding = (playerLevel: number, enemy: EnemyInfo): string =>
   compareRealmStanding(playerLevel, enemy.等级);
@@ -135,27 +121,47 @@ export const getBurdenTone = (value: string): BurdenTone => {
   return inferredTone ?? 'strained';
 };
 
+export const getBurdenSegments = (tone: BurdenTone): number => {
+  const map: Record<BurdenTone, number> = {
+    clear: 4,
+    steady: 3,
+    strained: 2,
+    critical: 1,
+  };
+  return map[tone];
+};
+
+export const getBurdenStatusLabel = (tone: BurdenTone): string => {
+  const map: Record<BurdenTone, string> = {
+    clear: '安然',
+    steady: '微耗',
+    strained: '吃紧',
+    critical: '危殆',
+  };
+  return map[tone];
+};
+
 export const getTribulationTypeColor = (type: string) => {
   const colors: Record<string, string> = {
-    无: '#888888',
-    雷劫: '#8844ff',
-    心劫: '#ff44aa',
-    天劫: '#ffdd00',
-    情劫: '#ff6b9d',
-    因果劫: '#44aaff',
-    红尘劫: '#ff8844',
-    轮回劫: '#44ffaa',
+    无: 'var(--text-secondary)',
+    雷劫: 'var(--tier-mystic, var(--semantic-info))',
+    心劫: 'var(--semantic-relation)',
+    天劫: 'var(--tier-heaven, var(--gold))',
+    情劫: 'var(--semantic-relation)',
+    因果劫: 'var(--semantic-info)',
+    红尘劫: 'var(--tier-yellow, var(--semantic-warning))',
+    轮回劫: 'var(--tier-earth, var(--jade))',
   };
-  return colors[type] || '#888888';
+  return colors[type] || 'var(--tier-mystic, var(--gold))';
 };
 
 export const getTribulationLevelColor = (level: string) => {
   const colors: Record<string, string> = {
-    无: '#888888',
-    小劫: '#44aa44',
-    中劫: '#ffcc00',
-    大劫: '#ff8800',
-    天罚: '#ff0000',
+    无: 'var(--text-secondary)',
+    小劫: 'var(--jade)',
+    中劫: 'var(--tier-yellow, var(--semantic-warning))',
+    大劫: 'var(--tier-heaven, var(--gold))',
+    天罚: 'var(--semantic-danger)',
   };
-  return colors[level] || '#888888';
+  return colors[level] || 'var(--gold)';
 };

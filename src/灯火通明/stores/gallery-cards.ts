@@ -24,6 +24,18 @@ export interface CustomPortraitOverride {
     back?: string;
 }
 
+export function getGalleryCardDisplay(card: GalleryCard): {
+    visibleImage: string;
+    displayName: string;
+    visibleCandidates: string[];
+} {
+    return {
+        visibleImage: card.isFlipped ? card.back : card.front,
+        displayName: card.isFlipped ? card.backName || card.name : card.frontName || card.name,
+        visibleCandidates: card.isFlipped ? card.backCandidates : card.frontCandidates,
+    };
+}
+
 const imagePreloadCache = new Map<string, Promise<void>>();
 
 // AI 有时会在思维链、正文和变量更新块中重复输出 visual_cards，
@@ -470,12 +482,11 @@ export function preloadGalleryCardImages(cards: GalleryCard[]): void {
     const preloadUrls = new Set<string>();
 
     cards.forEach(card => {
-        collectNearbyImages(card.frontCandidates, card.front).forEach(url => preloadUrls.add(url));
-        collectNearbyImages(card.backCandidates, card.back).forEach(url => preloadUrls.add(url));
+        const activeUrl = card.isFlipped ? card.back : card.front;
+        if (activeUrl) preloadUrls.add(activeUrl);
     });
 
     preloadUrls.forEach(url => void preloadGalleryImage(url));
-    console.info('[图鉴] 开始预加载', preloadUrls.size, '张当前及相邻图片');
 }
 
 export function preloadGalleryImage(url: string): Promise<void> {
@@ -497,15 +508,4 @@ export function preloadGalleryImage(url: string): Promise<void> {
 
     imagePreloadCache.set(url, preloadPromise);
     return preloadPromise;
-}
-
-function collectNearbyImages(candidates: string[], currentImage: string): string[] {
-    if (candidates.length <= 1) return [currentImage];
-
-    const currentIndex = Math.max(0, candidates.indexOf(currentImage));
-    return [
-        currentImage,
-        candidates[(currentIndex - 1 + candidates.length) % candidates.length],
-        candidates[(currentIndex + 1) % candidates.length],
-    ];
 }

@@ -768,87 +768,123 @@ interface CompanionData {
   羁绊纪事: SchemaType['红颜'][string]['羁绊纪事'];
 }
 
-interface CharacterLibraryData {
-  级: number;
-  根: string;
-  质: string;
-  龄: string;
-  属: string;
-  法: string;
-  器: string;
-  通: string[];
-  自定义立绘?: {
-    正面: string;
-    背面: string;
-  };
-}
+type CharacterLibraryData = SchemaType['红颜角色库'][string];
 
 interface CombatStatusData {
-  负荷: {
-    真元: string;
-    神识: string;
-    肉身: string;
+  负荷: SchemaType['本尊']['战斗状态']['负荷'];
+}
+
+type TribulationStatusData = Pick<
+  SchemaType['本尊']['渡劫状态'],
+  '正在渡劫' | '劫种' | '劫难等级' | '当前阶段' | '总阶段数' | '劫力承受' | '劫难描述' | '触发原因'
+>;
+
+const DEFAULT_STAT_DATA = Schema.parse({});
+const 红颜角色库 = computed<Record<string, CharacterLibraryData>>(() => store.红颜角色库);
+
+const copySkillsRecord = (source: SchemaType['本尊']['神通列表']): Record<string, SkillData> =>
+  Object.fromEntries(
+    Object.entries(source).map(([name, skill]) => [
+      name,
+      {
+        名称: skill.名称 || name,
+        描述: skill.描述,
+        类型: skill.类型,
+        品阶: skill.品阶 || '凡',
+        熟练度: skill.熟练度 || '入门',
+        领悟时间: skill.领悟时间,
+      },
+    ]),
+  );
+
+const copyItemsRecord = (source: SchemaType['本尊']['背包']): Record<string, ItemData> =>
+  Object.fromEntries(
+    Object.entries(source).map(([name, item]) => [
+      name,
+      {
+        名称: item.名称 || name,
+        描述: item.描述,
+        品阶: item.品阶,
+        数量: item.数量,
+      },
+    ]),
+  );
+
+const createPresetFormData = (source: Pick<SchemaType, '本尊' | '红颜' | '任务列表' | '当前处境'>) => {
+  const normalizedTreasures = normalizeInventorySpiritStone(copyItemsRecord(source.本尊.法宝));
+  const normalizedBackpack = normalizeInventorySpiritStone(copyItemsRecord(source.本尊.背包));
+  const normalizedMiscBag = normalizeInventorySpiritStone(copyItemsRecord(source.本尊.杂物袋));
+  const 任务列表: Record<string, QuestData> = Object.fromEntries(
+    Object.entries(source.任务列表).map(([taskId, task]) => [taskId, copyQuestForPreset(task)]),
+  );
+  const 红颜: Record<string, CompanionData> = Object.fromEntries(
+    Object.entries(source.红颜).map(([name, companion]) => [
+      name,
+      {
+        好感度: companion.好感度,
+        关系: companion.关系,
+        关系上下文: _.cloneDeep(companion.关系上下文),
+        等级: companion.等级,
+        修为: companion.修为,
+        灵根: companion.灵根,
+        体质: companion.体质,
+        功法: companion.功法,
+        本命兵器: companion.本命兵器,
+        神通列表: copySkillsRecord(companion.神通列表),
+        灵石: normalizeSpiritStoneLedger(companion.灵石),
+        已活岁月: companion.已活岁月,
+        尝试突破: companion.尝试突破,
+        修炼状态: _.cloneDeep(companion.修炼状态),
+        羁绊纪事: _.cloneDeep(companion.羁绊纪事),
+      },
+    ]),
+  );
+  const tribulation = source.本尊.渡劫状态;
+  return {
+    等级: source.本尊.等级,
+    修为: source.本尊.修为,
+    修炼状态: _.cloneDeep(source.本尊.修炼状态),
+    灵根: source.本尊.灵根,
+    体质: source.本尊.体质,
+    功法: source.本尊.功法,
+    本命兵器: source.本尊.本命兵器,
+    灵石: addSpiritStoneLedgers(
+      source.本尊.灵石,
+      normalizedTreasures.spiritStone,
+      normalizedBackpack.spiritStone,
+      normalizedMiscBag.spiritStone,
+    ),
+    姓名: source.本尊.身份.姓名,
+    宗门: source.本尊.身份.宗门,
+    出身: source.本尊.身份.出身,
+    已活岁月: source.本尊.已活岁月,
+    当前区域: source.本尊.行踪.当前区域,
+    所属层级: source.本尊.行踪.所属层级,
+    当前处境: source.当前处境,
+    战斗状态: {
+      负荷: _.cloneDeep(source.本尊.战斗状态.负荷),
+    } as CombatStatusData,
+    渡劫状态: {
+      正在渡劫: tribulation.正在渡劫,
+      劫种: tribulation.劫种,
+      劫难等级: tribulation.劫难等级,
+      当前阶段: tribulation.当前阶段,
+      总阶段数: tribulation.总阶段数,
+      劫力承受: tribulation.劫力承受,
+      劫难描述: tribulation.劫难描述,
+      触发原因: tribulation.触发原因,
+    } as TribulationStatusData,
+    任务列表,
+    神通列表: copySkillsRecord(source.本尊.神通列表),
+    法宝: normalizedTreasures.inventory,
+    背包: normalizedBackpack.inventory,
+    杂物袋: normalizedMiscBag.inventory,
+    红颜,
   };
-}
-
-interface TribulationStatusData {
-  正在渡劫: boolean;
-  劫种: string;
-  劫难等级: string;
-  当前阶段: number;
-  总阶段数: number;
-  劫力承受: number;
-  劫难描述: string;
-  触发原因: string;
-}
-
-const 默认红颜角色库 = (Schema.parse({}).红颜角色库 || {}) as Record<string, CharacterLibraryData>;
-const 红颜角色库 = computed<Record<string, CharacterLibraryData>>(() => ({
-  ...默认红颜角色库,
-  ...store.红颜角色库,
-}));
+};
 
 // 表单数据
-const formData = ref({
-  等级: 1,
-  修为: 0,
-  修炼状态: ProtagonistSchema.parse({}).修炼状态,
-  灵根: '',
-  体质: '',
-  功法: '',
-  本命兵器: '',
-  灵石: normalizeSpiritStoneLedger(),
-  姓名: '',
-  宗门: '',
-  出身: '',
-  已活岁月: 0,
-  当前区域: '',
-  所属层级: '',
-  当前处境: '',
-  战斗状态: {
-    负荷: {
-      真元: '充盈',
-      神识: '澄明',
-      肉身: '无恙',
-    },
-  } as CombatStatusData,
-  渡劫状态: {
-    正在渡劫: false,
-    劫种: '无',
-    劫难等级: '无',
-    当前阶段: 0,
-    总阶段数: 0,
-    劫力承受: 100,
-    劫难描述: '',
-    触发原因: '',
-  } as TribulationStatusData,
-  任务列表: {} as Record<string, QuestData>,
-  神通列表: {} as Record<string, SkillData>,
-  法宝: {} as Record<string, ItemData>,
-  背包: {} as Record<string, ItemData>,
-  杂物袋: {} as Record<string, ItemData>,
-  红颜: {} as Record<string, CompanionData>,
-});
+const formData = ref(createPresetFormData(DEFAULT_STAT_DATA));
 
 // 计算属性：当前境界描述
 const currentRealmDescription = computed(() => getRealmDescription(formData.value.等级));
@@ -1013,159 +1049,7 @@ const getFavorClass = (favor: number): string => {
 
 // 从当前数据加载
 const loadCurrentData = () => {
-  // 加载神通列表
-  const 神通列表: Record<string, SkillData> = {};
-  if (store.本尊.神通列表) {
-    for (const [name, skill] of Object.entries(store.本尊.神通列表)) {
-      神通列表[name] = {
-        名称: skill.名称 || name,
-        描述: skill.描述 || '',
-        类型: skill.类型 || '神通',
-        品阶: skill.品阶 || '凡',
-        熟练度: skill.熟练度 || '入门',
-        领悟时间: skill.领悟时间 || Date.now(),
-      };
-    }
-  }
-
-  // 加载法宝
-  const 法宝: Record<string, ItemData> = {};
-  if (store.本尊.法宝) {
-    for (const [name, item] of Object.entries(store.本尊.法宝)) {
-      法宝[name] = {
-        名称: item.名称 || name,
-        描述: item.描述 || '',
-        品阶: item.品阶 || '',
-        数量: item.数量 ?? 1,
-      };
-    }
-  }
-
-  // 加载背包
-  const 背包: Record<string, ItemData> = {};
-  if (store.本尊.背包) {
-    for (const [name, item] of Object.entries(store.本尊.背包)) {
-      背包[name] = {
-        名称: item.名称 || name,
-        描述: item.描述 || '',
-        品阶: item.品阶 || '',
-        数量: item.数量 ?? 1,
-      };
-    }
-  }
-  const normalizedTreasures = normalizeInventorySpiritStone(法宝);
-  const normalizedBackpack = normalizeInventorySpiritStone(背包);
-
-  // 加载杂物袋
-  const 杂物袋: Record<string, ItemData> = {};
-  if (store.本尊.杂物袋) {
-    for (const [name, item] of Object.entries(store.本尊.杂物袋)) {
-      杂物袋[name] = {
-        名称: item.名称 || name,
-        描述: item.描述 || '',
-        品阶: item.品阶 || '',
-        数量: item.数量 ?? 1,
-      };
-    }
-  }
-  const normalizedMiscBag = normalizeInventorySpiritStone(杂物袋);
-
-  // 加载任务列表
-  const 任务列表: Record<string, QuestData> = {};
-  if (store.任务列表) {
-    for (const [taskId, task] of Object.entries(store.任务列表)) {
-      任务列表[taskId] = copyQuestForPreset(task);
-    }
-  }
-
-  // 加载红颜
-  const 红颜: Record<string, CompanionData> = {};
-  if (store.红颜) {
-    for (const [name, companion] of Object.entries(store.红颜)) {
-      const 神通列表: Record<string, SkillData> = {};
-      if (companion.神通列表) {
-        for (const [skillName, skill] of Object.entries(companion.神通列表)) {
-          神通列表[skillName] = {
-            名称: skill.名称 || skillName,
-            描述: skill.描述 || '',
-            类型: skill.类型 || '神通',
-            品阶: skill.品阶 || '凡',
-            熟练度: skill.熟练度 || '入门',
-            领悟时间: skill.领悟时间 || Date.now(),
-          };
-        }
-      }
-      红颜[name] = {
-        好感度: companion.好感度 ?? 0,
-        关系: companion.关系 ?? '陌生人',
-        关系上下文: {
-          当前情绪: companion.关系上下文?.当前情绪 ?? '',
-          态度缘由: companion.关系上下文?.态度缘由 ?? '',
-          关系诉求: companion.关系上下文?.关系诉求 ?? '',
-          相处禁忌: companion.关系上下文?.相处禁忌 ?? '',
-          未了约定: companion.关系上下文?.未了约定 ?? '',
-        },
-        等级: companion.等级 ?? 1,
-        修为: companion.修为 ?? 0,
-        灵根: companion.灵根 ?? '',
-        体质: companion.体质 ?? '',
-        功法: companion.功法 ?? '',
-        本命兵器: companion.本命兵器 ?? '',
-        神通列表,
-        灵石: normalizeSpiritStoneLedger(companion.灵石),
-        已活岁月: companion.已活岁月 ?? 0,
-        尝试突破: companion.尝试突破 ?? false,
-        修炼状态: CompanionSchema.parse(companion).修炼状态,
-        羁绊纪事: _.cloneDeep(companion.羁绊纪事 ?? {}),
-      };
-    }
-  }
-
-  formData.value = {
-    等级: store.本尊.等级 ?? 1,
-    修为: store.本尊.修为 ?? 0,
-    修炼状态: _.cloneDeep(store.本尊.修炼状态),
-    灵根: store.本尊.灵根 ?? '',
-    体质: store.本尊.体质 ?? '',
-    功法: store.本尊.功法 ?? '',
-    本命兵器: store.本尊.本命兵器 ?? '',
-    灵石: addSpiritStoneLedgers(
-      store.本尊.灵石,
-      normalizedTreasures.spiritStone,
-      normalizedBackpack.spiritStone,
-      normalizedMiscBag.spiritStone,
-    ),
-    姓名: store.本尊.身份?.姓名 ?? '',
-    宗门: store.本尊.身份?.宗门 ?? '',
-    出身: store.本尊.身份?.出身 ?? '',
-    已活岁月: store.本尊.已活岁月 ?? 0,
-    当前区域: store.本尊.行踪?.当前区域 ?? '',
-    所属层级: store.本尊.行踪?.所属层级 ?? '',
-    当前处境: store.当前处境 ?? '',
-    战斗状态: {
-      负荷: {
-        真元: store.本尊.战斗状态?.负荷?.真元 ?? '充盈',
-        神识: store.本尊.战斗状态?.负荷?.神识 ?? '澄明',
-        肉身: store.本尊.战斗状态?.负荷?.肉身 ?? '无恙',
-      },
-    },
-    渡劫状态: {
-      正在渡劫: store.本尊.渡劫状态?.正在渡劫 ?? false,
-      劫种: store.本尊.渡劫状态?.劫种 ?? '无',
-      劫难等级: store.本尊.渡劫状态?.劫难等级 ?? '无',
-      当前阶段: store.本尊.渡劫状态?.当前阶段 ?? 0,
-      总阶段数: store.本尊.渡劫状态?.总阶段数 ?? 0,
-      劫力承受: store.本尊.渡劫状态?.劫力承受 ?? 100,
-      劫难描述: store.本尊.渡劫状态?.劫难描述 ?? '',
-      触发原因: store.本尊.渡劫状态?.触发原因 ?? '',
-    },
-    任务列表,
-    神通列表,
-    法宝: normalizedTreasures.inventory,
-    背包: normalizedBackpack.inventory,
-    杂物袋: normalizedMiscBag.inventory,
-    红颜,
-  };
+  formData.value = createPresetFormData(store);
 };
 
 const loadCustomOpeningContent = () => {
@@ -1287,7 +1171,7 @@ const buildManualTransientOverride = (targetMessageId: number | 'latest', conten
 });
 
 const createPeaceCombatState = (status: CombatStatusData) => ({
-  ..._.cloneDeep(Schema.parse({}).本尊.战斗状态),
+  ..._.cloneDeep(DEFAULT_STAT_DATA.本尊.战斗状态),
   负荷: _.cloneDeep(status.负荷),
 });
 
@@ -1438,43 +1322,7 @@ const applyPreset = async () => {
 
 // 恢复默认
 const resetToDefault = () => {
-  const defaultData = Schema.parse({});
-  formData.value = {
-    等级: defaultData.本尊.等级 ?? 1,
-    修为: defaultData.本尊.修为 ?? 0,
-    修炼状态: _.cloneDeep(defaultData.本尊.修炼状态),
-    灵根: defaultData.本尊.灵根 ?? '',
-    体质: defaultData.本尊.体质 ?? '',
-    功法: defaultData.本尊.功法 ?? '',
-    本命兵器: defaultData.本尊.本命兵器 ?? '',
-    灵石: normalizeSpiritStoneLedger(defaultData.本尊.灵石),
-    姓名: defaultData.本尊.身份?.姓名 ?? '',
-    宗门: defaultData.本尊.身份?.宗门 ?? '',
-    出身: defaultData.本尊.身份?.出身 ?? '',
-    已活岁月: defaultData.本尊.已活岁月 ?? 0,
-    当前区域: defaultData.本尊.行踪?.当前区域 ?? '',
-    所属层级: defaultData.本尊.行踪?.所属层级 ?? '',
-    当前处境: defaultData.当前处境 ?? '',
-    战斗状态: {
-      负荷: _.cloneDeep(defaultData.本尊.战斗状态.负荷),
-    },
-    渡劫状态: {
-      正在渡劫: defaultData.本尊.渡劫状态?.正在渡劫 ?? false,
-      劫种: defaultData.本尊.渡劫状态?.劫种 ?? '无',
-      劫难等级: defaultData.本尊.渡劫状态?.劫难等级 ?? '无',
-      当前阶段: defaultData.本尊.渡劫状态?.当前阶段 ?? 0,
-      总阶段数: defaultData.本尊.渡劫状态?.总阶段数 ?? 0,
-      劫力承受: defaultData.本尊.渡劫状态?.劫力承受 ?? 100,
-      劫难描述: defaultData.本尊.渡劫状态?.劫难描述 ?? '',
-      触发原因: defaultData.本尊.渡劫状态?.触发原因 ?? '',
-    },
-    任务列表: {},
-    神通列表: {},
-    法宝: {},
-    背包: {},
-    杂物袋: {},
-    红颜: {},
-  };
+  formData.value = createPresetFormData(DEFAULT_STAT_DATA);
   toastr.info('已恢复为默认值');
 };
 

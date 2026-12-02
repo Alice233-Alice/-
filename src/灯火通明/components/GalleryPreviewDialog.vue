@@ -13,7 +13,7 @@
         <div class="preview-dialog" @click.stop>
           <header class="preview-header">
             <div class="preview-identity">
-              <strong>{{ displayName }}</strong>
+              <strong>{{ cardDisplay.displayName }}</strong>
               <span>{{ card.isFlipped ? '背面立绘' : '正面立绘' }}</span>
             </div>
             <button type="button" class="preview-close" aria-label="关闭大图预览" title="关闭" @click="galleryUi.closePreview">
@@ -35,13 +35,13 @@
 
           <div class="preview-media">
             <Transition name="preview-portrait" mode="out-in">
-              <img :key="visibleImage" :src="visibleImage" :alt="displayName" class="preview-image" />
+              <img :key="cardDisplay.visibleImage" :src="cardDisplay.visibleImage" :alt="cardDisplay.displayName" class="preview-image" />
             </Transition>
             <div v-if="card.isFlipped && card.backText" class="preview-thought">「{{ card.backText }}」</div>
           </div>
 
           <footer class="preview-actions">
-            <template v-if="visiblePool.length > 1">
+            <template v-if="cardDisplay.visibleCandidates.length > 1">
               <button type="button" aria-label="上一张立绘" title="上一张" @click="galleryUi.browsePreview(-1)">
                 <i class="fa-solid fa-chevron-left"></i>
               </button>
@@ -63,29 +63,17 @@
 </template>
 
 <script setup lang="ts">
-import { useDataStore, useGalleryUiStore, useThemeStore } from '../store';
+import { getGalleryCardDisplay, useDataStore, useGalleryUiStore, useThemeStore } from '../store';
 
 const data = useDataStore();
 const galleryUi = useGalleryUiStore();
 const appearance = useThemeStore();
 const card = computed(() => galleryUi.previewCard);
-const displayName = computed(() => {
-  const value = card.value;
-  if (!value) return '';
-  return value.isFlipped ? value.backName || value.name : value.frontName || value.name;
-});
-const visibleImage = computed(() => {
-  const value = card.value;
-  if (!value) return '';
-  return value.isFlipped ? value.back : value.front;
-});
-const visiblePool = computed(() => {
-  const value = card.value;
-  if (!value) return [];
-  return value.isFlipped ? value.backCandidates : value.frontCandidates;
-});
+const cardDisplay = computed(() =>
+  card.value ? getGalleryCardDisplay(card.value) : { displayName: '', visibleImage: '', visibleCandidates: [] },
+);
 const previewThemeStyles = computed(() => {
-  const { colors, materials } = appearance.currentTheme;
+  const { colors, materials, tokens } = appearance.currentTheme;
   return {
     '--line-strong': colors.lineStrong,
     '--line-subtle': colors.lineSubtle,
@@ -99,7 +87,12 @@ const previewThemeStyles = computed(() => {
     '--button-bg': colors.buttonBg,
     '--button-active': colors.buttonActive,
     '--button-hover': colors.buttonHover,
+    '--portrait-scrim': colors.portraitScrim,
     '--preview-material': materials.stage,
+    '--radius-sm': tokens.radiusSm,
+    '--radius-md': tokens.radiusMd,
+    '--radius-lg': tokens.radiusLg,
+    '--radius-pill': tokens.radiusPill,
   };
 });
 
@@ -154,7 +147,7 @@ onBeforeUnmount(() => {
   padding: 14px;
   overflow: hidden;
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-lg, 12px);
   background: var(--preview-material), var(--surface-raised);
   box-shadow: 0 28px 80px var(--stage-shadow);
 }
@@ -178,7 +171,7 @@ onBeforeUnmount(() => {
   display: inline-grid;
   place-items: center;
   border: 1px solid var(--line-subtle);
-  border-radius: 6px;
+  border-radius: var(--radius-sm, 8px);
   color: var(--text-accent);
   background: var(--button-bg);
   cursor: pointer;
@@ -195,16 +188,16 @@ onBeforeUnmount(() => {
   min-height: 30px;
   padding: 5px 12px;
   border: 1px solid var(--line-subtle);
-  border-radius: 5px;
+  border-radius: var(--radius-pill, 999px);
   color: var(--text-secondary);
   background: var(--surface-inset);
   cursor: pointer;
 }
 
 .preview-character-tabs button.active { border-color: var(--line-strong); color: var(--gold); background: var(--button-active); }
-.preview-media { position: relative; min-width: 0; min-height: 0; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--line-subtle); border-radius: 6px; background: var(--surface-inset); }
+.preview-media { position: relative; min-width: 0; min-height: 0; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--line-subtle); border-radius: var(--radius-md, 10px); background: var(--surface-inset); }
 .preview-image { display: block; min-width: 0; min-height: 0; width: 100%; height: 100%; object-fit: contain; object-position: center; }
-.preview-thought { position: absolute; right: 12px; bottom: 12px; left: 12px; padding: 32px 14px 12px; color: #f4eee5; background: linear-gradient(to top, rgba(5, 7, 10, 0.94), transparent); text-align: center; }
+.preview-thought { position: absolute; right: 12px; bottom: 12px; left: 12px; padding: 32px 14px 12px; color: var(--text-primary); background: var(--portrait-scrim); text-align: center; }
 .preview-actions { justify-content: center; gap: 6px; }
 .preview-close:hover, .preview-actions button:hover { border-color: var(--line-strong); color: var(--gold); background: var(--button-hover); }
 .preview-fade-enter-active, .preview-fade-leave-active { transition: opacity 0.2s ease; }

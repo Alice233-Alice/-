@@ -40,7 +40,7 @@
         <div class="theme-setting">
           <div class="setting-heading">
             <span>界面主题</span>
-            <small>四境随心，一念换景</small>
+            <small>六境随心 · 古韵、手账、星穹与歌剧一键切换</small>
           </div>
           <div class="theme-grid">
             <button
@@ -67,6 +67,43 @@
               </span>
               <i v-if="appearance.currentThemeId === theme.id" class="theme-check fa-solid fa-check"></i>
             </button>
+          </div>
+        </div>
+
+        <div class="glow-settings">
+          <div class="setting-heading">
+            <span>光晕强度</span>
+            <small>调节高阶卡片与流彩边框的发光浓度</small>
+          </div>
+          <div class="glow-setting-body">
+            <div class="glow-setting-heading">
+              <span>
+                <strong>发光浓度</strong>
+                <small>降低或关闭可减轻久看晃眼</small>
+              </span>
+              <output>{{ appearance.preferences.glowIntensity }}%</output>
+            </div>
+            <input
+              :value="appearance.preferences.glowIntensity"
+              type="range"
+              min="0"
+              max="150"
+              step="5"
+              aria-label="光晕强度"
+              @input="updateGlowIntensity"
+            />
+            <div class="glow-preset-row">
+              <button
+                v-for="preset in glowPresets"
+                :key="preset.value"
+                type="button"
+                :class="{ active: appearance.preferences.glowIntensity === preset.value }"
+                @click="selectGlowPreset(preset.value)"
+              >
+                <span>{{ preset.label }}</span>
+                <small>{{ preset.value }}%</small>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -265,6 +302,12 @@ const measures: Array<{ value: ReadingMeasure; label: string; width: number }> =
   { value: 'standard', label: '标准', width: 76 },
   { value: 'wide', label: '宽', width: 100 },
 ];
+const glowPresets: Array<{ label: string; value: number }> = [
+  { label: '关闭', value: 0 },
+  { label: '护眼', value: 45 },
+  { label: '标准', value: 100 },
+  { label: '璀璨', value: 140 },
+];
 const readingModes: Array<{ value: ReadingMode; label: string; icon: string }> = [
   { value: 'paged', label: '翻页', icon: 'fa-solid fa-book-open' },
   { value: 'scroll', label: '翻滚', icon: 'fa-solid fa-scroll' },
@@ -300,13 +343,29 @@ const DIALOGUE_COLOR_PRESETS: Record<ThemeId, DialogueColorPreset[]> = {
     { label: '深金', color: '#72561F' },
     { label: '朱砂', color: '#843C35' },
   ],
-  starAltar: [
-    { label: '星玉', color: '#63D9C8', recommended: true },
-    { label: '星金', color: '#D2AE65' },
-    { label: '霜白', color: '#D7E7E2' },
-    { label: '苍蓝', color: '#6AB8D0' },
-    { label: '绯紫', color: '#CF83B1' },
-    { label: '银紫', color: '#AAA6D8' },
+  peachPudding: [
+    { label: '莓果豆沙', color: '#AD3B5B', recommended: true },
+    { label: '焦糖可可', color: '#824936' },
+    { label: '森系抹茶', color: '#266E56' },
+    { label: '蜜柑暖棕', color: '#9E521E' },
+    { label: '梅子浆果', color: '#744072' },
+    { label: '海盐雾蓝', color: '#316286' },
+  ],
+  starrailGlass: [
+    { label: '星海冰青', color: '#7AE7E2', recommended: true },
+    { label: '月华浅紫', color: '#CBB9FF' },
+    { label: '流光暖金', color: '#F4CE82' },
+    { label: '霜雪银白', color: '#E4ECFF' },
+    { label: '樱霞柔粉', color: '#F7A3C8' },
+    { label: '天穹晴蓝', color: '#88C5FF' },
+  ],
+  velvetOpera: [
+    { label: '蔷薇绯粉', color: '#F29CB3', recommended: true },
+    { label: '歌剧流金', color: '#EDD09D' },
+    { label: '月光银紫', color: '#C9B8F5' },
+    { label: '绯红酒心', color: '#F06A82' },
+    { label: '薄荷冰晶', color: '#86E3CE' },
+    { label: '象牙暖白', color: '#F5E8DC' },
   ],
 };
 const currentReadingMode = computed(() => appearance.readingModes[props.viewportMode]);
@@ -320,6 +379,12 @@ const updateNumber = (key: 'fontSize' | 'lineHeight', event: Event) => {
 };
 const updateMeasureWidth = (event: Event) => {
   appearance.updatePreferences({ measureWidth: Number((event.target as HTMLInputElement).value) });
+};
+const updateGlowIntensity = (event: Event) => {
+  appearance.updatePreferences({ glowIntensity: Number((event.target as HTMLInputElement).value) });
+};
+const selectGlowPreset = (value: number) => {
+  appearance.updatePreferences({ glowIntensity: value });
 };
 const updateDialogueColor = (event: Event) => {
   appearance.setDialogueColor((event.target as HTMLInputElement).value);
@@ -353,7 +418,7 @@ const resetDefaults = () => {
   max-height: min(90dvh, 820px);
   overflow: auto;
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-lg, 12px);
   color: var(--text-primary);
   background: var(--surface-raised);
   box-shadow: 0 28px 70px var(--stage-shadow);
@@ -401,6 +466,7 @@ const resetDefaults = () => {
 }
 
 .theme-setting,
+.glow-settings,
 .reading-settings {
   padding: 16px 18px;
   border-bottom: 1px solid var(--line-subtle);
@@ -436,7 +502,7 @@ const resetDefaults = () => {
   padding: 9px;
   overflow: hidden;
   border: 1px solid var(--line-subtle);
-  border-radius: 7px;
+  border-radius: var(--radius-md, 10px);
   color: var(--text-primary);
   background: var(--surface-inset);
   text-align: left;
@@ -461,7 +527,7 @@ const resetDefaults = () => {
   height: 66px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--preview-accent) 45%, transparent);
-  border-radius: 5px;
+  border-radius: var(--radius-sm, 7px);
   background: var(--preview-bg);
 }
 .theme-preview > i {
@@ -640,6 +706,67 @@ const resetDefaults = () => {
   background: color-mix(in srgb, var(--gold) 12%, transparent);
   font-size: 8px;
 }
+.glow-setting-body {
+  display: grid;
+  gap: 10px;
+}
+.glow-setting-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.glow-setting-heading > span {
+  display: grid;
+  gap: 2px;
+}
+.glow-setting-heading small {
+  color: var(--text-secondary);
+  font-size: 10px;
+}
+.glow-setting-heading output {
+  min-width: 46px;
+  color: var(--gold);
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.glow-setting-body > input {
+  width: 100%;
+  accent-color: var(--gold);
+}
+.glow-preset-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.glow-preset-row button {
+  min-height: 34px;
+  padding: 5px 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid var(--line-subtle);
+  border-radius: 5px;
+  color: var(--text-secondary);
+  background: var(--surface-inset);
+  cursor: pointer;
+}
+.glow-preset-row button small {
+  color: color-mix(in srgb, var(--text-secondary) 76%, transparent);
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  font-size: 9px;
+}
+.glow-preset-row button.active {
+  border-color: color-mix(in srgb, var(--gold) 48%, var(--line-subtle));
+  color: var(--gold);
+  background: var(--button-active);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 8%, transparent);
+}
+.glow-preset-row button.active small {
+  color: var(--gold-soft);
+}
 .reading-width-setting {
   display: grid;
   gap: 10px;
@@ -789,6 +916,7 @@ const resetDefaults = () => {
     max-height: calc(100dvh - 16px);
   }
   .theme-setting,
+  .glow-settings,
   .reading-settings {
     padding: 14px 12px;
   }
@@ -816,6 +944,11 @@ const resetDefaults = () => {
     min-width: 0;
     flex: 1;
     padding-inline: 6px;
+  }
+}
+@media screen and (max-width: 420px) {
+  .glow-preset-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 </style>

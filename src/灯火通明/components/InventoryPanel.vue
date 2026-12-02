@@ -1,8 +1,16 @@
 <template>
-  <div ref="inventoryRoot" class="panel inventory-panel">
+  <div
+    ref="inventoryRoot"
+    class="panel inventory-panel"
+    :data-theme-style="themeStyle"
+    :data-theme="themeStore.currentThemeId"
+    :class="{ 'reduce-motion': themeStore.preferences.reduceMotion }"
+  >
     <section v-for="section in sections" :key="section.key" class="inventory-section">
       <div class="section-header">
         <div class="section-title"><i :class="section.icon"></i> {{ section.title }}</div>
+        <span class="section-rule" aria-hidden="true"></span>
+        <span class="section-count">{{ section.items.length }} 件</span>
       </div>
       <div v-if="section.items.length" class="items-list">
         <div
@@ -13,14 +21,29 @@
           tabindex="-1"
           :class="`tier-${item.tier}`"
         >
-          <div class="item-topline">
-            <div class="item-title-group">
-              <span class="item-name">{{ item.name }}</span
-              ><span class="item-rank">{{ item.rankLabel }}</span>
-            </div>
-            <span v-if="section.key !== 'treasure' || item.count > 1" class="item-count">×{{ item.count }}</span>
+          <RarityOrnament :tier="item.tier" :theme-style="themeStyle" kind="frame" />
+          <RarityOrnament
+            :tier="item.tier"
+            :theme-style="themeStyle"
+            kind="corner"
+            :placement="section.key !== 'treasure' || item.count > 1 ? 'bottom-right' : 'top-right'"
+          />
+          <div class="item-emblem" aria-hidden="true">
+            <i :class="item.icon"></i>
           </div>
-          <div class="item-desc">{{ item.description }}</div>
+          <div class="item-body">
+            <div class="item-topline">
+              <div class="item-title-group">
+                <span class="item-name">{{ item.name }}</span
+                ><span class="item-rank">
+                  <RarityOrnament :tier="item.tier" :theme-style="themeStyle" kind="sigil" />
+                  <span>{{ item.rankLabel }}</span>
+                </span>
+              </div>
+              <span v-if="section.key !== 'treasure' || item.count > 1" class="item-count">×{{ item.count }}</span>
+            </div>
+            <div class="item-desc">{{ item.description }}</div>
+          </div>
         </div>
       </div>
       <div v-else class="empty-hint">空空如也</div>
@@ -29,9 +52,10 @@
       <details class="spirit-stone-valuation">
         <summary class="section-header spirit-stone-summary" :title="'折算说明：' + stoneRateText">
           <span class="section-title"><i class="fa-solid fa-coins" aria-hidden="true"></i> 灵石</span>
+          <span class="section-rule" aria-hidden="true"></span>
           <span class="spirit-stone-tag">
             <span class="spirit-stone-valuation-label">折合下品</span>
-            <strong>{{ formatNumber(getSpiritStoneTotal(store.本尊.灵石)) }}</strong>
+            <strong>{{ formatZhNumber(getSpiritStoneTotal(store.本尊.灵石)) }}</strong>
             <svg class="spirit-stone-chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
               <path d="m4 6 4 4 4-4" />
             </svg>
@@ -41,7 +65,7 @@
           <p class="spirit-stone-rate">
             <template v-for="(rate, index) in stoneRates" :key="rate.grade">
               <span v-if="index" class="spirit-stone-equals">＝</span>
-              <span>{{ formatNumber(rate.count) }} {{ rate.grade }}</span>
+              <span>{{ formatZhNumber(rate.count) }} {{ rate.grade }}</span>
             </template>
           </p>
           <p class="spirit-stone-note">四品按实际枚数分别持有，百进制用于估值，兑换随剧情结算。</p>
@@ -67,7 +91,7 @@
             <span class="spirit-stone-name">{{ grade }}</span>
           </div>
           <div class="spirit-stone-value">
-            <span class="spirit-stone-count">{{ formatNumber(store.本尊.灵石[grade]) }}</span>
+            <span class="spirit-stone-count">{{ formatZhNumber(store.本尊.灵石[grade]) }}</span>
             <span class="spirit-stone-unit">枚</span>
           </div>
         </div>
@@ -78,14 +102,15 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
-import { useDataStore } from '../store';
-import { getSpiritStoneTotal, SPIRIT_STONE_GRADES, SPIRIT_STONE_WEIGHTS } from '../schema';
+import { formatZhNumber } from '../action-text';
 import { focusStageElement } from '../affairs';
+import { resolveRarityTier, resolveThemeRarityStyle, type RarityTier } from '../rarity';
+import { getSpiritStoneTotal, SPIRIT_STONE_GRADES, SPIRIT_STONE_WEIGHTS, type SchemaType } from '../schema';
+import { useDataStore, useThemeStore } from '../store';
+import { useAffairsStore } from '../stores/affairs-store';
+import RarityOrnament from './RarityOrnament.vue';
 
-const props = defineProps<{ focusName?: string; focusNonce?: number }>();
 const inventoryRoot = ref<HTMLElement>();
-
-type ItemTier = 'heaven' | 'earth' | 'mystic' | 'yellow' | 'mortal';
 
 interface ParsedInventoryItem {
   uid: string;
@@ -93,44 +118,53 @@ interface ParsedInventoryItem {
   description: string;
   rankLabel: string;
   count: number;
-  tier: ItemTier;
+  tier: RarityTier;
+  icon: string;
 }
 
 const store = useDataStore();
+const themeStore = useThemeStore();
+const affairs = useAffairsStore();
+const themeStyle = computed(() => resolveThemeRarityStyle(themeStore.currentThemeId));
 const stoneRates = [...SPIRIT_STONE_GRADES].reverse().map(grade => ({
   grade,
   count: SPIRIT_STONE_WEIGHTS.极品灵石 / SPIRIT_STONE_WEIGHTS[grade],
 }));
-const stoneRateText = stoneRates.map(rate => `${formatNumber(rate.count)} ${rate.grade}`).join(' = ');
+const stoneRateText = stoneRates.map(rate => `${formatZhNumber(rate.count)} ${rate.grade}`).join(' = ');
 
-function resolveItemTier(rankRaw: string, isTreasure: boolean): ItemTier {
-  const text = rankRaw.trim();
-  if (/道器|圣|仙|天|先天|神|帝|至尊|极品/u.test(text)) return 'heaven';
-  if (/灵宝|法宝|地|上品|珍/u.test(text)) return 'earth';
-  if (/灵器|玄|中品/u.test(text)) return 'mystic';
-  if (/法器|黄|下品/u.test(text)) return 'yellow';
-  return isTreasure ? 'mystic' : 'mortal';
+function resolveItemIcon(name: string, category: 'treasure' | 'ring' | 'misc'): string {
+  if (/符|箓|咒/u.test(name)) return 'fa-solid fa-scroll';
+  if (/丹|药|液|露|散|膏|酒|茶|果|髓/u.test(name)) return 'fa-solid fa-flask';
+  if (/图|卷|简|册|书|经|谱|诀|贴/u.test(name)) return 'fa-solid fa-map';
+  if (/印|玺|令|牌|章/u.test(name)) return 'fa-solid fa-stamp';
+  if (/剑|刀|刃|枪|戟|锥|针|刺/u.test(name)) return 'fa-solid fa-khanda';
+  if (/杖|木|竹|枝|藤|叶|花|莲|松|草/u.test(name)) return 'fa-solid fa-seedling';
+  if (/镜|珠|玉|石|晶|佩|环|镯|簪/u.test(name)) return 'fa-solid fa-gem';
+  if (/钟|鼎|炉|塔|瓶|壶|钵|匣|盒/u.test(name)) return 'fa-solid fa-gopuram';
+  if (category === 'treasure') return 'fa-solid fa-wand-sparkles';
+  if (category === 'misc') return 'fa-solid fa-feather-pointed';
+  return 'fa-solid fa-dice-d6';
 }
 
 function extractSectionItems(
-  record: Record<string, any> | undefined,
+  record: SchemaType['本尊']['背包'],
   category: 'treasure' | 'ring' | 'misc',
 ): ParsedInventoryItem[] {
-  if (!record) return [];
   return Object.entries(record)
-    .filter(([key]) => Boolean(key && String(key).trim()))
+    .filter(([key]) => Boolean(key.trim()))
     .map(([key, raw]) => {
-      const name = String(raw?.名称 || key).trim();
-      const description = String(raw?.描述 || '暂无描述').trim();
-      const rankRaw = String(raw?.品阶 || '凡').trim();
-      const count = Math.max(1, Number(raw?.数量 ?? 1) || 1);
+      const name = (raw.名称 || key).trim();
+      const description = (raw.描述 || '暂无描述').trim();
+      const rankRaw = (raw.品阶 || '凡').trim();
+      const count = Math.max(1, raw.数量 || 1);
       return {
         uid: `${category}:${key}`,
         name,
         description,
         rankLabel: rankRaw || '凡',
         count,
-        tier: resolveItemTier(rankRaw, category === 'treasure'),
+        tier: resolveRarityTier(rankRaw, { fallbackTier: category === 'treasure' ? 'mystic' : 'mortal' }),
+        icon: resolveItemIcon(name, category),
       };
     });
 }
@@ -146,30 +180,86 @@ const sections = computed(() => [
   },
 ]);
 watch(
-  [() => props.focusName, () => props.focusNonce],
-  async () => {
-    if (!props.focusName) return;
+  () => affairs.navigation,
+  async target => {
+    if (target?.kind !== 'item' || !target.id) return;
     await nextTick();
     focusStageElement(
       Array.from(inventoryRoot.value?.querySelectorAll<HTMLElement>('[data-item-name]') ?? []).find(
-        element => element.dataset.itemName === props.focusName,
+        element => element.dataset.itemName === target.id,
       ),
     );
   },
   { immediate: true, flush: 'post' },
 );
-
-function formatNumber(value: number): string {
-  return new Intl.NumberFormat('zh-CN').format(Number(value) || 0);
-}
 </script>
 
 <style lang="scss" scoped>
+@use '../rarity-card' as rarity;
+
 .inventory-panel {
   display: flex;
   flex-direction: column;
   gap: 22px;
   color: var(--text-primary);
+
+  @include rarity.rarity-card-system('.item-strip', '.item-emblem', '.item-rank', '.item-name');
+
+  &[data-theme-style] .item-strip:focus-visible {
+    box-shadow: 0 0 0 2px var(--gold);
+  }
+
+  &[data-theme='shanhai'],
+  &[data-theme='peachPudding'] {
+    .item-desc {
+      color: color-mix(in srgb, var(--text-primary) 88%, var(--text-secondary));
+    }
+  }
+
+  &[data-theme-style='classic'] {
+    .item-desc {
+      font-family: 'Noto Serif SC', 'Noto Sans SC', serif;
+      font-weight: 500;
+    }
+  }
+
+  &[data-theme-style='peach'] .spirit-stone-balance:not(.is-empty) {
+    border-radius: 14px;
+    outline: 1px dashed color-mix(in srgb, var(--stone-color) 30%, transparent);
+    outline-offset: -5px;
+
+    .spirit-stone-emblem {
+      border-radius: 9px;
+      border-color: rgba(255, 255, 255, 0.9);
+      background: color-mix(in srgb, var(--stone-color) 13%, #fff);
+      box-shadow:
+        inset 0 2px 0 rgba(255, 255, 255, 0.9),
+        0 2px 6px color-mix(in srgb, var(--stone-color) 18%, transparent);
+    }
+  }
+
+  &[data-theme-style='starrail'] .spirit-stone-balance:not(.is-empty) {
+    background:
+      linear-gradient(
+        125deg,
+        color-mix(in srgb, var(--stone-color) 14%, transparent),
+        transparent 46%,
+        rgba(214, 246, 255, 0.08) 72%,
+        transparent
+      ),
+      var(--choice-surface, var(--surface-inset));
+    box-shadow:
+      0 10px 24px rgba(4, 8, 24, 0.36),
+      inset 0 1px 0 rgba(214, 246, 255, 0.24),
+      inset 0 0 18px color-mix(in srgb, var(--stone-color) clamp(0%, calc(10% * var(--glow-scale, 1)), 100%), transparent);
+
+    .spirit-stone-emblem {
+      border-color: color-mix(in srgb, var(--stone-color) 48%, rgba(214, 246, 255, 0.4));
+      box-shadow:
+        0 0 12px color-mix(in srgb, var(--stone-color) clamp(0%, calc(28% * var(--glow-scale, 1)), 100%), transparent),
+        inset 0 1px 0 rgba(255, 255, 255, 0.36);
+    }
+  }
 }
 
 .inventory-section {
@@ -182,20 +272,44 @@ function formatNumber(value: number): string {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
 }
 
 .section-title {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 14px;
-  font-weight: 600;
+  gap: 8px;
+  font:
+    700 17px 'Noto Serif SC',
+    'Songti SC',
+    STSong,
+    serif;
+  letter-spacing: 0.05em;
   color: var(--text-accent);
 
   i {
     color: var(--gold);
+    font-size: 14px;
   }
+}
+
+.section-rule {
+  flex: 1;
+  min-width: 24px;
+  height: 1px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--gold) 28%, var(--line-subtle)), transparent);
+}
+
+.section-count {
+  flex: none;
+  padding: 2px 9px;
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-pill, 999px);
+  background: color-mix(in srgb, var(--surface-raised) 68%, transparent);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 .spirit-stone-valuation {
@@ -204,7 +318,7 @@ function formatNumber(value: number): string {
 
 .spirit-stone-summary {
   padding: 2px 0;
-  border-radius: 5px;
+  border-radius: var(--radius-sm, 8px);
   list-style: none;
   cursor: pointer;
 
@@ -229,10 +343,12 @@ function formatNumber(value: number): string {
   justify-content: flex-end;
   gap: 6px;
   min-width: 0;
-  padding: 4px 10px;
-  border: 1px solid color-mix(in srgb, var(--gold) 28%, transparent);
-  border-radius: 6px;
-  background: linear-gradient(120deg, color-mix(in srgb, var(--gold) 7%, transparent), transparent);
+  padding: 4px 12px;
+  border: 1px solid color-mix(in srgb, var(--gold) 34%, var(--line-subtle));
+  border-radius: var(--radius-pill, 999px);
+  background:
+    linear-gradient(120deg, color-mix(in srgb, var(--gold) 10%, transparent), transparent),
+    color-mix(in srgb, var(--choice-surface) 88%, transparent);
   color: var(--gold);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -273,10 +389,12 @@ function formatNumber(value: number): string {
 
 .spirit-stone-conversion {
   margin-top: 10px;
-  padding: 10px 13px;
-  border: 1px solid color-mix(in srgb, var(--gold) 19%, transparent);
-  border-radius: 6px;
-  background: linear-gradient(100deg, color-mix(in srgb, var(--gold) 4%, transparent), transparent);
+  padding: 11px 14px;
+  border: 1px solid color-mix(in srgb, var(--gold) 24%, var(--line-subtle));
+  border-radius: var(--radius-md, 10px);
+  background:
+    linear-gradient(100deg, color-mix(in srgb, var(--gold) 6%, transparent), transparent),
+    var(--choice-surface);
 }
 
 .spirit-stone-rate {
@@ -322,16 +440,17 @@ function formatNumber(value: number): string {
   flex-direction: column;
   gap: 17px;
   min-width: 0;
-  padding: 12px;
+  padding: 13px 14px;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--stone-color) var(--stone-rim), transparent);
-  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--stone-color) var(--stone-rim), var(--line-subtle));
+  border-radius: var(--radius-md, 10px);
   background:
-    linear-gradient(145deg, color-mix(in srgb, var(--stone-color) var(--stone-tint), transparent), transparent 65%),
-    linear-gradient(0deg, color-mix(in srgb, var(--surface-inset) 18%, transparent), transparent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--stone-color) 13%, transparent);
+    linear-gradient(145deg, color-mix(in srgb, var(--stone-color) var(--stone-tint), transparent), transparent 62%),
+    var(--choice-surface, var(--surface-inset));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--paper-highlight) 52%, transparent);
   transition:
     border-color 180ms ease,
+    transform 180ms ease,
     box-shadow 180ms ease;
 
   &::before,
@@ -362,15 +481,15 @@ function formatNumber(value: number): string {
   }
 
   &[data-grade='中品灵石'] {
-    --stone-color: var(--jade);
+    --stone-color: var(--tier-mystic, var(--semantic-info));
   }
 
   &[data-grade='上品灵石'] {
-    --stone-color: color-mix(in srgb, #b39ad8 80%, var(--text-primary));
+    --stone-color: var(--tier-earth, #b88cff);
   }
 
   &[data-grade='极品灵石'] {
-    --stone-color: var(--gold);
+    --stone-color: var(--tier-heaven, var(--gold));
   }
 
   &.is-empty {
@@ -402,10 +521,6 @@ function formatNumber(value: number): string {
     outline: 2px solid var(--stone-color);
     outline-offset: 3px;
   }
-}
-
-.light-theme .spirit-stone-balance[data-grade='上品灵石'] {
-  --stone-color: #77558f;
 }
 
 .spirit-stone-caption {
@@ -466,7 +581,7 @@ function formatNumber(value: number): string {
   font-weight: 600;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 0 20px color-mix(in srgb, var(--stone-color) 18%, transparent);
+  text-shadow: 0 0 20px color-mix(in srgb, var(--stone-color) clamp(0%, calc(18% * var(--glow-scale, 1)), 100%), transparent);
   overflow-wrap: anywhere;
 }
 
@@ -490,39 +605,37 @@ function formatNumber(value: number): string {
 .items-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
 .item-strip {
-  --tier-color: var(--text-secondary);
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 12px 15px;
+}
 
-  padding: 11px 14px;
-  border: 1px solid color-mix(in srgb, var(--line-subtle) 55%, transparent);
-  border-left: 2px solid color-mix(in srgb, var(--tier-color) 48%, transparent);
-  border-radius: 5px;
-  background:
-    linear-gradient(100deg, color-mix(in srgb, var(--tier-color) 4%, transparent), transparent 44%),
-    linear-gradient(90deg, color-mix(in srgb, var(--surface-inset) 24%, transparent), transparent);
-  &:focus {
-    outline: 1px solid var(--gold);
-    outline-offset: 3px;
-  }
+.item-emblem {
+  position: relative;
+  z-index: 2;
+  width: 34px;
+  height: 34px;
+  margin-top: 1px;
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--tier-color) 32%, transparent);
+  border-radius: var(--radius-sm, 8px);
+  color: var(--tier-color);
+  font-size: 13px;
+}
 
-  &.tier-heaven {
-    --tier-color: var(--gold);
-  }
-  &.tier-earth {
-    --tier-color: var(--jade);
-  }
-  &.tier-mystic {
-    --tier-color: var(--semantic-info);
-  }
-  &.tier-yellow {
-    --tier-color: var(--semantic-warning);
-  }
-  &.tier-mortal {
-    --tier-color: var(--text-secondary);
-  }
+.item-body {
+  position: relative;
+  z-index: 2;
+  min-width: 0;
+  display: grid;
+  gap: 5px;
 }
 
 .item-topline {
@@ -535,46 +648,61 @@ function formatNumber(value: number): string {
 .item-title-group {
   min-width: 0;
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
 }
 
 .item-name {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.025em;
   color: var(--text-primary);
 }
 
 .item-rank {
-  padding: 0 5px;
-  border-radius: 3px;
-  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px solid color-mix(in srgb, var(--tier-color) 34%, transparent);
+  border-radius: var(--radius-pill, 999px);
+  font-size: 10.5px;
+  font-weight: 600;
   color: var(--tier-color);
-  background: color-mix(in srgb, var(--tier-color) 8%, transparent);
+  background: color-mix(in srgb, var(--tier-color) 11%, transparent);
 }
 
 .item-count {
   flex: none;
-  font-size: 12px;
+  padding: 1px 8px;
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-pill, 999px);
+  background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
+  font-size: 11.5px;
+  font-weight: 600;
   color: var(--gold-soft);
   font-variant-numeric: tabular-nums;
 }
 
 .item-desc {
-  margin-top: 5px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--text-secondary);
+  font-family: 'Noto Sans SC', 'MiSans', 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
+  font-size: 13.4px;
+  font-weight: 450;
+  line-height: 1.72;
+  color: color-mix(in srgb, var(--text-primary) 80%, var(--text-secondary));
 }
 
 .empty-hint {
-  padding: 16px 0;
+  padding: 18px 14px;
+  border: 1px dashed var(--line-subtle);
+  border-radius: var(--radius-md, 10px);
+  background: color-mix(in srgb, var(--choice-surface) 45%, transparent);
   text-align: center;
   font-size: 12px;
-  font-style: italic;
   color: var(--text-secondary);
-  opacity: 0.65;
+  opacity: 0.78;
 }
 
 @media screen and (max-width: 480px) {
@@ -594,15 +722,27 @@ function formatNumber(value: number): string {
   }
 
   .item-strip {
-    padding: 9px 12px;
+    grid-template-columns: 30px minmax(0, 1fr);
+    gap: 9px;
+    padding: 10px 12px;
+  }
+
+  .inventory-panel .item-strip.tier-immortal {
+    padding-left: 15px;
+  }
+
+  .item-emblem {
+    width: 30px;
+    height: 30px;
+    font-size: 11.5px;
   }
 
   .item-name {
-    font-size: 13px;
+    font-size: 14.5px;
   }
 
   .item-desc {
-    font-size: 11.5px;
+    font-size: 12.4px;
   }
 }
 </style>

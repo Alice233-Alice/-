@@ -34,6 +34,41 @@ function resolveCharacterName(name: string): string {
   return COMPANION_CANONICAL_NAMES[name] ?? name;
 }
 
+export const canonicalizeCompanionName = resolveCharacterName;
+
+export function getDualSoulNames(canonicalName: string): readonly string[] {
+  return canonicalName === '虞汐颜' ? ['虞汐', '虞颜'] : [canonicalName];
+}
+
+export interface PortraitCardSource {
+  name: string;
+  front: string;
+  back: string;
+  frontName?: string;
+  backName?: string;
+}
+
+export function resolveCompanionPortrait(options: {
+  targetName: string;
+  canonicalName?: string;
+  galleryCards?: readonly PortraitCardSource[];
+  customFront?: string;
+}): string {
+  const { targetName, galleryCards, customFront } = options;
+  if (!targetName) return '';
+  const canonicalName = options.canonicalName ?? resolveCharacterName(targetName);
+  const currentCard = galleryCards?.find(card => resolveCharacterName(card.name) === canonicalName);
+  if (currentCard) {
+    if (currentCard.frontName === targetName) return currentCard.front;
+    if (currentCard.backName === targetName) return currentCard.back;
+    return currentCard.front;
+  }
+  const trimmedCustom = customFront?.trim();
+  if (trimmedCustom) return trimmedCustom;
+  const preferredSoul = targetName === '虞汐颜' ? '虞汐' : targetName;
+  return getCharacterImageCandidates(targetName, 'front', preferredSoul)[0] ?? '';
+}
+
 /**
  * 从原始角色名推断虞汐颜的优先魂体
  * @param originalName AI 输出的原始角色名

@@ -313,4 +313,54 @@ defineEmits<{
     cursor: wait;
   }
 }
+
+@media screen and (max-width: 640px) {
+  .opening-detail-card {
+    padding: 12px 13px;
+    gap: 10px;
+  }
+
+  .opening-card-head,
+  .protagonist-fate-box,
+  .opening-quote-block {
+    min-width: 0;
+  }
+
+  .opening-subtitle {
+    font-size: 15px;
+    line-height: 1.38;
+  }
+
+  .opening-synopsis {
+    font-size: 12.5px;
+    line-height: 1.68;
+  }
+
+  .fate-chip {
+    max-width: 100%;
+    white-space: normal;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .opening-card-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    gap: 8px;
+  }
+
+  .secondary-btn,
+  .primary-switch-btn {
+    width: 100%;
+    min-height: 38px;
+    padding: 0 10px;
+    white-space: nowrap;
+  }
+}
+
+@media screen and (max-width: 350px) {
+  .opening-card-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 </style>

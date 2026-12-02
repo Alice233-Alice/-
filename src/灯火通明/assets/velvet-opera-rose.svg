@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 800" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="crimsonBloom" cx="88%" cy="15%" r="42%">
+      <stop offset="0%" stop-color="#e84a6f" stop-opacity="0.26"/>
+      <stop offset="48%" stop-color="#8f1d45" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#0d070e" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="plumBloom" cx="10%" cy="86%" r="45%">
+      <stop offset="0%" stop-color="#b8336a" stop-opacity="0.22"/>
+      <stop offset="52%" stop-color="#531946" stop-opacity="0.1"/>
+      <stop offset="100%" stop-color="#0d070e" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="starHalo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f5d39b" stop-opacity="0.46"/>
+      <stop offset="45%" stop-color="#e84a6f" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#e84a6f" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="velvetDrape" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4e1129" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#120710" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="gildedSlash" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#edd09d" stop-opacity="0.48"/>
+      <stop offset="50%" stop-color="#e84a6f" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#edd09d" stop-opacity="0.06"/>
+    </linearGradient>
+    <linearGradient id="roseWindow" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f06a88" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#edd09d" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#9e2a53" stop-opacity="0.12"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1600" height="800" fill="url(#crimsonBloom)"/>
+  <rect width="1600" height="800" fill="url(#plumBloom)"/>
+
+  <!-- 歌剧帷幕弧影压在顶角与侧缘，避开中央书页 -->
+  <path d="M0 0 H340 C265 110, 148 192, 0 236 Z" fill="url(#velvetDrape)"/>
+  <path d="M1600 0 H1240 C1320 118, 1445 204, 1600 252 Z" fill="url(#velvetDrape)"/>
+
+  <!-- 二次元斜切几何光轨（左右留白区） -->
+  <g fill="none" stroke="url(#gildedSlash)">
+    <path d="M-30 188 L268 -24" stroke-width="1.6"/>
+    <path d="M-20 232 L326 -16" stroke-width="0.9" stroke-dasharray="8 8"/>
+    <path d="M24 812 L310 590" stroke-width="1.4"/>
+    <path d="M1284 818 L1624 562" stroke-width="1.6"/>
+    <path d="M1238 818 L1616 532" stroke-width="0.9" stroke-dasharray="7 9"/>
+    <path d="M1310 -16 L1626 218" stroke-width="1.3"/>
+  </g>
+
+  <!-- 右上与左下哥特蔷薇花窗纹 -->
+  <g transform="translate(1456 146)" fill="none" stroke="url(#roseWindow)">
+    <circle r="168" stroke-width="1.3"/>
+    <circle r="132" stroke-width="0.9" stroke-dasharray="4 7"/>
+    <circle r="86" stroke-width="1.1"/>
+    <polygon points="0,-124 88,-88 124,0 88,88 0,124 -88,88 -124,0 -88,-88" stroke-width="0.9" opacity="0.72"/>
+    <path d="M0-168 V168 M-168 0 H168 M-118-118 L118 118 M118-118 L-118 118" stroke-width="0.75" opacity="0.52"/>
+  </g>
+
+  <g transform="translate(138 672)" fill="none" stroke="url(#roseWindow)">
+    <circle r="152" stroke-width="1.2"/>
+    <circle r="112" stroke-width="0.9" stroke-dasharray="5 7"/>
+    <circle r="68" stroke-width="1"/>
+    <polygon points="0,-106 75,-75 106,0 75,75 0,106 -75,75 -106,0 -75,-75" stroke-width="0.85" opacity="0.68"/>
+  </g>
+
+  <!-- 菱形星芒与暗金微光点缀 -->
+  <circle cx="1338" cy="112" r="24" fill="url(#starHalo)"/>
+  <circle cx="218" cy="602" r="20" fill="url(#starHalo)"/>
+  <circle cx="122" cy="162" r="16" fill="url(#starHalo)"/>
+
+  <g fill="#edd09d" opacity="0.82">
+    <path d="M1338 96 l4 12 l12 4 l-12 4 l-4 12 l-4 -12 l-12 -4 l12 -4 z"/>
+    <path d="M218 589 l3.5 9.5 l9.5 3.5 l-9.5 3.5 l-3.5 9.5 l-3.5 -9.5 l-9.5 -3.5 l9.5 -3.5 z"/>
+    <path d="M122 151 l3 8 l8 3 l-8 3 l-3 8 l-3 -8 l-8 -3 l8 -3 z"/>
+  </g>
+  <g fill="#f06a88" opacity="0.7">
+    <path d="M1486 312 l3 8 l8 3 l-8 3 l-3 8 l-3 -8 l-8 -3 l8 -3 z"/>
+    <path d="M84 486 l2.8 7.2 l7.2 2.8 l-7.2 2.8 l-2.8 7.2 l-2.8 -7.2 l-7.2 -2.8 l7.2 -2.8 z"/>
+    <rect x="266" y="138" width="6" height="6" transform="rotate(45 269 141)"/>
+    <rect x="1288" y="638" width="6" height="6" transform="rotate(45 1291 641)"/>
+  </g>
+</svg>

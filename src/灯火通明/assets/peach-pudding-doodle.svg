@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 800" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="peachGlow" cx="90%" cy="14%" r="42%">
+      <stop offset="0%" stop-color="#ff9ebb" stop-opacity="0.52"/>
+      <stop offset="52%" stop-color="#ffcba8" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#f4e0d6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="mintGlow" cx="8%" cy="85%" r="42%">
+      <stop offset="0%" stop-color="#82d4b5" stop-opacity="0.42"/>
+      <stop offset="56%" stop-color="#cdece0" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#f4e0d6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="apricotCorner" cx="8%" cy="12%" r="34%">
+      <stop offset="0%" stop-color="#ffc09f" stop-opacity="0.36"/>
+      <stop offset="100%" stop-color="#f4e0d6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="creamWave" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#b2e2ce" stop-opacity="0.34"/>
+      <stop offset="48%" stop-color="#f9cbd6" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#ffd7ba" stop-opacity="0.36"/>
+    </linearGradient>
+    <linearGradient id="washiPink" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f48da8" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#f9b895" stop-opacity="0.32"/>
+    </linearGradient>
+    <linearGradient id="washiMint" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5db896" stop-opacity="0.36"/>
+      <stop offset="100%" stop-color="#9adbc2" stop-opacity="0.26"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="800" fill="url(#peachGlow)"/>
+  <rect width="1600" height="800" fill="url(#mintGlow)"/>
+  <rect width="1600" height="800" fill="url(#apricotCorner)"/>
+
+  <!-- 底部奶冻与清茶柔和波浪 -->
+  <path d="M-40 668 C190 602, 410 742, 720 676 C1030 612, 1290 730, 1640 632 L1640 820 L-40 820 Z" fill="url(#creamWave)"/>
+
+  <!-- 手账胶带与缝线框（分布在左右侧留白区） -->
+  <g transform="rotate(-14 142 96)">
+    <rect x="64" y="80" width="156" height="30" rx="4" fill="url(#washiPink)"/>
+    <line x1="72" y1="95" x2="212" y2="95" stroke="#fff9f5" stroke-width="1.5" stroke-dasharray="5 5" opacity="0.75"/>
+  </g>
+  <g transform="rotate(-16 1456 694)">
+    <rect x="1380" y="679" width="152" height="28" rx="4" fill="url(#washiMint)"/>
+    <line x1="1388" y1="693" x2="1524" y2="693" stroke="#fff9f5" stroke-width="1.5" stroke-dasharray="5 5" opacity="0.75"/>
+  </g>
+
+  <g fill="none" stroke="#d98299" stroke-width="1.8" stroke-dasharray="6 8" opacity="0.52">
+    <path d="M36 168 C96 146, 164 176, 224 148"/>
+    <path d="M38 188 V618"/>
+    <path d="M1562 172 V626"/>
+    <path d="M1346 132 C1416 98, 1490 144, 1556 112"/>
+  </g>
+
+  <!-- 左右留白手账点阵角标 -->
+  <g fill="#d67b91" opacity="0.42">
+    <circle cx="72" cy="240" r="2.2"/><circle cx="96" cy="240" r="2.2"/><circle cx="120" cy="240" r="2.2"/>
+    <circle cx="72" cy="264" r="2.2"/><circle cx="96" cy="264" r="2.2"/><circle cx="120" cy="264" r="2.2"/>
+    <circle cx="1468" cy="236" r="2.2"/><circle cx="1492" cy="236" r="2.2"/><circle cx="1516" cy="236" r="2.2"/>
+    <circle cx="1468" cy="260" r="2.2"/><circle cx="1492" cy="260" r="2.2"/><circle cx="1516" cy="260" r="2.2"/>
+  </g>
+
+  <!-- 蜜桃瓣、星糖与清茶嫩叶点缀 -->
+  <g fill="#e46c8c" opacity="0.55">
+    <path d="M1426 106 l6 15 l15 6 l-15 6 l-6 15 l-6 -15 l-15 -6 l15 -6 z"/>
+    <path d="M156 628 l4.5 11.5 l11.5 4.5 l-11.5 4.5 l-4.5 11.5 l-4.5 -11.5 l-11.5 -4.5 l11.5 -4.5 z"/>
+    <path d="M112 396 C112 382, 130 378, 136 392 C142 378, 160 382, 160 396 C160 412, 136 424, 136 424 C136 424, 112 412, 112 396 Z" opacity="0.62"/>
+    <circle cx="1362" cy="172" r="5.5"/>
+    <circle cx="228" cy="152" r="4.5"/>
+  </g>
+  <g fill="#45a382" opacity="0.52">
+    <path d="M1310 92 l4 10 l10 4 l-10 4 l-4 10 l-4 -10 l-10 -4 l10 -4 z"/>
+    <path d="M98 566 C114 548, 138 552, 142 572 C124 584, 104 582, 98 566 Z"/>
+    <path d="M1462 562 C1478 544, 1502 548, 1506 568 C1488 580, 1468 578, 1462 562 Z"/>
+    <circle cx="134" cy="596" r="4.5"/>
+    <circle cx="1512" cy="598" r="4.5"/>
+  </g>
+</svg>

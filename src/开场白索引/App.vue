@@ -125,7 +125,12 @@
         <!-- 视图一：红颜画卷模式 -->
         <div v-else-if="store.viewMode === 'heroine'" class="heroine-mode-body">
           <!-- 左侧红颜与特殊入口名册 -->
-          <aside class="heroine-roster-rail" aria-label="红颜与特殊序章名册">
+          <aside
+            ref="rosterRailEl"
+            class="heroine-roster-rail"
+            aria-label="红颜与特殊序章名册"
+            @wheel="handleRosterWheel"
+          >
             <div v-if="store.catalog.customOpenings.length || store.catalog.guideOpening" class="roster-special-group">
               <button
                 v-if="store.catalog.customOpenings.length"
@@ -520,8 +525,18 @@ import { useGreetingIndexStore } from './store';
 
 const store = useGreetingIndexStore();
 const rootEl = ref<HTMLElement | null>(null);
+const rosterRailEl = ref<HTMLElement | null>(null);
 const rosterListEl = ref<HTMLElement | null>(null);
 const filterStripEl = ref<HTMLElement | null>(null);
+
+const handleRosterWheel = (event: WheelEvent) => {
+  const el = rosterRailEl.value;
+  if (!el || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+  const view = el.ownerDocument.defaultView;
+  if (view?.getComputedStyle(el).flexDirection !== 'row' || el.scrollWidth <= el.clientWidth) return;
+  event.preventDefault();
+  el.scrollLeft += event.deltaY;
+};
 
 const handleFilterWheel = (event: WheelEvent) => {
   const el = filterStripEl.value;
@@ -585,7 +600,9 @@ watch(
     if (visible) {
       nextTick(() => {
         rootEl.value?.focus();
-        rosterListEl.value?.querySelector<HTMLElement>('.roster-item.active')?.scrollIntoView({ block: 'nearest' });
+        (rosterRailEl.value ?? rosterListEl.value)
+          ?.querySelector<HTMLElement>('.roster-item.active')
+          ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       });
     }
   },
@@ -596,7 +613,9 @@ watch(
   () => [store.selectedRoster, store.viewMode],
   () => {
     nextTick(() => {
-      rosterListEl.value?.querySelector<HTMLElement>('.roster-item.active')?.scrollIntoView({ block: 'nearest' });
+      (rosterRailEl.value ?? rosterListEl.value)
+        ?.querySelector<HTMLElement>('.roster-item.active')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     });
   },
 );
@@ -606,7 +625,7 @@ watch(
 .greeting-hub-scrim {
   position: fixed;
   inset: 0;
-  width: 100vw;
+  width: 100%;
   height: 100dvh;
   padding: clamp(8px, 2vw, 22px);
   display: grid;
@@ -670,6 +689,7 @@ watch(
 .hub-topbar {
   position: relative;
   z-index: 2;
+  flex-shrink: 0;
   min-height: 62px;
   padding: 10px 16px;
   display: flex;
@@ -778,12 +798,14 @@ watch(
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    flex-shrink: 0;
     border: 1px solid transparent;
     border-radius: 6px;
     color: var(--text-secondary);
     background: transparent;
     font-size: 12px;
     font-weight: 600;
+    white-space: nowrap;
     cursor: pointer;
     transition: all 0.14s ease;
 
@@ -862,6 +884,7 @@ watch(
 }
 
 .heroine-roster-rail {
+  flex-shrink: 0;
   min-height: 0;
   padding: 12px 10px;
   display: flex;
@@ -965,6 +988,7 @@ watch(
 }
 
 .roster-badges {
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -972,6 +996,8 @@ watch(
 }
 
 .current-dot {
+  flex-shrink: 0;
+  white-space: nowrap;
   padding: 1px 5px;
   border-radius: 999px;
   color: var(--jade);
@@ -1011,6 +1037,7 @@ watch(
 }
 
 .special-banner-card {
+  flex-shrink: 0;
   padding: 16px 18px;
   display: flex;
   align-items: flex-start;
@@ -1051,6 +1078,9 @@ watch(
   padding-bottom: 8px;
   border-bottom: 1px solid var(--line-subtle);
 
+  > div {
+    min-width: 0;
+  }
   h2 {
     margin: 0;
     color: var(--text-accent);
@@ -1063,6 +1093,8 @@ watch(
 }
 
 .link-all-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
   padding: 6px 11px;
   display: inline-flex;
   align-items: center;
@@ -1113,6 +1145,7 @@ watch(
 }
 
 .all-filter-toolbar {
+  flex-shrink: 0;
   padding: 12px 16px 10px;
   display: grid;
   gap: 9px;
@@ -1481,27 +1514,84 @@ watch(
 /* 响应式适配：平板与移动端 */
 @media screen and (max-width: 980px) {
   .heroine-detail-workspace {
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
     overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
   }
-  .heroine-openings-column {
-    overflow-y: visible;
-  }
-  :deep(.heroine-showcase-column) {
-    overflow-y: visible;
+  .heroine-detail-workspace > :deep(.heroine-showcase-column),
+  .heroine-detail-workspace > .heroine-openings-column {
+    flex: 0 0 auto;
+    min-height: auto;
+    overflow: visible;
+    padding-right: 0;
   }
 }
 
 @media screen and (max-width: 760px) {
   .greeting-hub-scrim {
-    padding: 4px;
+    padding: 0;
+  }
+  .greeting-hub-shell {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border-radius: 0;
+    border-width: 0;
   }
   .hub-topbar {
-    padding: 8px 10px;
+    padding: max(8px, env(safe-area-inset-top)) 10px 8px;
+    gap: 7px;
+  }
+  .brand-cluster {
+    width: 100%;
+  }
+  .brand-title-line {
+    gap: 6px;
+
+    h1 {
+      font-size: 15px;
+    }
+  }
+  .floor-state-pill {
+    font-size: 10px;
+    padding: 1px 7px;
+    white-space: nowrap;
+  }
+  .brand-subtitle {
+    font-size: 11px;
+    gap: 4px;
   }
   .brand-seal,
   .hide-compact {
     display: none;
+  }
+  .topbar-controls {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+
+    .utility-btn {
+      flex-shrink: 0;
+      width: 32px;
+      min-height: 32px;
+      padding: 0;
+    }
+  }
+  .mode-segmented {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+
+    button {
+      flex: 1 1 0;
+      min-width: 0;
+      justify-content: center;
+      padding: 0 8px;
+      min-height: 32px;
+    }
   }
   .heroine-mode-body {
     grid-template-columns: minmax(0, 1fr);
@@ -1510,16 +1600,25 @@ watch(
   .heroine-roster-rail {
     flex-direction: row;
     align-items: center;
-    padding: 8px;
+    padding: 8px 10px;
     border-right: 0;
     border-bottom: 1px solid var(--line-subtle);
     overflow-x: auto;
     overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
   }
   .roster-special-group {
     display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 6px;
     padding-bottom: 0;
-    padding-right: 6px;
+    padding-right: 8px;
     border-bottom: 0;
     border-right: 1px solid var(--line-subtle);
   }
@@ -1528,12 +1627,15 @@ watch(
   }
   .roster-heroine-list {
     display: flex;
+    flex-shrink: 0;
+    align-items: center;
     gap: 6px;
   }
   .roster-item {
     width: auto;
     flex-shrink: 0;
     padding: 5px 9px;
+    gap: 7px;
   }
   .roster-avatar,
   .roster-emblem {
@@ -1544,12 +1646,71 @@ watch(
     display: none;
   }
   .heroine-detail-workspace {
-    padding: 10px;
+    padding: 10px 10px max(16px, env(safe-area-inset-bottom));
     gap: 12px;
+  }
+  .special-showcase-pane {
+    padding: 12px 12px max(16px, env(safe-area-inset-bottom));
+    -webkit-overflow-scrolling: touch;
+  }
+  .special-banner-card {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+  .all-filter-toolbar {
+    padding: 9px 10px 8px;
+    gap: 7px;
   }
   .all-openings-grid {
     grid-template-columns: minmax(0, 1fr);
+    padding: 10px 10px max(16px, env(safe-area-inset-bottom));
+    gap: 9px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .compact-opening-card {
+    grid-template-columns: 70px minmax(0, 1fr);
+    gap: 10px;
     padding: 10px;
+  }
+  .compact-thumb {
+    width: 70px;
+    height: 102px;
+  }
+  .compact-title {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .mini-btn {
+    height: auto;
+    min-height: 32px;
+    padding: 0 11px;
+    white-space: nowrap;
+  }
+}
+
+@media screen and (max-width: 520px) {
+  .confirm-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+
+    .utility-btn,
+    .danger-confirm-btn {
+      width: 100%;
+      justify-content: center;
+      min-height: 38px;
+    }
+  }
+}
+
+@media screen and (max-width: 360px) {
+  .mode-segmented button {
+    flex: 1 1 auto;
+    font-size: 11.5px;
+    gap: 4px;
+    padding: 0 6px;
   }
 }
 </style>

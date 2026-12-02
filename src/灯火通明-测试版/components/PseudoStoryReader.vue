@@ -70,11 +70,11 @@
       aria-label="关闭回合脉络"
       @click="contextPanel = null"
     ></button>
-    <section v-if="contextPanel === 'prompt'" class="context-popover" role="dialog" :aria-label="contextTitle">
+    <section v-if="contextPanel === 'prompt'" class="context-popover" role="dialog" aria-label="本回起念">
       <header class="context-popover-header">
         <span>
-          <i :class="contextIcon"></i>
-          {{ contextTitle }}
+          <i class="fa-solid fa-feather-pointed"></i>
+          本回起念
         </span>
         <button type="button" title="关闭" aria-label="关闭" @click="contextPanel = null">
           <i class="fa-solid fa-xmark"></i>
@@ -110,126 +110,24 @@
               <i class="fa-solid fa-feather-pointed"></i>
               <span>气机正在汇聚，等待第一缕回响……</span>
             </div>
-            <template v-else>
-              <section
-                v-if="reasoningText && !reasoningUsesOwnDisclosure"
-                class="story-inline-context reasoning-inline-context"
-              >
-                <div class="reasoning-rail">
-                  <button
-                    type="button"
-                    class="reasoning-trigger"
-                    :aria-expanded="contextPanel === 'reasoning'"
-                    title="展开灵台观照"
-                    @click="toggleContext('reasoning')"
-                  >
-                    <span class="reasoning-trigger-glyph"><i class="fa-solid fa-fire-flame-curved"></i></span>
-                    <span class="reasoning-title">
-                      <strong>灵台观照</strong>
-                      <small>一念入定 · 照见推演脉络</small>
-                    </span>
-                    <span class="reasoning-ornament" aria-hidden="true"><i></i><b>◇</b><i></i></span>
-                    <span v-if="liveReasoningStreaming" class="reasoning-state">
-                      <i class="fa-solid fa-circle-notch fa-spin"></i>
-                      观照流转中<span v-if="reasoningTime"> · {{ reasoningTime }}</span>
-                    </span>
-                    <span v-else class="reasoning-state">观照已成</span>
-                    <i class="fa-solid fa-chevron-down context-chevron"></i>
-                  </button>
-                </div>
-                <div v-if="contextPanel === 'reasoning'" class="inline-context-detail reasoning-inline-detail">
-                  <ReasoningDisplay
-                    :text="reasoningText"
-                    :raw-message="reasoningRawMessage"
-                    :message-id="storyMessageId"
-                    :streaming="liveReasoningStreaming"
-                    :editable="!isStoryGenerating && pseudo.storyFloorReasoningEditable"
-                  />
-                </div>
-              </section>
-
-              <section v-else-if="reasoningText" class="inline-preset-reasoning">
-                <ReasoningDisplay
-                  :text="reasoningText"
-                  :raw-message="reasoningRawMessage"
-                  :message-id="storyMessageId"
-                  :open-preset-disclosure="false"
-                  :streaming="liveReasoningStreaming"
-                  :editable="!isStoryGenerating && pseudo.storyFloorReasoningEditable"
-                />
-              </section>
-
-              <RenderedMessageHtml
-                v-if="storyHtml"
-                class="story-copy"
-                :html="storyHtml"
-                :message-id="storyMessageId"
-              />
-              <StoryNotesPanel
-                v-if="storyCommentary || storySummary"
-                :commentary="storyCommentary"
-                :summary="storySummary"
-              />
-              <GenerationRecoveryPanel
-                v-if="
-                  !isStoryGenerating &&
-                  (pseudo.storyFloorNotice ||
-                    (!storyHtml && !branchChoices.length && !storyCommentary && !storySummary))
-                "
-                :message-id="storyMessageId"
-                :raw-message="currentRawMessage"
-                :notice="pseudo.storyFloorNotice"
-              />
-              <BranchChoicePanel v-if="branchChoices.length" :choices="branchChoices" />
-              <template v-if="!isStoryGenerating">
-                <JourneyTrail />
-                <AffairsActions inline />
-              </template>
-
-              <section v-if="variableDiagnostics" class="story-inline-context variable-inline-context">
-                <button
-                  type="button"
-                  class="variable-trigger variable-inline-trigger"
-                  :class="{ 'has-error': variableDiagnostics.parseError }"
-                  :aria-expanded="contextPanel === 'variable'"
-                  title="查看本回变量更新诊断"
-                  @click="toggleContext('variable')"
-                >
-                  <i class="fa-solid fa-code-branch"></i>
-                  <span class="variable-label">天道推演</span>
-                  <span v-if="contextPanel !== 'variable' && variableSummaryPills.length" class="variable-inline-pills">
-                    <em v-for="pill in variableSummaryPills" :key="pill" class="variable-inline-pill">{{ pill }}</em>
-                  </span>
-                  <span class="variable-count">{{ variableStatusLabel }}</span>
-                  <i class="fa-solid fa-chevron-down context-chevron"></i>
-                </button>
-                <VariableDiagnosticsPanel
-                  v-if="contextPanel === 'variable'"
-                  class="inline-context-detail variable-inline-detail"
-                  :diagnostics="variableDiagnostics"
-                />
-              </section>
-
-              <section v-if="!isStoryGenerating && pseudo.dialogueThreads.length" class="story-interludes">
-                <span class="interlude-heading"><i class="fa-solid fa-bookmark"></i> 此回幕间</span>
-                <button
-                  v-for="thread in pseudo.dialogueThreads"
-                  :key="thread.sessionId"
-                  type="button"
-                  @click="pseudo.openDialogueThread(thread)"
-                >
-                  <i
-                    class="fa-solid"
-                    :class="thread.channel === 'transmission' ? 'fa-feather-pointed' : 'fa-comments'"
-                  ></i>
-                  <span>
-                    <small>{{ thread.channel === 'transmission' ? '远程传讯' : '当面交谈' }}</small>
-                    <strong>与{{ thread.targetName }}交谈 · {{ thread.turnCount }}轮</strong>
-                  </span>
-                  <i class="fa-solid fa-chevron-right"></i>
-                </button>
-              </section>
-            </template>
+            <StoryTurnBody
+              v-else
+              variant="page"
+              :view="turnView"
+              :message-id="storyMessageId"
+              :reasoning-open="contextPanel === 'reasoning'"
+              :variable-open="contextPanel === 'variable'"
+              :reasoning-streaming="liveReasoningStreaming"
+              :reasoning-duration-text="reasoningTime"
+              :reasoning-editable="!isStoryGenerating && pseudo.storyFloorReasoningEditable"
+              :recovery-raw-message="currentRawMessage"
+              :recovery-notice="pseudo.storyFloorNotice"
+              :show-inline-affairs="!isStoryGenerating"
+              :dialogue-threads="!isStoryGenerating ? pseudo.dialogueThreads : []"
+              @toggle-reasoning="toggleContext('reasoning')"
+              @toggle-variable="toggleContext('variable')"
+              @open-dialogue="pseudo.openDialogueThread($event)"
+            />
           </div>
         </div>
         <button
@@ -254,30 +152,14 @@
 
 <script setup lang="ts">
 import { formatDurationSeconds } from '../action-text';
-import {
-  extractVariableUpdateDiagnostics,
-  formatMessageHtml,
-  formatNarrativeHtml,
-  hasInlineReasoningPresetDisclosure,
-  parseMessageContent,
-  sanitizeReasoningText,
-  selectReasoningText,
-  stripStructuredBlocks,
-  summarizeVariableDiagnostics,
-} from '../message-content';
-import { useDataStore, usePseudoLayerStore, useThemeStore } from '../store';
+import { buildStoryTurnView, cleanUserActionPreview } from '../composables/use-story-turn-view';
 import { useStreamFollow } from '../composables/use-stream-follow';
+import { formatMessageHtml, stripStructuredBlocks } from '../message-content';
 import { restoreReadingPosition, type ReadingPosition } from '../reading-position';
-import AffairsActions from './AffairsActions.vue';
-import BranchChoicePanel from './BranchChoicePanel.vue';
-import GenerationRecoveryPanel from './GenerationRecoveryPanel.vue';
+import { useDataStore, usePseudoLayerStore, useThemeStore } from '../store';
 import InlineInputEditor from './InlineInputEditor.vue';
-import JourneyTrail from './JourneyTrail.vue';
-import ReasoningDisplay from './ReasoningDisplay.vue';
-import RenderedMessageHtml from './RenderedMessageHtml.vue';
 import ScenePortraitRail from './ScenePortraitRail.vue';
-import StoryNotesPanel from './StoryNotesPanel.vue';
-import VariableDiagnosticsPanel from './VariableDiagnosticsPanel.vue';
+import StoryTurnBody from './StoryTurnBody.vue';
 
 const props = defineProps<{ immersive?: boolean; mobileLayout?: boolean; initialPosition?: ReadingPosition | null }>();
 const emit = defineEmits<{ (event: 'open-editor'): void }>();
@@ -314,9 +196,6 @@ const storyMessageId = computed(() =>
   pseudo.storyFloorMessageId >= 0 ? pseudo.storyFloorMessageId : pseudo.view.selectedMessageId,
 );
 const isStoryGenerating = computed(() => pseudo.isGenerating && !pseudo.activeDialogue);
-const formatText = (text: string, messageId = storyMessageId.value) => {
-  return formatMessageHtml(text, messageId);
-};
 
 const displayedStreamText = ref('');
 let pendingStreamText = '';
@@ -371,8 +250,19 @@ const handleStoryPointerDown = (event: PointerEvent) => {
 const currentRawMessage = computed(() =>
   isStoryGenerating.value ? displayedStreamText.value : pseudo.storyFloorMessage,
 );
-const parsedMessage = computed(() => parseMessageContent(currentRawMessage.value));
-const storyHtml = computed(() => formatNarrativeHtml(parsedMessage.value.narrative, storyMessageId.value));
+const turnView = computed(() =>
+  buildStoryTurnView({
+    rawMessage: currentRawMessage.value,
+    messageId: storyMessageId.value,
+    nativeReasoning: isStoryGenerating.value ? pseudo.liveReasoning : pseudo.storyFloorReasoning,
+    reasoningEditable: pseudo.storyFloorReasoningEditable,
+    reasoningAppearance: appearance.preferences.reasoningAppearance,
+    generationNotice: pseudo.storyFloorNotice,
+    streaming: isStoryGenerating.value,
+  }),
+);
+const storyHtml = computed(() => turnView.value.storyHtml);
+
 watch(
   [storyHtml, storyMessageId],
   () => {
@@ -391,67 +281,20 @@ watch(
   },
   { immediate: true },
 );
-const branchChoices = computed(() => parsedMessage.value.choices);
-const storyCommentary = computed(() => parsedMessage.value.commentary);
-const storySummary = computed(() => parsedMessage.value.summary);
-const variableDiagnostics = computed(() => extractVariableUpdateDiagnostics(currentRawMessage.value));
-const variableSummaryPills = computed(() => summarizeVariableDiagnostics(variableDiagnostics.value, 3));
-const variableStatusLabel = computed(() => {
-  const diagnostics = variableDiagnostics.value;
-  if (!diagnostics) return '';
-  if (!diagnostics.isComplete) return '接收中';
-  if (diagnostics.parseError) return '需检错';
-  return `${diagnostics.operations.length} 项`;
-});
+
 const userPrompt = computed(() =>
   (isStoryGenerating.value ? pseudo.turnUserMessage : pseudo.storyFloorUserMessage).trim(),
 );
-const userPromptPreview = computed(() =>
-  stripStructuredBlocks(userPrompt.value)
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim(),
-);
-const userPromptHtml = computed(() => formatText(stripStructuredBlocks(userPrompt.value)));
-const inlineStreamReasoning = computed(() =>
-  isStoryGenerating.value ? parseMessageContent(displayedStreamText.value).reasoning : null,
-);
+const userPromptPreview = computed(() => cleanUserActionPreview(userPrompt.value, true));
+const userPromptHtml = computed(() => formatMessageHtml(stripStructuredBlocks(userPrompt.value), storyMessageId.value));
 const liveReasoningStreaming = computed(
   () =>
     isStoryGenerating.value &&
-    (pseudo.liveReasoningState === 'thinking' || Boolean(inlineStreamReasoning.value?.isComplete === false)),
-);
-const reasoningText = computed(() => {
-  if (!isStoryGenerating.value) {
-    return pseudo.storyFloorReasoningEditable
-      ? selectReasoningText(pseudo.storyFloorReasoning, parsedMessage.value.reasoning?.text ?? '')
-      : sanitizeReasoningText(parsedMessage.value.reasoning?.text || pseudo.storyFloorReasoning || '');
-  }
-  const liveText = selectReasoningText(pseudo.liveReasoning, inlineStreamReasoning.value?.text ?? '');
-  return liveText;
-});
-const reasoningRawMessage = computed(() =>
-  isStoryGenerating.value ? displayedStreamText.value : pseudo.storyFloorMessage,
-);
-const reasoningUsesOwnDisclosure = computed(
-  () =>
-    appearance.preferences.reasoningAppearance !== 'theme' &&
-    hasInlineReasoningPresetDisclosure(reasoningRawMessage.value, storyMessageId.value),
+    (pseudo.liveReasoningState === 'thinking' || turnView.value.inlineReasoningIncomplete),
 );
 const reasoningTime = computed(() => {
   const duration = isStoryGenerating.value ? pseudo.reasoningDuration : pseudo.storyFloorReasoningDuration;
-  if (!duration) return '';
-  return formatDurationSeconds(duration);
-});
-const contextTitle = computed(() => {
-  if (contextPanel.value === 'prompt') return '本回起念';
-  if (contextPanel.value === 'variable') return '天道推演';
-  return '灵台观照';
-});
-const contextIcon = computed(() => {
-  if (contextPanel.value === 'prompt') return 'fa-solid fa-feather-pointed';
-  if (contextPanel.value === 'variable') return 'fa-solid fa-code-branch';
-  return 'fa-solid fa-fire-flame-curved';
+  return duration ? formatDurationSeconds(duration) : '';
 });
 
 const toggleContext = (panel: ContextPanel) => {
@@ -522,9 +365,12 @@ watch(
     editingInput.value = false;
   },
 );
-watch(reasoningUsesOwnDisclosure, usesOwnDisclosure => {
-  if (usesOwnDisclosure && contextPanel.value === 'reasoning') contextPanel.value = null;
-});
+watch(
+  () => turnView.value.usesOwnDisclosure,
+  usesOwnDisclosure => {
+    if (usesOwnDisclosure && contextPanel.value === 'reasoning') contextPanel.value = null;
+  },
+);
 
 onMounted(() => window.addEventListener('keydown', closeContextOnEscape));
 onBeforeUnmount(() => {
@@ -556,6 +402,7 @@ defineExpose({ scrollElement: scrollRef });
   opacity: 0.72;
   pointer-events: none;
 }
+
 .story-reader > * {
   position: relative;
   z-index: 1;
@@ -617,115 +464,63 @@ defineExpose({ scrollElement: scrollRef });
     color: var(--gold-soft);
     font-size: 10px;
   }
+
   &:hover:not(:disabled) {
     border-color: var(--line-strong);
     color: var(--gold);
     background: var(--button-hover);
+
     i {
       color: var(--gold);
     }
   }
+
   &:disabled {
     opacity: 0.34;
     cursor: not-allowed;
   }
 }
 
-.reasoning-rail {
-  width: 100%;
-  min-width: 0;
-  display: flex;
-  justify-content: center;
-}
-
-.story-inline-context,
-.inline-preset-reasoning {
-  width: 100%;
-  min-width: 0;
-  margin-inline: auto;
-}
-
-.reasoning-inline-context,
-.inline-preset-reasoning {
-  margin-bottom: clamp(24px, 4vh, 42px);
-}
-
-.inline-context-detail {
-  margin-top: 12px;
-}
-
-.reasoning-inline-detail {
-  min-width: 0;
-}
-
-.variable-inline-context {
-  margin-top: clamp(28px, 5vh, 52px);
-  padding-top: 14px;
-  border-top: 1px solid var(--line-subtle);
-}
-
-.variable-inline-trigger {
-  min-height: 34px !important;
-  padding: 4px 12px !important;
-  flex-wrap: wrap;
-  border: 1px solid var(--line-subtle) !important;
-  border-radius: 999px !important;
-  background: color-mix(in srgb, var(--surface-inset) 82%, transparent) !important;
-}
-
-.variable-inline-pills {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-.variable-inline-pill {
-  padding: 2px 8px;
-  border: 1px solid color-mix(in srgb, var(--jade) 34%, var(--line-subtle));
-  border-radius: 999px;
-  color: var(--jade);
-  background: color-mix(in srgb, var(--jade) 10%, var(--surface-inset));
-  font-size: 10px;
-  font-style: normal;
-  font-weight: 550;
-  white-space: nowrap;
-}
-
-.variable-inline-trigger:hover,
-.variable-inline-trigger[aria-expanded='true'] {
-  border-color: var(--line-strong) !important;
-  background: var(--button-active) !important;
-}
-
-.variable-inline-detail {
-  padding: 14px;
-  border: 1px solid var(--line-subtle);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--surface-inset) 78%, transparent);
-}
-
-.turn-prompt-trigger,
-.reasoning-trigger,
-.variable-trigger {
-  min-width: 0;
-  min-height: 36px;
-  border: 0;
-  border-radius: 0;
-  color: var(--text-secondary);
-  background: transparent;
-  cursor: pointer;
-  font: inherit;
-  font-size: 11px;
-}
-
 .turn-prompt-trigger {
   flex: 1;
+  min-width: 0;
+  min-height: 36px;
   padding: 7px 14px 7px 16px;
   display: flex;
   align-items: center;
   gap: 8px;
+  border: 0;
+  border-radius: 0;
+  color: var(--text-secondary);
+  background: transparent;
+  font: inherit;
+  font-size: 11px;
   text-align: left;
+  cursor: pointer;
+
+  > i {
+    flex: none;
+    color: var(--jade);
+  }
+
+  &:hover,
+  &[aria-expanded='true'] {
+    color: var(--text-primary);
+    background: color-mix(in srgb, var(--button-hover) 74%, transparent);
+  }
+}
+
+.turn-context-label {
+  flex: none;
+  color: var(--text-accent);
+}
+
+.turn-prompt-preview {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .turn-prompt-edit {
@@ -741,164 +536,16 @@ defineExpose({ scrollElement: scrollRef });
   background: transparent;
   font-size: 10px;
   cursor: pointer;
-}
 
-.turn-prompt-edit:hover:not(:disabled) {
-  color: var(--gold);
-  background: var(--button-hover);
-}
+  &:hover:not(:disabled) {
+    color: var(--gold);
+    background: var(--button-hover);
+  }
 
-.turn-prompt-edit:disabled {
-  opacity: 0.34;
-  cursor: not-allowed;
-}
-
-.turn-prompt-trigger > i {
-  flex: none;
-  color: var(--jade);
-}
-.turn-context-label {
-  flex: none;
-  color: var(--text-accent);
-}
-.turn-prompt-preview {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-secondary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.reasoning-trigger,
-.variable-trigger {
-  flex: none;
-  padding: 7px 14px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  border-left: 1px solid var(--line-subtle);
-}
-
-.reasoning-trigger {
-  position: relative;
-  width: min(100%, 1120px);
-  min-height: 44px;
-  padding: 5px 14px 5px 6px;
-  gap: 11px;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--jade) 32%, var(--line-subtle));
-  border-radius: var(--radius-md, 10px);
-  background: linear-gradient(110deg, color-mix(in srgb, var(--jade) 8%, var(--surface-raised)), var(--surface-inset));
-}
-.reasoning-trigger-glyph {
-  position: relative;
-  width: 32px;
-  height: 32px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border: 1px solid color-mix(in srgb, var(--jade) 40%, transparent);
-  border-radius: 50%;
-  color: var(--jade);
-  background: color-mix(in srgb, var(--surface-inset) 76%, transparent);
-}
-.reasoning-title {
-  min-width: 116px;
-  display: grid;
-  gap: 1px;
-  text-align: left;
-}
-.reasoning-title strong {
-  color: var(--text-accent);
-  font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', STSong, serif;
-  font-weight: 600;
-  font-size: 12px;
-  letter-spacing: 0.14em;
-}
-.reasoning-title small {
-  color: color-mix(in srgb, var(--text-secondary) 82%, transparent);
-  font-size: 8px;
-  letter-spacing: 0.08em;
-  white-space: nowrap;
-}
-.reasoning-ornament {
-  min-width: 40px;
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: color-mix(in srgb, var(--gold) 50%, transparent);
-}
-.reasoning-ornament i {
-  height: 1px;
-  flex: 1;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    color-mix(in srgb, var(--jade) 34%, transparent),
-    color-mix(in srgb, var(--gold) 42%, transparent)
-  );
-}
-.reasoning-ornament i:last-child {
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--gold) 42%, transparent),
-    color-mix(in srgb, var(--jade) 34%, transparent),
-    transparent
-  );
-}
-.reasoning-ornament b {
-  font-size: 9px;
-  font-weight: 400;
-}
-.variable-trigger > i:first-child {
-  color: var(--gold);
-}
-.variable-count {
-  color: var(--gold-soft);
-  font-size: 10px;
-  white-space: nowrap;
-}
-.variable-trigger.has-error > i:first-child,
-.variable-trigger.has-error .variable-count {
-  color: var(--semantic-danger);
-}
-.turn-prompt-trigger:hover,
-.reasoning-trigger:hover,
-.variable-trigger:hover,
-.turn-prompt-trigger[aria-expanded='true'],
-.reasoning-trigger[aria-expanded='true'],
-.variable-trigger[aria-expanded='true'] {
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--button-hover) 74%, transparent);
-}
-.reasoning-trigger:hover::before,
-.reasoning-trigger[aria-expanded='true']::before {
-  opacity: 1;
-}
-.reasoning-trigger[aria-expanded='true'] {
-  border-color: color-mix(in srgb, var(--gold) 52%, var(--line-strong));
-  background:
-    radial-gradient(circle at 16% 0%, color-mix(in srgb, var(--gold) 18%, transparent), transparent 46%),
-    linear-gradient(110deg, color-mix(in srgb, var(--button-active) 84%, transparent), var(--surface-inset));
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--gold) 10%, transparent),
-    0 0 18px color-mix(in srgb, var(--accent-glow) 34%, transparent);
-}
-.reasoning-trigger[aria-expanded='true'] .reasoning-trigger-glyph {
-  color: var(--gold);
-  border-color: color-mix(in srgb, var(--gold) 52%, transparent);
-  box-shadow: 0 0 14px color-mix(in srgb, var(--accent-glow) 42%, transparent);
-}
-
-.context-chevron {
-  color: var(--text-secondary) !important;
-  font-size: 9px;
-  transition: transform 0.18s ease;
-}
-.reasoning-trigger[aria-expanded='true'] .context-chevron,
-.variable-trigger[aria-expanded='true'] .context-chevron {
-  transform: rotate(180deg);
+  &:disabled {
+    opacity: 0.34;
+    cursor: not-allowed;
+  }
 }
 
 .context-scrim {
@@ -940,34 +587,30 @@ defineExpose({ scrollElement: scrollRef });
   border-bottom: 1px solid var(--line-subtle);
   color: var(--text-accent);
   font-size: 12px;
-}
-.context-popover-header > span:first-child {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-.context-popover-header > span:first-child i {
-  color: var(--jade);
-}
-.context-popover-time {
-  margin-left: auto;
-  color: var(--gold-soft);
-  font-size: 10px;
-}
-.context-popover-header button {
-  width: 30px;
-  height: 30px;
-  margin-left: auto;
-  border: 0;
-  color: var(--text-secondary);
-  background: transparent;
-  cursor: pointer;
-}
-.context-popover-time + button {
-  margin-left: 0;
-}
-.context-popover-header button:hover {
-  color: var(--text-primary);
+
+  > span:first-child {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+
+    i {
+      color: var(--jade);
+    }
+  }
+
+  button {
+    width: 30px;
+    height: 30px;
+    margin-left: auto;
+    border: 0;
+    color: var(--text-secondary);
+    background: transparent;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--text-primary);
+    }
+  }
 }
 
 .context-popover-copy {
@@ -983,207 +626,14 @@ defineExpose({ scrollElement: scrollRef });
   line-height: 1.85;
   scrollbar-color: var(--line-strong) transparent;
   scrollbar-width: thin;
-}
-.context-popover-copy :deep(p) {
-  margin: 0 0 0.9em;
-}
-.context-popover-copy :deep(p:last-child) {
-  margin-bottom: 0;
-}
 
-.variable-popover {
-  max-height: min(64vh, 520px);
-}
-.variable-diagnostics {
-  min-height: 0;
-  overflow-y: auto;
-  padding: 14px;
-  scrollbar-color: var(--line-strong) transparent;
-  scrollbar-width: thin;
-}
+  :deep(p) {
+    margin: 0 0 0.9em;
+  }
 
-.variable-analysis {
-  margin-bottom: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--line-subtle);
-  border-left: 2px solid var(--gold);
-  background: color-mix(in srgb, var(--surface-inset) 72%, transparent);
-}
-.variable-analysis h3 {
-  margin: 0 0 9px;
-  color: var(--gold-soft);
-  font-size: 11px;
-  font-weight: 600;
-}
-.analysis-segments {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.analysis-segments span {
-  padding: 4px 8px;
-  border: 1px solid var(--line-subtle);
-  border-radius: 999px;
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
-  font-size: 11px;
-  line-height: 1.45;
-}
-
-.variable-overview {
-  min-height: 32px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-secondary);
-  font-size: 11px;
-}
-.variable-overview > span:first-child {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-accent);
-}
-.variable-overview > span:first-child i {
-  color: var(--jade);
-}
-.variable-overview strong {
-  color: var(--gold-soft);
-  font-weight: 600;
-}
-.diagnostic-state {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  white-space: nowrap;
-}
-.diagnostic-state.valid {
-  color: var(--semantic-success);
-}
-.diagnostic-state.receiving {
-  color: var(--jade);
-}
-.diagnostic-state.invalid {
-  color: var(--semantic-danger);
-}
-
-.variable-operation-list {
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 7px;
-  list-style: none;
-}
-.variable-operation {
-  min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--line-subtle);
-  background: color-mix(in srgb, var(--surface-inset) 58%, transparent);
-}
-.operation-heading {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.operation-index {
-  width: 20px;
-  height: 20px;
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  border: 1px solid var(--line-subtle);
-  border-radius: 50%;
-  color: var(--text-secondary);
-  font-size: 9px;
-}
-.operation-kind {
-  min-width: 34px;
-  flex: none;
-  color: var(--gold-soft);
-  font-size: 10px;
-  text-align: center;
-}
-.operation-kind.op-delta {
-  color: var(--jade);
-}
-.operation-kind.op-remove {
-  color: var(--semantic-danger);
-}
-.operation-kind.op-insert,
-.operation-kind.op-add {
-  color: var(--semantic-success);
-}
-.operation-heading code {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  color: var(--text-primary);
-  font-family: 'Microsoft YaHei UI', system-ui, sans-serif;
-  font-size: 11px;
-}
-.variable-operation pre,
-.raw-patch pre {
-  margin: 8px 0 0 28px;
-  padding: 8px 10px;
-  overflow-x: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  border-left: 1px solid var(--line-strong);
-  color: var(--text-secondary);
-  background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
-  font:
-    11px/1.6 ui-monospace,
-    SFMono-Regular,
-    Consolas,
-    monospace;
-}
-.operation-from,
-.operation-empty {
-  margin: 7px 0 0 28px;
-  color: var(--text-secondary);
-  font-size: 10px;
-}
-.variable-empty {
-  padding: 22px;
-  color: var(--text-secondary);
-  text-align: center;
-  font-size: 11px;
-}
-.diagnostic-error {
-  margin-top: 10px;
-  padding: 9px 11px;
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  border: 1px solid color-mix(in srgb, var(--semantic-danger) 55%, var(--line-subtle));
-  color: var(--semantic-danger);
-  background: color-mix(in srgb, var(--semantic-danger) 8%, transparent);
-  font-size: 11px;
-}
-.raw-patch {
-  margin-top: 10px;
-  border-top: 1px solid var(--line-subtle);
-}
-.raw-patch summary {
-  padding: 10px 2px 0;
-  color: var(--text-secondary);
-  cursor: pointer;
-  font-size: 10px;
-}
-.raw-patch pre {
-  margin-left: 0;
-  max-height: 220px;
-}
-
-.reasoning-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--jade);
-  font-size: 9px;
-  letter-spacing: 0.08em;
-  white-space: nowrap;
+  :deep(p:last-child) {
+    margin-bottom: 0;
+  }
 }
 
 .story-layout {
@@ -1236,11 +686,6 @@ defineExpose({ scrollElement: scrollRef });
     display: grid;
     place-items: center;
   }
-
-  :deep(.affairs-actions.inline) {
-    width: 100%;
-    max-width: 100%;
-  }
 }
 
 .resume-stream-follow {
@@ -1259,113 +704,28 @@ defineExpose({ scrollElement: scrollRef });
   background: color-mix(in srgb, var(--surface-raised) 94%, transparent);
   box-shadow: 0 10px 28px var(--stage-shadow);
   cursor: pointer;
-}
-.resume-stream-follow:hover {
-  color: var(--gold);
-  background: var(--button-hover);
+
+  &:hover {
+    color: var(--gold);
+    background: var(--button-hover);
+  }
 }
 
 .story-portrait {
   grid-area: portrait;
 }
 
-.story-copy {
-  width: 100%;
-  max-width: 100%;
-  margin: 0 auto;
-  color: var(--text-primary);
-  font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', STSong, serif;
-  font-size: var(--reading-font-size);
-  line-height: var(--reading-line-height);
-  text-align: justify;
-  text-wrap: pretty;
-
-  :deep(p) {
-    margin: 0 0 1.2em;
-  }
-  text-shadow: 0 1px 1px color-mix(in srgb, var(--stage-shadow) 16%, transparent);
-
-  :deep(q) {
-    color: var(--text-accent);
-    quotes: none;
-  }
-  :deep(q::before),
-  :deep(q::after) {
-    content: none;
-  }
-  :deep(blockquote) {
-    margin: 20px 0;
-    padding: 4px 0 4px 16px;
-    border-left: 2px solid var(--gold);
-    color: var(--text-accent);
-    background: transparent;
-  }
-  :deep(em) {
-    color: var(--gold-soft);
-  }
-}
-
-.story-waiting,
-.story-empty {
+.story-waiting {
   min-height: 180px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
   color: var(--text-secondary);
-}
 
-.story-interludes {
-  width: 100%;
-  margin: 24px auto 4px;
-  display: grid;
-  gap: 7px;
-}
-.interlude-heading {
-  padding: 0 3px 3px;
-  color: var(--gold-soft);
-  font-size: 9px;
-  letter-spacing: 0.12em;
-}
-.story-interludes button {
-  width: 100%;
-  min-height: 48px;
-  padding: 7px 11px;
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 9px;
-  border: 1px solid color-mix(in srgb, var(--jade) 25%, var(--line-subtle));
-  border-radius: 6px;
-  color: var(--jade);
-  background: color-mix(in srgb, var(--jade) 5%, var(--surface-inset));
-  text-align: left;
-  cursor: pointer;
-}
-.story-interludes button:hover {
-  border-color: var(--line-strong);
-  color: var(--gold);
-  background: var(--button-hover);
-}
-.story-interludes button span {
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-.story-interludes button small {
-  color: var(--text-secondary);
-  font-size: 8px;
-}
-.story-interludes button strong {
-  overflow: hidden;
-  color: var(--text-accent);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.story-waiting i {
-  color: var(--gold);
+  i {
+    color: var(--gold);
+  }
 }
 
 .stream-status {
@@ -1382,11 +742,6 @@ defineExpose({ scrollElement: scrollRef });
 }
 
 @media screen and (max-width: 760px) {
-  .story-copy {
-    font-size: max(var(--reading-font-size), 17px);
-    text-align: left;
-  }
-
   .story-scroll {
     padding: 0;
     overscroll-behavior-y: contain;
@@ -1405,89 +760,38 @@ defineExpose({ scrollElement: scrollRef });
   .turn-context-bar {
     min-height: 40px;
   }
-  .reasoning-rail {
-    padding: 0;
-  }
-  .turn-prompt-trigger,
-  .reasoning-trigger,
-  .variable-trigger {
+
+  .turn-prompt-trigger {
     min-height: 40px;
+    padding-inline: 10px;
+    gap: 6px;
     font-size: 12px;
   }
+
+  .turn-prompt-edit {
+    min-width: 40px;
+    padding: 0 10px;
+
+    span {
+      display: none;
+    }
+  }
+
   .resume-stream-follow {
     right: 10px;
     bottom: 10px;
   }
-  .turn-prompt-trigger {
-    padding-inline: 10px;
-    gap: 6px;
-  }
-  .turn-prompt-edit {
-    min-width: 40px;
-    padding: 0 10px;
-  }
-  .turn-prompt-edit span {
-    display: none;
-  }
-  .reasoning-trigger {
-    min-height: 44px;
-    padding: 4px 9px 4px 4px;
-    gap: 8px;
-    border-radius: 7px;
-  }
-  .variable-trigger {
-    padding-inline: 9px;
-  }
-  .variable-inline-detail {
-    padding: 10px;
-  }
-  .variable-label {
-    display: none;
-  }
-  .reasoning-trigger-glyph {
-    width: 32px;
-    height: 32px;
-  }
-  .reasoning-title {
-    min-width: 90px;
-  }
-  .reasoning-title strong {
-    font-size: 11px;
-  }
-  .reasoning-title small,
-  .reasoning-ornament {
-    display: none;
-  }
+
   .context-popover {
     top: 42px;
     left: 8px;
     right: 8px;
     max-height: min(56vh, 420px);
   }
+
   .context-popover-copy {
     padding: 14px;
     font-size: 12px;
-  }
-  .variable-popover {
-    max-height: min(66vh, 520px);
-  }
-  .variable-diagnostics {
-    padding: 10px;
-  }
-  .analysis-segments {
-    gap: 5px;
-  }
-  .analysis-segments span {
-    padding: 3px 6px;
-    font-size: 10px;
-  }
-  .operation-heading {
-    align-items: flex-start;
-  }
-  .variable-operation pre,
-  .operation-from,
-  .operation-empty {
-    margin-left: 0;
   }
 }
 </style>

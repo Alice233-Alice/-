@@ -72,7 +72,7 @@
 </template>
 
 <script setup lang="ts">
-import { getCharacterImageCandidates } from '../character-assets';
+import { canonicalizeCompanionName, getDualSoulNames, resolveCompanionPortrait } from '../character-assets';
 import { useDataStore, usePseudoLayerStore } from '../store';
 import type { DialogueTarget } from '../store';
 
@@ -81,6 +81,7 @@ type PickerTarget = DialogueTarget & {
   image: string;
   detail: string;
 };
+type CustomPortraitEntry = { 自定义立绘?: { 正面?: string; 背面?: string } };
 
 defineProps<{ visible: boolean }>();
 const emit = defineEmits<{ (event: 'close'): void }>();
@@ -88,32 +89,18 @@ const data = useDataStore();
 const pseudo = usePseudoLayerStore();
 const activeSection = ref<'present' | 'transmission'>('present');
 
-const canonicalize = (name: string) => (name === '虞汐' || name === '虞颜' ? '虞汐颜' : name);
-const dualSoulNames = (name: string) => (name === '虞汐颜' ? ['虞汐', '虞颜'] : [name]);
-
 const companionDetail = (canonicalName: string, fallback: string) => {
-  const companion = (data.红颜 as Record<string, any>)[canonicalName];
+  const companion = data.红颜[canonicalName];
   if (!companion) return fallback;
-  return [String(companion.关系 ?? '').trim(), String(companion.关系上下文?.当前情绪 ?? '').trim()]
+  return [companion.关系.trim(), companion.关系上下文.当前情绪.trim()]
     .filter(Boolean)
     .join(' · ');
-};
-
-const imageForKnownTarget = (targetName: string, canonicalName: string) => {
-  const currentCard = data.galleryCards.find(card => canonicalize(card.name) === canonicalName);
-  if (currentCard) {
-    if (currentCard.frontName === targetName) return currentCard.front;
-    if (currentCard.backName === targetName) return currentCard.back;
-    return currentCard.front;
-  }
-  const custom = (data.红颜角色库 as Record<string, any>)[canonicalName]?.自定义立绘?.正面;
-  return String(custom ?? '').trim() || String(getCharacterImageCandidates(targetName, 'front', targetName)[0] ?? '');
 };
 
 const presentTargets = computed<PickerTarget[]>(() => {
   const targets: PickerTarget[] = [];
   data.galleryCards.forEach((card, cardIndex) => {
-    const canonicalName = canonicalize(card.name);
+    const canonicalName = canonicalizeCompanionName(card.name);
     if (canonicalName === '虞汐颜') {
       const souls = [
         { name: card.frontName || '虞汐', image: card.front },
@@ -148,31 +135,36 @@ const presentTargets = computed<PickerTarget[]>(() => {
 
 const transmissionTargets = computed<PickerTarget[]>(() => {
   const known = new Map<string, { source: '红颜' | 'NPC'; detail: string }>();
-  Object.entries(data.红颜 as Record<string, any>).forEach(([name, companion]) => {
+  Object.entries(data.红颜).forEach(([name, companion]) => {
     known.set(name, {
       source: '红颜',
       detail:
-        [String(companion.关系 ?? '').trim(), String(companion.关系上下文?.当前情绪 ?? '').trim()]
+        [companion.关系.trim(), companion.关系上下文.当前情绪.trim()]
           .filter(Boolean)
           .join(' · ') || '已结识',
     });
   });
-  Object.entries(data.NPC图鉴 as Record<string, any>).forEach(([name, npc]) => {
+  Object.entries(data.NPC图鉴).forEach(([name, npc]) => {
     if (known.has(name)) return;
     known.set(name, {
       source: 'NPC',
-      detail: [String(npc.所在宗门 ?? '').trim(), String(npc.备注 ?? '').trim()].filter(Boolean).join(' · ') || '已结识',
+      detail: [npc.所在宗门.trim(), npc.备注.trim()].filter(Boolean).join(' · ') || '已结识',
     });
   });
 
   return [...known.entries()].flatMap(([canonicalNameRaw, info]) => {
-    const canonicalName = canonicalize(canonicalNameRaw);
-    return dualSoulNames(canonicalName).map(targetName => ({
+    const canonicalName = canonicalizeCompanionName(canonicalNameRaw);
+    return getDualSoulNames(canonicalName).map(targetName => ({
       key: `transmission-${canonicalName}-${targetName}`,
       targetName,
       canonicalName,
       channel: 'transmission' as const,
-      image: imageForKnownTarget(targetName, canonicalName),
+      image: resolveCompanionPortrait({
+        targetName,
+        canonicalName,
+        galleryCards: data.galleryCards,
+        customFront: (data.红颜角色库 as Record<string, CustomPortraitEntry | undefined>)[canonicalName]?.自定义立绘?.正面,
+      }),
       detail: info.detail,
     }));
   });

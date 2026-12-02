@@ -87,6 +87,8 @@ import catalog from '../atlas/generated/catalog';
 import { mountAtlas } from '../atlas/generated/runtime';
 import { realmLabels, resolveAtlasLocation } from '../atlas/location';
 import type { AtlasController, AtlasRealm, AtlasTarget } from '../atlas/types';
+import { useDataStore } from '../store';
+import { useAffairsStore } from '../stores/affairs-store';
 
 const props = withDefaults(
   defineProps<{
@@ -97,10 +99,6 @@ const props = withDefaults(
     locationDescription?: string;
     currentDanger?: number;
     availableConnections?: string[];
-    focusPlace?: string;
-    focusNonce?: number;
-    focusDomain?: string;
-    focusDescription?: string;
   }>(),
   {
     active: true,
@@ -109,14 +107,23 @@ const props = withDefaults(
     locationDescription: '',
     currentDanger: 10,
     availableConnections: () => [],
-    focusPlace: '',
-    focusNonce: 0,
-    focusDomain: '',
-    focusDescription: '',
   },
 );
+const data = useDataStore();
+const affairs = useAffairsStore();
+const placeNavigation = computed(() => (affairs.navigation?.kind === 'place' ? affairs.navigation : null));
+const focusPlace = computed(() => placeNavigation.value?.id ?? '');
+const focusNonce = computed(() => placeNavigation.value?.nonce ?? 0);
 const location = computed(() => resolveAtlasLocation(props));
-const requestedLocation = computed(() => resolveAtlasLocation({ currentLocation: props.focusPlace, currentDomain: props.focusDomain, locationDescription: props.focusDescription }));
+const requestedLocation = computed(() => {
+  const name = focusPlace.value;
+  const libEntry = name ? data.地点库[name] : undefined;
+  return resolveAtlasLocation({
+    currentLocation: name,
+    currentDomain: libEntry?.域 || props.currentDomain,
+    locationDescription: libEntry?.特 || '',
+  });
+});
 const focusVisible = ref(false);
 let appliedFocusNonce = -1;
 const realm = ref<AtlasRealm>(location.value.realm);
@@ -179,20 +186,20 @@ function focusLocation() {
   else void openRealm({ realm: location.value.realm }, true);
 }
 async function showRequestedPlace() {
-  if (!props.focusPlace || !props.active || appliedFocusNonce === props.focusNonce) return;
-  const nonce = props.focusNonce;
+  if (!focusPlace.value || !props.active || appliedFocusNonce === focusNonce.value) return;
+  const nonce = focusNonce.value;
   const target = requestedLocation.value;
   focusVisible.value = true;
   if (!target.anchor) return;
   if (!controller || realm.value !== target.realm) await openRealm({ realm: target.realm });
-  if (nonce !== props.focusNonce || !props.active) return;
+  if (nonce !== focusNonce.value || !props.active) return;
   appliedFocusNonce = nonce;
   controller?.locate(target, true);
   // 聚焦目的地只移动镜头，当前位置标记仍对应玩家的真实落点。
   controller?.locate(location.value);
 }
 watch(
-  [() => props.focusPlace, () => props.focusNonce, () => props.active],
+  [focusPlace, focusNonce, () => props.active],
   () => {
     void showRequestedPlace();
   },

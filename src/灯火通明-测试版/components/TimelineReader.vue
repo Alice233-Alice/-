@@ -143,154 +143,31 @@
                 </div>
               </div>
 
-              <div
-                v-if="getStoryView(entry).reasoningText && !getStoryView(entry).usesOwnDisclosure"
-                class="entry-context entry-context-before-prose"
-              >
-                <button
-                  type="button"
-                  class="reasoning-shell"
-                  :class="{ active: isContextOpen(entry.representativeMessageId, 'reasoning') }"
-                  :aria-expanded="isContextOpen(entry.representativeMessageId, 'reasoning')"
-                  title="展开灵台观照"
-                  @click="toggleContext(entry.representativeMessageId, 'reasoning')"
-                >
-                  <span class="reasoning-shell-glyph"><i class="fa-solid fa-fire-flame-curved"></i></span>
-                  <span class="reasoning-shell-title">
-                    <strong>灵台观照</strong>
-                    <small>一念入定 · 照见推演脉络</small>
-                  </span>
-                  <span class="reasoning-shell-ornament" aria-hidden="true"><i></i><b>◇</b><i></i></span>
-                  <span v-if="getStoryView(entry).rerolling && liveReasoningStreaming" class="reasoning-shell-state">
-                    <i class="fa-solid fa-circle-notch fa-spin"></i>
-                    观照流转中<span v-if="pseudo.reasoningDuration">
-                      · {{ formatDuration(pseudo.reasoningDuration) }}</span
-                    >
-                  </span>
-                  <span v-else class="reasoning-shell-state">观照已成</span>
-                  <i class="fa-solid fa-chevron-down reasoning-shell-chevron"></i>
-                </button>
-              </div>
-              <section
-                v-if="
-                  (isContextOpen(entry.representativeMessageId, 'reasoning') ||
-                    getStoryView(entry).usesOwnDisclosure) &&
-                  getStoryView(entry).reasoningText
+              <StoryTurnBody
+                variant="timeline"
+                :view="getStoryView(entry)"
+                :message-id="entry.turns[0].assistantMessageId"
+                :reasoning-open="isContextOpen(entry.representativeMessageId, 'reasoning')"
+                :variable-open="isContextOpen(entry.representativeMessageId, 'variable')"
+                :reasoning-streaming="getStoryView(entry).rerolling && liveReasoningStreaming"
+                :reasoning-duration-text="
+                  getStoryView(entry).rerolling && pseudo.reasoningDuration
+                    ? formatDuration(pseudo.reasoningDuration)
+                    : ''
                 "
-                class="context-detail reasoning-detail reasoning-detail-before-prose"
-              >
-                <ReasoningDisplay
-                  :text="getStoryView(entry).reasoningText"
-                  :raw-message="getStoryView(entry).rawMessage"
-                  :message-id="entry.turns[0].assistantMessageId"
-                  :open-preset-disclosure="!getStoryView(entry).usesOwnDisclosure"
-                  :streaming="getStoryView(entry).rerolling && liveReasoningStreaming"
-                  :editable="Boolean(entry.turns[0].reasoningEditable) && !getStoryView(entry).rerolling"
-                />
-              </section>
-
-              <RenderedMessageHtml
-                v-if="getStoryView(entry).rerolling && liveStoryHtml"
-                class="story-prose reroll-live-copy"
-                :html="liveStoryHtml"
-                :message-id="entry.turns[0].assistantMessageId"
-              />
-              <div
-                v-else-if="getStoryView(entry).rerolling"
-                class="live-waiting reroll-waiting"
-                :class="{ 'reasoning-active': Boolean(liveReasoningText) }"
-              >
-                <i class="fa-solid fa-feather-pointed"></i>
-                {{ pseudo.generationWaitingText }}
-              </div>
-              <RenderedMessageHtml
-                v-else
-                class="story-prose"
-                :html="getStoryView(entry).storyHtml"
-                :message-id="entry.turns[0].assistantMessageId"
-              />
-              <StoryNotesPanel
-                v-if="getStoryView(entry).commentary || getStoryView(entry).summary"
-                :commentary="getStoryView(entry).commentary"
-                :summary="getStoryView(entry).summary"
-              />
-              <BranchChoicePanel v-if="getStoryView(entry).choices.length" :choices="getStoryView(entry).choices" />
-              <GenerationRecoveryPanel
-                v-if="getStoryView(entry).showRecovery"
-                :message-id="entry.turns[0].assistantMessageId"
-                :raw-message="entry.turns[0].assistantText"
-                :notice="entry.turns[0].generationNotice"
-              />
-              <template v-if="entry.representativeMessageId === latestStoryMessageId && !getStoryView(entry).rerolling">
-                <JourneyTrail />
-                <AffairsActions inline />
-              </template>
-
-              <div v-if="getStoryView(entry).diagnostics" class="entry-context">
-                <button
-                  type="button"
-                  class="variable-shell"
-                  :class="{
-                    active: isContextOpen(entry.representativeMessageId, 'variable'),
-                    invalid: getStoryView(entry).diagnostics?.parseError,
-                  }"
-                  :aria-expanded="isContextOpen(entry.representativeMessageId, 'variable')"
-                  title="展开本回天道推演"
-                  @click="toggleContext(entry.representativeMessageId, 'variable')"
-                >
-                  <span class="variable-shell-glyph"><i class="fa-solid fa-code-branch"></i></span>
-                  <span class="variable-shell-title">
-                    <strong>天道推演</strong>
-                    <small>因果流转 · 变数落定</small>
-                  </span>
-                  <span
-                    v-if="
-                      !isContextOpen(entry.representativeMessageId, 'variable') &&
-                      getStoryView(entry).summaryPills.length
-                    "
-                    class="variable-shell-pills"
-                  >
-                    <em
-                      v-for="pill in getStoryView(entry).summaryPills"
-                      :key="pill"
-                      class="variable-pill"
-                    >
-                      {{ pill }}
-                    </em>
-                  </span>
-                  <span class="variable-shell-count">
-                    {{ getStoryView(entry).statusLabel }}
-                  </span>
-                  <i class="fa-solid fa-chevron-down variable-shell-chevron"></i>
-                </button>
-              </div>
-
-              <section
-                v-if="
-                  isContextOpen(entry.representativeMessageId, 'variable') &&
-                  getStoryView(entry).diagnostics
+                :reasoning-editable="Boolean(entry.turns[0].reasoningEditable) && !getStoryView(entry).rerolling"
+                :waiting="getStoryView(entry).rerolling && !getStoryView(entry).storyHtml"
+                :waiting-text="pseudo.generationWaitingText"
+                :recovery-raw-message="entry.turns[0].assistantText"
+                :recovery-notice="entry.turns[0].generationNotice"
+                :show-inline-affairs="
+                  entry.representativeMessageId === latestStoryMessageId && !getStoryView(entry).rerolling
                 "
-                class="context-detail variable-detail"
-              >
-                <VariableDiagnosticsPanel :diagnostics="getStoryView(entry).diagnostics!" dense />
-              </section>
-
-              <section v-if="entry.dialogueThreads?.length" class="interlude-thread-list">
-                <button
-                  v-for="thread in entry.dialogueThreads"
-                  :key="thread.sessionId"
-                  type="button"
-                  class="interlude-thread-trigger"
-                  @click="pseudo.openDialogueThread(thread)"
-                >
-                  <span class="interlude-icon"><i class="fa-solid fa-comments"></i></span>
-                  <span>
-                    <small>{{ thread.channel === 'transmission' ? '远程传讯' : '当面交谈' }}</small>
-                    <strong>与{{ thread.targetName }}交谈 · {{ thread.turnCount }}轮</strong>
-                  </span>
-                  <i class="fa-solid fa-chevron-right"></i>
-                </button>
-              </section>
+                :dialogue-threads="entry.dialogueThreads ?? []"
+                @toggle-reasoning="toggleContext(entry.representativeMessageId, 'reasoning')"
+                @toggle-variable="toggleContext(entry.representativeMessageId, 'variable')"
+                @open-dialogue="pseudo.openDialogueThread($event)"
+              />
             </template>
           </article>
 
@@ -570,96 +447,19 @@
               <p class="expanded">{{ pendingUserText }}</p>
             </div>
           </div>
-          <div
-            v-if="liveReasoningText && !liveReasoningUsesOwnDisclosure"
-            class="entry-context entry-context-before-prose"
-          >
-            <button
-              type="button"
-              class="reasoning-shell"
-              :class="{ active: isContextOpen(LIVE_STORY_REASONING_ID, 'reasoning') }"
-              :aria-expanded="isContextOpen(LIVE_STORY_REASONING_ID, 'reasoning')"
-              title="展开灵台观照"
-              @click="toggleContext(LIVE_STORY_REASONING_ID, 'reasoning')"
-            >
-              <span class="reasoning-shell-glyph"><i class="fa-solid fa-fire-flame-curved"></i></span>
-              <span class="reasoning-shell-title">
-                <strong>灵台观照</strong>
-                <small>一念入定 · 照见推演脉络</small>
-              </span>
-              <span class="reasoning-shell-ornament" aria-hidden="true"><i></i><b>◇</b><i></i></span>
-              <span v-if="liveReasoningStreaming" class="reasoning-shell-state">
-                <i class="fa-solid fa-circle-notch fa-spin"></i>
-                观照流转中<span v-if="pseudo.reasoningDuration"> · {{ formatDuration(pseudo.reasoningDuration) }}</span>
-              </span>
-              <span v-else class="reasoning-shell-state">观照已成</span>
-              <i class="fa-solid fa-chevron-down reasoning-shell-chevron"></i>
-            </button>
-          </div>
-          <section
-            v-if="
-              liveReasoningText &&
-              (isContextOpen(LIVE_STORY_REASONING_ID, 'reasoning') || liveReasoningUsesOwnDisclosure)
-            "
-            class="context-detail reasoning-detail reasoning-detail-before-prose"
-          >
-            <ReasoningDisplay
-              :text="liveReasoningText"
-              :raw-message="pseudo.streamText"
-              :message-id="pseudo.view.latestMessageId"
-              :open-preset-disclosure="!liveReasoningUsesOwnDisclosure"
-              :streaming="liveReasoningStreaming"
-            />
-          </section>
-          <RenderedMessageHtml
-            v-if="liveStoryHtml"
-            class="story-prose"
-            :html="liveStoryHtml"
+          <StoryTurnBody
+            variant="timeline"
+            :view="liveStoryView"
             :message-id="pseudo.view.latestMessageId"
+            :reasoning-open="isContextOpen(LIVE_STORY_REASONING_ID, 'reasoning')"
+            :variable-open="isContextOpen(LIVE_STORY_REASONING_ID, 'variable')"
+            :reasoning-streaming="liveReasoningStreaming"
+            :reasoning-duration-text="pseudo.reasoningDuration ? formatDuration(pseudo.reasoningDuration) : ''"
+            :waiting="!liveStoryView.storyHtml"
+            :waiting-text="pseudo.generationWaitingText"
+            @toggle-reasoning="toggleContext(LIVE_STORY_REASONING_ID, 'reasoning')"
+            @toggle-variable="toggleContext(LIVE_STORY_REASONING_ID, 'variable')"
           />
-          <div v-else class="live-waiting">
-            <i class="fa-solid fa-feather-pointed"></i>
-            {{ pseudo.generationWaitingText }}
-          </div>
-          <StoryNotesPanel
-            v-if="liveMessageContent.commentary || liveMessageContent.summary"
-            :commentary="liveMessageContent.commentary"
-            :summary="liveMessageContent.summary"
-          />
-          <BranchChoicePanel v-if="liveBranchChoices.length" :choices="liveBranchChoices" />
-          <div v-if="liveVariableDiagnostics" class="entry-context">
-            <button
-              type="button"
-              class="variable-shell"
-              :class="{
-                active: isContextOpen(LIVE_STORY_REASONING_ID, 'variable'),
-                invalid: liveVariableDiagnostics.parseError,
-              }"
-              :aria-expanded="isContextOpen(LIVE_STORY_REASONING_ID, 'variable')"
-              title="展开本回天道推演"
-              @click="toggleContext(LIVE_STORY_REASONING_ID, 'variable')"
-            >
-              <span class="variable-shell-glyph"><i class="fa-solid fa-code-branch"></i></span>
-              <span class="variable-shell-title">
-                <strong>天道推演</strong>
-                <small>因果流转 · 变数落定</small>
-              </span>
-              <span
-                v-if="!isContextOpen(LIVE_STORY_REASONING_ID, 'variable') && liveVariableSummaryPills.length"
-                class="variable-shell-pills"
-              >
-                <em v-for="pill in liveVariableSummaryPills" :key="pill" class="variable-pill">{{ pill }}</em>
-              </span>
-              <span class="variable-shell-count">{{ variableStatusLabel(liveVariableDiagnostics) }}</span>
-              <i class="fa-solid fa-chevron-down variable-shell-chevron"></i>
-            </button>
-          </div>
-          <section
-            v-if="liveVariableDiagnostics && isContextOpen(LIVE_STORY_REASONING_ID, 'variable')"
-            class="context-detail variable-detail"
-          >
-            <VariableDiagnosticsPanel :diagnostics="liveVariableDiagnostics" dense />
-          </section>
         </article>
 
         <div v-if="!pseudo.timelineEntries.length && !pseudo.timelineLoading" class="timeline-empty">
@@ -701,34 +501,24 @@
 <script setup lang="ts">
 import { formatDurationSeconds } from '../action-text';
 import { resolveCompanionPortrait } from '../character-assets';
+import {
+  buildStoryTurnView,
+  checkMessageUsesOwnDisclosure,
+  cleanUserActionPreview,
+  EMPTY_STORY_TURN_VIEW,
+  resolveTurnReasoningText,
+  type StoryTurnView,
+} from '../composables/use-story-turn-view';
 import { useStreamFollow } from '../composables/use-stream-follow';
 import { restoreReadingPosition, type ReadingPosition } from '../reading-position';
-import {
-  type BranchChoice,
-  extractInlineReasoning,
-  extractVariableUpdateDiagnostics,
-  formatMessageHtml,
-  formatNarrativeHtml,
-  hasInlineReasoningPresetDisclosure,
-  parseMessageContent,
-  sanitizeReasoningText,
-  selectReasoningText,
-  stripStructuredBlocks,
-  summarizeVariableDiagnostics,
-  type VariableUpdateDiagnostics,
-} from '../message-content';
+import { formatMessageHtml, parseMessageContent } from '../message-content';
 import type { PseudoLayerTimelineEntry } from '../pseudo-layer-protocol';
 import { useDataStore, usePseudoLayerStore, useThemeStore } from '../store';
-import AffairsActions from './AffairsActions.vue';
-import BranchChoicePanel from './BranchChoicePanel.vue';
-import GenerationRecoveryPanel from './GenerationRecoveryPanel.vue';
 import InlineInputEditor from './InlineInputEditor.vue';
-import JourneyTrail from './JourneyTrail.vue';
 import ReasoningDisplay from './ReasoningDisplay.vue';
 import RenderedMessageHtml from './RenderedMessageHtml.vue';
 import ScenePortraitRail from './ScenePortraitRail.vue';
-import StoryNotesPanel from './StoryNotesPanel.vue';
-import VariableDiagnosticsPanel from './VariableDiagnosticsPanel.vue';
+import StoryTurnBody from './StoryTurnBody.vue';
 
 const props = defineProps<{
   anchorMessageId: number;
@@ -798,27 +588,24 @@ type LiveViewportAnchor = {
 const isLiveDialogue = computed(() => pseudo.isGenerating && pseudo.generationInteractionMode === 'dialogue');
 const isLiveStory = computed(() => pseudo.isGenerating && pseudo.generationInteractionMode !== 'dialogue');
 const pendingUserText = computed(() => pseudo.generationUserMessage.trim() || pseudo.draftPrompt.trim());
-const liveMessageContent = computed(() => parseMessageContent(pseudo.streamText));
-const liveInlineReasoning = computed(() => liveMessageContent.value.reasoning);
-const liveReasoningText = computed(() =>
-  selectReasoningText(pseudo.liveReasoning, liveInlineReasoning.value?.text ?? ''),
+const messageUsesOwnDisclosure = (rawMessage: string, messageId: number) =>
+  checkMessageUsesOwnDisclosure(rawMessage, messageId, appearance.preferences.reasoningAppearance);
+const liveStoryView = computed(() =>
+  buildStoryTurnView({
+    rawMessage: pseudo.streamText,
+    messageId: pseudo.view.latestMessageId,
+    nativeReasoning: pseudo.liveReasoning,
+    reasoningAppearance: appearance.preferences.reasoningAppearance,
+    streaming: true,
+  }),
 );
+const liveReasoningText = computed(() => liveStoryView.value.reasoningText);
 const liveReasoningStreaming = computed(
   () =>
     pseudo.isGenerating &&
-    (pseudo.liveReasoningState === 'thinking' || Boolean(liveInlineReasoning.value?.isComplete === false)),
+    (pseudo.liveReasoningState === 'thinking' || liveStoryView.value.inlineReasoningIncomplete),
 );
-const messageUsesOwnDisclosure = (rawMessage: string, messageId: number) =>
-  appearance.preferences.reasoningAppearance !== 'theme' && hasInlineReasoningPresetDisclosure(rawMessage, messageId);
-const liveReasoningUsesOwnDisclosure = computed(() =>
-  messageUsesOwnDisclosure(pseudo.streamText, pseudo.view.latestMessageId),
-);
-const liveStoryHtml = computed(() =>
-  formatNarrativeHtml(liveMessageContent.value.narrative, pseudo.view.latestMessageId),
-);
-const liveBranchChoices = computed(() => liveMessageContent.value.choices);
-const liveVariableDiagnostics = computed(() => extractVariableUpdateDiagnostics(pseudo.streamText));
-const liveVariableSummaryPills = computed(() => summarizeVariableDiagnostics(liveVariableDiagnostics.value, 3));
+const liveReasoningUsesOwnDisclosure = computed(() => liveStoryView.value.usesOwnDisclosure);
 const liveDialogueHtml = computed(() => formatMessageHtml(pseudo.streamText, pseudo.view.latestMessageId));
 const liveStatus = computed(() => pseudo.generationLabel);
 const isRerollTargetTurn = (messageId: number) => pseudo.isRerolling && messageId === pseudo.rerollTargetMessageId;
@@ -837,109 +624,52 @@ const showReturnLatest = computed(
   () => pseudo.timelineHasNewer || (!isFollowing.value && (pseudo.isGenerating || pseudo.timelineEntries.length > 0)),
 );
 
-const cleanUserText = (text: string) =>
-  stripStructuredBlocks(text)
-    .replace(/<[^>]+>/g, ' ')
-    .trim();
+const cleanUserText = (text: string) => cleanUserActionPreview(text);
 const dialogueVisible = (text: string) => parseMessageContent(text).dialogue;
 const formatDialogue = (text: string, messageId: number) =>
   formatMessageHtml(parseMessageContent(text).dialogue.dialogue, messageId);
-const resolveTurnReasoning = (turn: { assistantText: string; reasoning?: string; reasoningEditable?: boolean }) => {
-  const inline = extractInlineReasoning(turn.assistantText);
-  return turn.reasoningEditable
-    ? selectReasoningText(turn.reasoning ?? '', inline?.text ?? '')
-    : sanitizeReasoningText(inline?.text || turn.reasoning || '');
-};
-const variableStatusLabel = (diagnostics: ReturnType<typeof extractVariableUpdateDiagnostics>) => {
-  if (!diagnostics) return '';
-  if (!diagnostics.isComplete) return '接收中';
-  if (diagnostics.parseError) return '需检错';
-  return `${diagnostics.operations.length} 项`;
-};
+const resolveTurnReasoning = (turn: { assistantText: string; reasoning?: string; reasoningEditable?: boolean }) =>
+  resolveTurnReasoningText({
+    rawMessage: turn.assistantText,
+    nativeReasoning: turn.reasoning ?? '',
+    reasoningEditable: turn.reasoningEditable,
+  });
 const formatDuration = formatDurationSeconds;
 
-type StoryEntryView = {
-  rerolling: boolean;
-  rawMessage: string;
-  reasoningText: string;
-  usesOwnDisclosure: boolean;
-  storyHtml: string;
-  commentary: string;
-  summary: string;
-  choices: BranchChoice[];
-  showRecovery: boolean;
-  diagnostics: VariableUpdateDiagnostics | null;
-  summaryPills: string[];
-  statusLabel: string;
-};
-type StaticStoryEntryView = StoryEntryView & { hasNarrative: boolean };
-
-const EMPTY_STORY_VIEW: StoryEntryView = {
-  rerolling: false,
-  rawMessage: '',
-  reasoningText: '',
-  usesOwnDisclosure: false,
-  storyHtml: '',
-  commentary: '',
-  summary: '',
-  choices: [],
-  showRecovery: true,
-  diagnostics: null,
-  summaryPills: [],
-  statusLabel: '',
-};
-
 const staticStoryViews = computed(() => {
-  const views = new Map<number, StaticStoryEntryView>();
+  const views = new Map<number, StoryTurnView>();
   for (const entry of pseudo.timelineEntries) {
     if (entry.stage.kind !== 'story' || !entry.turns[0]) continue;
     const turn = entry.turns[0];
-    const rawMessage = turn.assistantText;
-    const parsed = parseMessageContent(rawMessage);
-    const diagnostics = extractVariableUpdateDiagnostics(rawMessage);
-    const reasoningText = turn.reasoningEditable
-      ? selectReasoningText(turn.reasoning ?? '', parsed.reasoning?.text ?? '')
-      : sanitizeReasoningText(parsed.reasoning?.text || turn.reasoning || '');
-    views.set(entry.representativeMessageId, {
-      rerolling: false,
-      rawMessage,
-      reasoningText,
-      usesOwnDisclosure: messageUsesOwnDisclosure(rawMessage, turn.assistantMessageId),
-      storyHtml: formatNarrativeHtml(parsed.narrative, turn.assistantMessageId),
-      hasNarrative: parsed.narrative.trim().length > 0,
-      commentary: parsed.commentary,
-      summary: parsed.summary,
-      choices: parsed.choices,
-      showRecovery: Boolean(turn.generationNotice || !parsed.narrative.trim()),
-      diagnostics,
-      summaryPills: summarizeVariableDiagnostics(diagnostics, 3),
-      statusLabel: variableStatusLabel(diagnostics),
-    });
+    views.set(
+      entry.representativeMessageId,
+      buildStoryTurnView({
+        rawMessage: turn.assistantText,
+        messageId: turn.assistantMessageId,
+        nativeReasoning: turn.reasoning ?? '',
+        reasoningEditable: turn.reasoningEditable,
+        reasoningAppearance: appearance.preferences.reasoningAppearance,
+        generationNotice: turn.generationNotice,
+      }),
+    );
   }
   return views;
 });
 
-const getStoryView = (entry: PseudoLayerTimelineEntry): StoryEntryView => {
+const getStoryView = (entry: PseudoLayerTimelineEntry): StoryTurnView => {
   const turn = entry.turns[0];
-  if (!turn) return EMPTY_STORY_VIEW;
+  if (!turn) return EMPTY_STORY_TURN_VIEW;
   if (isRerollTargetEntry(entry)) {
-    const diagnostics = liveVariableDiagnostics.value;
-    return {
-      rerolling: true,
+    return buildStoryTurnView({
       rawMessage: pseudo.streamText,
-      reasoningText: liveReasoningText.value,
-      usesOwnDisclosure: messageUsesOwnDisclosure(pseudo.streamText, turn.assistantMessageId),
-      storyHtml: '',
-      commentary: liveMessageContent.value.commentary,
-      summary: liveMessageContent.value.summary,
-      choices: liveBranchChoices.value,
-      showRecovery: false,
-      diagnostics,
-      summaryPills: liveVariableSummaryPills.value,
-      statusLabel: variableStatusLabel(diagnostics),
-    };
+      messageId: turn.assistantMessageId,
+      nativeReasoning: pseudo.liveReasoning,
+      reasoningAppearance: appearance.preferences.reasoningAppearance,
+      streaming: true,
+      rerolling: true,
+    });
   }
-  return staticStoryViews.value.get(entry.representativeMessageId) ?? EMPTY_STORY_VIEW;
+  return staticStoryViews.value.get(entry.representativeMessageId) ?? EMPTY_STORY_TURN_VIEW;
 };
 
 const dialoguePortrait = (targetName: string, canonicalName: string) =>
@@ -1401,67 +1131,10 @@ onBeforeUnmount(() => {
   box-shadow:
     var(--card-shadow, 0 14px 36px rgba(0, 0, 0, 0.2)),
     inset 0 1px 0 var(--paper-highlight);
-
-  :deep(.affairs-actions.inline) {
-    width: 100%;
-    max-width: 100%;
-  }
 }
 
 .story-entry.latest {
   border-color: color-mix(in srgb, var(--gold) 44%, var(--paper-border));
-}
-
-.interlude-thread-list {
-  margin-top: 18px;
-  display: grid;
-  gap: 7px;
-}
-.interlude-thread-trigger {
-  width: 100%;
-  min-height: 48px;
-  padding: 7px 10px;
-  display: grid;
-  grid-template-columns: 31px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 9px;
-  border: 1px solid color-mix(in srgb, var(--jade) 25%, var(--line-subtle));
-  border-radius: 6px;
-  color: var(--text-secondary);
-  background: color-mix(in srgb, var(--jade) 5%, var(--surface-inset));
-  text-align: left;
-  cursor: pointer;
-}
-.interlude-thread-trigger:hover {
-  color: var(--gold);
-  border-color: var(--line-strong);
-  background: var(--button-hover);
-}
-.interlude-thread-trigger > span:nth-child(2) {
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-}
-.interlude-thread-trigger small {
-  color: var(--text-secondary);
-  font-size: 8px;
-}
-.interlude-thread-trigger strong {
-  overflow: hidden;
-  color: var(--text-accent);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.interlude-icon {
-  width: 31px;
-  height: 31px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--line-subtle);
-  border-radius: 50%;
-  color: var(--jade);
-  background: var(--surface-raised);
 }
 
 .entry-heading {
@@ -1743,22 +1416,6 @@ onBeforeUnmount(() => {
   cursor: not-allowed;
 }
 
-.story-prose {
-  width: 100%;
-  max-width: 100%;
-  margin: 0 auto;
-  color: var(--text-primary);
-  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
-  font-size: var(--reading-font-size);
-  line-height: var(--reading-line-height);
-  overflow-wrap: anywhere;
-}
-
-.story-prose :deep(p) {
-  margin: 0 0 1.15em;
-  text-indent: 2em;
-}
-
 .timeline-reader :deep(q) {
   quotes: none;
 }
@@ -1766,329 +1423,6 @@ onBeforeUnmount(() => {
 .timeline-reader :deep(q::before),
 .timeline-reader :deep(q::after) {
   content: none;
-}
-
-.entry-context {
-  min-width: 0;
-  container-type: inline-size;
-  margin-top: 24px;
-  padding-top: 12px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  border-top: 1px solid var(--line-subtle);
-}
-
-.entry-context-before-prose {
-  margin-top: 0;
-  margin-bottom: clamp(18px, 2.6vw, 28px);
-  padding-top: 0;
-  border-top: 0;
-}
-
-.reasoning-detail-before-prose {
-  margin-bottom: clamp(20px, 2.8vw, 30px);
-}
-
-.entry-context button {
-  min-height: 29px;
-  padding: 0 9px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: 1px solid var(--line-subtle);
-  border-radius: 999px;
-  color: var(--text-secondary);
-  background: var(--surface-inset);
-  font-size: 9px;
-  cursor: pointer;
-}
-
-.entry-context button.active {
-  color: var(--gold);
-  border-color: var(--line-strong);
-  background: var(--button-active);
-}
-
-.entry-context button.reasoning-shell {
-  position: relative;
-  width: 100%;
-  max-width: 100%;
-  min-height: 44px;
-  margin-inline: auto;
-  padding: 5px 14px 5px 6px;
-  gap: 11px;
-  overflow: hidden;
-  border-color: color-mix(in srgb, var(--jade) 32%, var(--line-subtle));
-  border-radius: var(--radius-md, 10px);
-  color: var(--text-accent);
-  background: linear-gradient(110deg, color-mix(in srgb, var(--jade) 8%, var(--surface-raised)), var(--surface-inset));
-}
-
-.entry-context button.reasoning-shell.active {
-  border-color: color-mix(in srgb, var(--gold) 56%, var(--line-strong));
-  color: var(--gold);
-  background:
-    radial-gradient(circle at 14% 0%, color-mix(in srgb, var(--gold) 20%, transparent), transparent 48%),
-    linear-gradient(110deg, color-mix(in srgb, var(--button-active) 88%, transparent), var(--surface-inset));
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--gold) 11%, transparent),
-    0 0 20px color-mix(in srgb, var(--accent-glow) 32%, transparent);
-}
-
-.reasoning-shell-glyph {
-  position: relative;
-  width: 32px;
-  height: 32px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border: 1px solid color-mix(in srgb, var(--jade) 40%, transparent);
-  border-radius: 50%;
-  color: var(--jade);
-  background: color-mix(in srgb, var(--surface-inset) 78%, transparent);
-}
-
-.reasoning-shell.active .reasoning-shell-glyph {
-  color: var(--gold);
-  border-color: color-mix(in srgb, var(--gold) 54%, transparent);
-  box-shadow: 0 0 15px color-mix(in srgb, var(--accent-glow) 38%, transparent);
-}
-
-.reasoning-shell-title {
-  min-width: 116px;
-  display: grid;
-  gap: 1px;
-  text-align: left;
-}
-
-.reasoning-shell-title strong {
-  font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', STSong, serif;
-  font-weight: 600;
-  font-size: 12px;
-  letter-spacing: 0.14em;
-}
-
-.reasoning-shell-title small {
-  color: color-mix(in srgb, var(--text-secondary) 82%, transparent);
-  font-size: 8px;
-  font-weight: 400;
-  letter-spacing: 0.08em;
-  white-space: nowrap;
-}
-
-.reasoning-shell-ornament {
-  min-width: 40px;
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: color-mix(in srgb, var(--gold) 50%, transparent);
-}
-
-.reasoning-shell-ornament i {
-  height: 1px;
-  flex: 1;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    color-mix(in srgb, var(--jade) 34%, transparent),
-    color-mix(in srgb, var(--gold) 42%, transparent)
-  );
-}
-
-.reasoning-shell-ornament i:last-child {
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--gold) 42%, transparent),
-    color-mix(in srgb, var(--jade) 34%, transparent),
-    transparent
-  );
-}
-
-.reasoning-shell-ornament b {
-  font-size: 9px;
-  font-weight: 400;
-}
-
-.reasoning-shell > span:not(.reasoning-shell-glyph, .reasoning-shell-title, .reasoning-shell-ornament) {
-  min-width: 70px;
-  padding-left: 11px;
-  border-left: 1px solid color-mix(in srgb, var(--gold) 26%, transparent);
-  color: var(--gold-soft);
-  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
-  font-size: 10px;
-  text-align: left;
-  white-space: nowrap;
-}
-
-.reasoning-shell-state {
-  display: inline-flex;
-  align-items: center;
-  color: var(--jade) !important;
-  font-family: inherit !important;
-  font-size: 9px !important;
-  letter-spacing: 0.08em;
-}
-
-.reasoning-shell-chevron {
-  color: var(--text-secondary);
-  font-size: 8px;
-  transition: transform 0.2s ease;
-}
-
-.reasoning-shell.active .reasoning-shell-chevron {
-  color: var(--gold-soft);
-  transform: rotate(180deg);
-}
-
-.entry-context button.variable-shell {
-  position: relative;
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: auto max-content minmax(0, 1fr) auto auto;
-  grid-template-areas: 'glyph title pills count chevron';
-  min-height: 40px;
-  padding: 4px 12px 4px 5px;
-  gap: 9px;
-  overflow: hidden;
-  border-color: color-mix(in srgb, var(--jade) 28%, var(--line-subtle));
-  border-radius: var(--radius-pill, 999px);
-  color: var(--text-accent);
-  background: linear-gradient(
-    112deg,
-    color-mix(in srgb, var(--jade) 8%, var(--surface-raised)),
-    color-mix(in srgb, var(--surface-inset) 92%, transparent)
-  );
-}
-
-.variable-shell-pills {
-  grid-area: pills;
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-left: 0;
-}
-
-.variable-pill {
-  min-width: 0;
-  max-width: 100%;
-  padding: 2px 8px;
-  border: 1px solid color-mix(in srgb, var(--jade) 34%, var(--line-subtle));
-  border-radius: 999px;
-  color: var(--jade);
-  background: color-mix(in srgb, var(--jade) 10%, var(--surface-inset));
-  font-size: 10px;
-  font-style: normal;
-  font-weight: 550;
-  overflow-wrap: anywhere;
-  white-space: normal;
-  text-align: left;
-}
-
-.variable-shell-glyph {
-  grid-area: glyph;
-  position: relative;
-  width: 30px;
-  height: 30px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border: 1px solid color-mix(in srgb, var(--jade) 38%, transparent);
-  border-radius: 50%;
-  color: var(--jade);
-  background: color-mix(in srgb, var(--surface-inset) 76%, transparent);
-}
-
-.variable-shell-title {
-  grid-area: title;
-  min-width: 0;
-  display: grid;
-  gap: 1px;
-  text-align: left;
-}
-
-.variable-shell-title strong {
-  color: var(--text-primary);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  white-space: nowrap;
-}
-
-.variable-shell-title small {
-  overflow: hidden;
-  color: var(--text-secondary);
-  font-size: 8px;
-  font-weight: 400;
-  letter-spacing: 0.06em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.variable-shell-count {
-  grid-area: count;
-  min-width: 42px;
-  margin-left: auto;
-  padding: 4px 7px;
-  border: 1px solid color-mix(in srgb, var(--gold) 24%, var(--line-subtle));
-  border-radius: 999px;
-  color: var(--gold-soft);
-  background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
-  font-size: 8px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-}
-
-.variable-shell-chevron {
-  grid-area: chevron;
-  flex: none;
-  color: var(--text-secondary);
-  font-size: 8px;
-  transition: transform 0.2s ease;
-}
-
-.entry-context button.variable-shell.active {
-  border-color: color-mix(in srgb, var(--gold) 54%, var(--line-strong));
-  color: var(--gold);
-  background:
-    radial-gradient(circle at 12% 50%, color-mix(in srgb, var(--gold) 18%, transparent), transparent 34%),
-    linear-gradient(112deg, color-mix(in srgb, var(--button-active) 88%, transparent), var(--surface-inset));
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--gold) 12%, transparent),
-    0 0 20px color-mix(in srgb, var(--accent-glow) 28%, transparent);
-}
-
-.variable-shell.active .variable-shell-glyph {
-  color: var(--gold);
-  border-color: color-mix(in srgb, var(--gold) 52%, transparent);
-  box-shadow:
-    inset 0 0 0 3px color-mix(in srgb, var(--gold) 6%, transparent),
-    0 0 15px color-mix(in srgb, var(--accent-glow) 34%, transparent);
-}
-
-.variable-shell.active .variable-shell-chevron {
-  color: var(--gold-soft);
-  transform: rotate(180deg);
-}
-
-.entry-context button.invalid {
-  color: var(--semantic-danger);
-}
-
-.entry-context button.variable-shell.invalid {
-  border-color: color-mix(in srgb, var(--semantic-danger) 52%, var(--line-subtle));
-}
-
-.variable-shell.invalid .variable-shell-glyph,
-.variable-shell.invalid .variable-shell-count {
-  color: var(--semantic-danger);
-  border-color: color-mix(in srgb, var(--semantic-danger) 42%, var(--line-subtle));
 }
 
 .context-detail {
@@ -2113,41 +1447,6 @@ onBeforeUnmount(() => {
   border-radius: 0;
   color: inherit;
   background: transparent;
-}
-
-.variable-analysis {
-  margin: 0 0 10px;
-  color: var(--text-primary);
-}
-
-.variable-detail ol {
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 6px;
-  list-style: none;
-}
-
-.variable-detail li {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.variable-detail li span {
-  flex: none;
-  color: var(--gold);
-  text-transform: uppercase;
-}
-
-.variable-detail code {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.context-error {
-  color: var(--semantic-danger);
 }
 
 .dialogue-entry {
@@ -2380,7 +1679,6 @@ onBeforeUnmount(() => {
   animation-delay: 0.28s;
 }
 
-.live-waiting,
 .timeline-loading,
 .timeline-empty,
 .timeline-error {
@@ -2393,15 +1691,6 @@ onBeforeUnmount(() => {
   gap: 8px;
   color: var(--text-secondary);
   text-align: center;
-}
-
-.reroll-waiting {
-  min-height: clamp(150px, 28vh, 260px);
-}
-
-.reroll-waiting.reasoning-active {
-  min-height: 56px;
-  margin-top: 0;
 }
 
 .timeline-empty {
@@ -2546,63 +1835,6 @@ onBeforeUnmount(() => {
     padding: 9px 10px;
   }
 
-  .entry-context button.reasoning-shell {
-    min-height: 44px;
-    padding: 4px 9px 4px 4px;
-    gap: 8px;
-    border-radius: 7px;
-  }
-
-  .entry-context button.variable-shell {
-    width: 100%;
-    min-height: 43px;
-    padding: 4px 8px 4px 4px;
-    gap: 7px;
-  }
-
-  .variable-shell-glyph {
-    width: 32px;
-    height: 32px;
-  }
-
-  .variable-shell-title small {
-    display: none;
-  }
-
-  .variable-shell-count {
-    min-width: 38px;
-    padding-inline: 6px;
-  }
-
-  .reasoning-shell-glyph {
-    width: 32px;
-    height: 32px;
-  }
-
-  .reasoning-shell-title {
-    min-width: 90px;
-  }
-
-  .reasoning-shell-title strong {
-    font-size: 11px;
-  }
-
-  .reasoning-shell-title small,
-  .reasoning-shell-ornament {
-    display: none;
-  }
-
-  .reasoning-shell > span:not(.reasoning-shell-glyph, .reasoning-shell-title, .reasoning-shell-ornament) {
-    min-width: 58px;
-    margin-left: auto;
-    padding-left: 8px;
-  }
-
-  .story-prose {
-    font-size: var(--reading-font-size);
-    line-height: var(--reading-line-height);
-  }
-
   .dialogue-entry {
     border-right: 0;
     border-left: 0;
@@ -2629,24 +1861,9 @@ onBeforeUnmount(() => {
   }
 }
 
-@container (max-width: 620px) {
-  .entry-context button.variable-shell {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    grid-template-areas:
-      'glyph title count chevron'
-      'pills pills pills pills';
-    padding: 8px;
-    border-radius: var(--radius-md, 10px);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .waiting-dots i {
     animation: none;
-  }
-
-  .variable-shell-chevron {
-    transition: none;
   }
 }
 </style>

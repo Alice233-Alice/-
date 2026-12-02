@@ -505,4 +505,82 @@ const displayHeroineTitle = computed(() => {
     font-weight: 600;
   }
 }
+
+@media screen and (max-width: 980px) {
+  .heroine-showcase-column {
+    flex: 0 0 auto;
+    min-height: auto;
+    overflow: visible;
+    padding-right: 0;
+  }
+}
+
+@media screen and (max-width: 760px) {
+  .portrait-frame-box {
+    height: clamp(236px, 38dvh, 316px);
+    padding: 8px 10px 0;
+  }
+
+  .dual-soul-switch {
+    top: 8px;
+    left: 8px;
+
+    button {
+      padding: 2px 7px;
+      font-size: 10.5px;
+      white-space: nowrap;
+    }
+  }
+
+  .portrait-side-pill {
+    top: 8px;
+    right: 8px;
+    padding: 2px 7px;
+    font-size: 9.5px;
+    white-space: nowrap;
+  }
+
+  .portrait-title-row {
+    h3 {
+      min-width: 0;
+    }
+  }
+
+  .realm-pill {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .portrait-toolbar {
+    padding: 6px 8px;
+    gap: 4px;
+    flex-wrap: nowrap;
+
+    button {
+      min-height: 34px;
+      padding: 0 8px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+  }
+
+  .toolbar-divider {
+    flex-shrink: 0;
+  }
+
+  .jade-ledger-grid {
+    dd {
+      white-space: normal;
+      text-overflow: clip;
+      overflow-wrap: anywhere;
+      line-height: 1.42;
+    }
+  }
+}
+
+@media screen and (max-width: 380px) {
+  .jade-ledger-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 </style>

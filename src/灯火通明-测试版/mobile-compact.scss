@@ -8,12 +8,12 @@
       min-width: 0;
     }
 
-    :is(.brief-title, .brief-desc, .connections-list button, .affairs-panel footer > button, .result-link, .tracked-label, .source-chip, .main-art-chip, .skill-name, .skill-desc, .item-name, .item-desc, .status-seal, .protection-tag, .standing-badge, .residual-chip, .result-list span, .advice-prose, .evidence-row span, .scene-tag, .enemy-detail span, .telemetry-val strong, .companion-info, .talk-btn span) {
+    :is(.brief-title, .brief-desc, .connections-list button, .affairs-panel footer > button, .result-link, .tracked-label, .source-chip, .main-art-chip, .rarity-name, .rarity-desc, .skill-name, .skill-desc, .item-name, .item-desc, .status-seal, .protection-tag, .standing-badge, .residual-chip, .result-list span, .advice-prose, .evidence-row span, .scene-tag, .enemy-detail span, .telemetry-val strong, .companion-info, .talk-btn span) {
       max-width: 100%;
       overflow-wrap: anywhere;
     }
 
-    :is(.affairs-panel h2, .section-header, .section-heading, .skills-masthead, .skill-header, .item-topline, .companions-topbar, .affinity-heading, .scroll-tabs, .cultivation-heading, .progress-title-group, .identity-masthead p, .metric-header, .burden-topline, .enemy-topline, .preset-panel .section-title, .preset-header h3) {
+    :is(.affairs-panel h2, .section-header, .section-heading, .skills-masthead, .rarity-topline, .skill-header, .item-topline, .companions-topbar, .affinity-heading, .scroll-tabs, .cultivation-heading, .progress-title-group, .identity-masthead p, .metric-header, .burden-topline, .enemy-topline, .preset-panel .section-title, .preset-header h3) {
       flex-wrap: wrap;
       gap: 5px 8px;
     }
@@ -62,10 +62,10 @@
     .action-sources { padding: 0 11px 9px; }
     .affairs-links { box-sizing: border-box; gap: 5px 6px; }
 
-    // SkillsPanel / InventoryPanel
-    :is(.skill-strip, .item-strip) { grid-template-columns: 28px minmax(0, 1fr); gap: 8px; padding: 10px; }
-    :is(.skill-emblem, .item-emblem) { width: 28px; height: 28px; font-size: 11px; }
-    :is(.skills-panel .skill-strip.rank-tier-immortal, .inventory-panel .item-strip.tier-immortal) { padding-left: 13px; }
+    // SkillsPanel / InventoryPanel / RarityStripCard
+    :is(.rarity-strip, .skill-strip, .item-strip) { grid-template-columns: 28px minmax(0, 1fr); gap: 8px; padding: 10px; }
+    :is(.rarity-emblem, .skill-emblem, .item-emblem) { width: 28px; height: 28px; font-size: 11px; }
+    :is(.rarity-strip.tier-immortal, .skills-panel .skill-strip.rank-tier-immortal, .inventory-panel .item-strip.tier-immortal) { padding-left: 13px; }
     .spirit-stone-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .spirit-stone-balance { gap: 10px; padding: 10px; }
     .spirit-stone-count { font-size: 19px; }

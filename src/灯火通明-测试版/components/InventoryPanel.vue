@@ -13,38 +13,27 @@
         <span class="section-count">{{ section.items.length }} 件</span>
       </div>
       <div v-if="section.items.length" class="items-list">
-        <div
+        <RarityStripCard
           v-for="item in section.items"
           :key="item.uid"
+          tag="div"
+          size="compact"
+          rank-position="inline"
           class="item-strip"
+          :name="item.name"
+          :description="item.description"
+          :rank-label="item.rankLabel"
+          :tier="item.tier"
+          :icon="item.icon"
+          :theme-style="themeStyle"
+          :corner-placement="section.key !== 'treasure' || item.count > 1 ? 'bottom-right' : 'top-right'"
           :data-item-name="item.name"
           tabindex="-1"
-          :class="`tier-${item.tier}`"
         >
-          <RarityOrnament :tier="item.tier" :theme-style="themeStyle" kind="frame" />
-          <RarityOrnament
-            :tier="item.tier"
-            :theme-style="themeStyle"
-            kind="corner"
-            :placement="section.key !== 'treasure' || item.count > 1 ? 'bottom-right' : 'top-right'"
-          />
-          <div class="item-emblem" aria-hidden="true">
-            <i :class="item.icon"></i>
-          </div>
-          <div class="item-body">
-            <div class="item-topline">
-              <div class="item-title-group">
-                <span class="item-name">{{ item.name }}</span
-                ><span class="item-rank">
-                  <RarityOrnament :tier="item.tier" :theme-style="themeStyle" kind="sigil" />
-                  <span>{{ item.rankLabel }}</span>
-                </span>
-              </div>
-              <span v-if="section.key !== 'treasure' || item.count > 1" class="item-count">×{{ item.count }}</span>
-            </div>
-            <div class="item-desc">{{ item.description }}</div>
-          </div>
-        </div>
+          <template v-if="section.key !== 'treasure' || item.count > 1" #topline-end>
+            <span class="item-count">×{{ item.count }}</span>
+          </template>
+        </RarityStripCard>
       </div>
       <div v-else class="empty-hint">空空如也</div>
     </section>
@@ -108,7 +97,7 @@ import { resolveRarityTier, resolveThemeRarityStyle, type RarityTier } from '../
 import { getSpiritStoneTotal, SPIRIT_STONE_GRADES, SPIRIT_STONE_WEIGHTS, type SchemaType } from '../schema';
 import { useDataStore, useThemeStore } from '../store';
 import { useAffairsStore } from '../stores/affairs-store';
-import RarityOrnament from './RarityOrnament.vue';
+import RarityStripCard from './RarityStripCard.vue';
 
 const inventoryRoot = ref<HTMLElement>();
 
@@ -195,33 +184,11 @@ watch(
 </script>
 
 <style lang="scss" scoped>
-@use '../rarity-card' as rarity;
-
 .inventory-panel {
   display: flex;
   flex-direction: column;
   gap: 22px;
   color: var(--text-primary);
-
-  @include rarity.rarity-card-system('.item-strip', '.item-emblem', '.item-rank', '.item-name');
-
-  &[data-theme-style] .item-strip:focus-visible {
-    box-shadow: 0 0 0 2px var(--gold);
-  }
-
-  &[data-theme='shanhai'],
-  &[data-theme='peachPudding'] {
-    .item-desc {
-      color: color-mix(in srgb, var(--text-primary) 88%, var(--text-secondary));
-    }
-  }
-
-  &[data-theme-style='classic'] {
-    .item-desc {
-      font-family: 'Noto Serif SC', 'Noto Sans SC', serif;
-      font-weight: 500;
-    }
-  }
 
   &[data-theme-style='peach'] .spirit-stone-balance:not(.is-empty) {
     border-radius: 14px;
@@ -608,72 +575,6 @@ watch(
   gap: 10px;
 }
 
-.item-strip {
-  display: grid;
-  grid-template-columns: 34px minmax(0, 1fr);
-  align-items: start;
-  gap: 12px;
-  padding: 12px 15px;
-}
-
-.item-emblem {
-  position: relative;
-  z-index: 2;
-  width: 34px;
-  height: 34px;
-  margin-top: 1px;
-  display: grid;
-  place-items: center;
-  border: 1px solid color-mix(in srgb, var(--tier-color) 32%, transparent);
-  border-radius: var(--radius-sm, 8px);
-  color: var(--tier-color);
-  font-size: 13px;
-}
-
-.item-body {
-  position: relative;
-  z-index: 2;
-  min-width: 0;
-  display: grid;
-  gap: 5px;
-}
-
-.item-topline {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.item-title-group {
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.item-name {
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 1.4;
-  letter-spacing: 0.025em;
-  color: var(--text-primary);
-}
-
-.item-rank {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 8px;
-  border: 1px solid color-mix(in srgb, var(--tier-color) 34%, transparent);
-  border-radius: var(--radius-pill, 999px);
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--tier-color);
-  background: color-mix(in srgb, var(--tier-color) 11%, transparent);
-}
-
 .item-count {
   flex: none;
   padding: 1px 8px;
@@ -684,14 +585,6 @@ watch(
   font-weight: 600;
   color: var(--gold-soft);
   font-variant-numeric: tabular-nums;
-}
-
-.item-desc {
-  font-family: 'Noto Sans SC', 'MiSans', 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
-  font-size: 13.4px;
-  font-weight: 450;
-  line-height: 1.72;
-  color: color-mix(in srgb, var(--text-primary) 80%, var(--text-secondary));
 }
 
 .empty-hint {
@@ -717,32 +610,9 @@ watch(
   .spirit-stone-count {
     font-size: 23px;
   }
+
   .inventory-panel {
     gap: 18px;
-  }
-
-  .item-strip {
-    grid-template-columns: 30px minmax(0, 1fr);
-    gap: 9px;
-    padding: 10px 12px;
-  }
-
-  .inventory-panel .item-strip.tier-immortal {
-    padding-left: 15px;
-  }
-
-  .item-emblem {
-    width: 30px;
-    height: 30px;
-    font-size: 11.5px;
-  }
-
-  .item-name {
-    font-size: 14.5px;
-  }
-
-  .item-desc {
-    font-size: 12.4px;
   }
 }
 </style>

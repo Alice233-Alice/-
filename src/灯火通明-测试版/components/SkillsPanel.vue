@@ -1,10 +1,5 @@
 <template>
-  <div
-    class="panel skills-panel"
-    :data-theme-style="themeStyle"
-    :data-theme="themeStore.currentThemeId"
-    :class="{ 'reduce-motion': themeStore.preferences.reduceMotion }"
-  >
+  <div class="panel skills-panel">
     <header class="skills-masthead">
       <div class="masthead-title">
         <h2><i class="fa-solid fa-hand-sparkles"></i>道法神通</h2>
@@ -30,32 +25,21 @@
     </header>
 
     <div v-if="allSkills.length > 0" class="skills-list">
-      <article
+      <RarityStripCard
         v-for="item in filteredSkills"
         :key="item.key"
         class="skill-strip"
         :class="`rank-tier-${item.rankTier}`"
+        :name="item.name"
+        :description="item.description"
+        :rank-label="item.rankLabel"
+        :tier="item.rankTier"
+        :icon="getSkillIcon(item.typeLabel, item.name)"
       >
-        <RarityOrnament :tier="item.rankTier" :theme-style="themeStyle" kind="frame" />
-        <RarityOrnament :tier="item.rankTier" :theme-style="themeStyle" kind="corner" placement="bottom-right" />
-        <div class="skill-emblem" aria-hidden="true">
-          <i :class="getSkillIcon(item.typeLabel, item.name)"></i>
-        </div>
-
-        <div class="skill-body">
-          <div class="skill-header">
-            <div class="skill-title-group">
-              <span class="skill-name">{{ item.name }}</span>
-              <span class="skill-type">{{ item.typeLabel }}</span>
-            </div>
-            <span class="skill-rank">
-              <RarityOrnament :tier="item.rankTier" :theme-style="themeStyle" kind="sigil" />
-              <span>{{ item.rankLabel }}</span>
-            </span>
-          </div>
-
-          <div class="skill-desc">{{ item.description }}</div>
-
+        <template #title-badge>
+          <span class="skill-type">{{ item.typeLabel }}</span>
+        </template>
+        <template #footer>
           <div class="skill-meta">
             <span class="skill-proficiency">
               <small>火候</small>{{ item.proficiency }}
@@ -64,8 +48,8 @@
               <i v-for="step in 5" :key="step" class="pip" :class="{ filled: step <= item.proficiencyLevel }"></i>
             </span>
           </div>
-        </div>
-      </article>
+        </template>
+      </RarityStripCard>
     </div>
 
     <div v-else class="empty-hint">
@@ -78,9 +62,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useDataStore } from '../store';
-import { useThemeStore } from '../stores/theme-store';
-import { resolveRarityTier, resolveThemeRarityStyle, type RarityTier } from '../rarity';
-import RarityOrnament from './RarityOrnament.vue';
+import { resolveRarityTier, type RarityTier } from '../rarity';
+import RarityStripCard from './RarityStripCard.vue';
 
 type SkillCategory = 'all' | '功法' | '神通' | '秘术';
 
@@ -96,8 +79,6 @@ interface ParsedSkillItem {
 }
 
 const store = useDataStore();
-const themeStore = useThemeStore();
-const themeStyle = computed(() => resolveThemeRarityStyle(themeStore.currentThemeId));
 const activeFilter = ref<SkillCategory>('all');
 
 const PROFICIENCY_LEVELS: Record<string, number> = {
@@ -184,29 +165,11 @@ const filteredSkills = computed(() =>
 </script>
 
 <style lang="scss" scoped>
-@use '../rarity-card' as rarity;
-
 .skills-panel {
   display: flex;
   flex-direction: column;
   gap: 16px;
   color: var(--text-primary);
-
-  @include rarity.rarity-card-system('.skill-strip', '.skill-emblem', '.skill-rank', '.skill-name');
-
-  &[data-theme='shanhai'],
-  &[data-theme='peachPudding'] {
-    .skill-desc {
-      color: color-mix(in srgb, var(--text-primary) 88%, var(--text-secondary));
-    }
-  }
-
-  &[data-theme-style='classic'] {
-    .skill-desc {
-      font-family: 'Noto Serif SC', 'Noto Sans SC', serif;
-      font-weight: 500;
-    }
-  }
 }
 
 .skills-masthead {
@@ -315,59 +278,6 @@ const filteredSkills = computed(() =>
   gap: 12px;
 }
 
-.skill-strip {
-  display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
-  align-items: start;
-  gap: 13px;
-  padding: 14px 16px;
-}
-
-.skill-emblem {
-  position: relative;
-  z-index: 2;
-  width: 36px;
-  height: 36px;
-  margin-top: 1px;
-  display: grid;
-  place-items: center;
-  border: 1px solid color-mix(in srgb, var(--tier-color) 34%, transparent);
-  border-radius: var(--radius-sm, 8px);
-  color: var(--tier-color);
-  font-size: 14px;
-}
-
-.skill-body {
-  position: relative;
-  z-index: 2;
-  min-width: 0;
-  display: grid;
-  gap: 7px;
-}
-
-.skill-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.skill-title-group {
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.skill-name {
-  font-size: 17px;
-  font-weight: 700;
-  line-height: 1.4;
-  letter-spacing: 0.03em;
-  color: var(--text-primary);
-}
-
 .skill-type {
   padding: 1px 7px;
   border: 1px solid var(--line-subtle);
@@ -376,30 +286,6 @@ const filteredSkills = computed(() =>
   font-size: 11.5px;
   font-weight: 600;
   color: color-mix(in srgb, var(--text-primary) 82%, var(--text-secondary));
-}
-
-.skill-rank {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 10px;
-  border: 1px solid color-mix(in srgb, var(--tier-color) 36%, transparent);
-  border-radius: var(--radius-pill, 999px);
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--tier-color);
-  background: color-mix(in srgb, var(--tier-color) 12%, transparent);
-  letter-spacing: 0.04em;
-}
-
-.skill-desc {
-  margin: 0;
-  font-family: 'Noto Sans SC', 'MiSans', 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
-  font-size: 13.6px;
-  font-weight: 450;
-  line-height: 1.74;
-  color: color-mix(in srgb, var(--text-primary) 80%, var(--text-secondary));
 }
 
 .skill-meta {
@@ -447,11 +333,11 @@ const filteredSkills = computed(() =>
   }
 }
 
-.skill-strip:is(.rank-tier-mortal, .rank-tier-yellow) .proficiency-pips .pip.filled {
+:deep(.skill-strip:is(.tier-mortal, .tier-yellow)) .proficiency-pips .pip.filled {
   box-shadow: none;
 }
 
-.skill-strip.rank-tier-immortal .proficiency-pips .pip.filled {
+:deep(.skill-strip.tier-immortal) .proficiency-pips .pip.filled {
   background: linear-gradient(90deg, var(--tier-immortal), var(--tier-heaven));
   box-shadow: 0 0 10px color-mix(in srgb, var(--tier-immortal) clamp(0%, calc(42% * var(--glow-scale, 1)), 100%), transparent);
 }
@@ -479,30 +365,6 @@ const filteredSkills = computed(() =>
 @media screen and (max-width: 480px) {
   .skills-list {
     gap: 10px;
-  }
-
-  .skill-strip {
-    grid-template-columns: 32px minmax(0, 1fr);
-    gap: 10px;
-    padding: 11px 12px;
-  }
-
-  .skills-panel .skill-strip.rank-tier-immortal {
-    padding-left: 15px;
-  }
-
-  .skill-emblem {
-    width: 32px;
-    height: 32px;
-    font-size: 12px;
-  }
-
-  .skill-name {
-    font-size: 15px;
-  }
-
-  .skill-desc {
-    font-size: 12.5px;
   }
 }
 </style>

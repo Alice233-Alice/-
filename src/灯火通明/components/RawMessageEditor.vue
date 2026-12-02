@@ -155,9 +155,13 @@ const copyRaw = async () => {
   }, 1600);
 };
 
-watch([() => props.visible, () => props.targetMessageId], ([visible]) => {
-  if (visible) loadCurrentMessage();
-});
+watch(
+  [() => props.visible, () => props.targetMessageId],
+  ([visible]) => {
+    if (visible) loadCurrentMessage();
+  },
+  { immediate: true },
+);
 
 watch(
   () => pseudo.editSavedNonce,

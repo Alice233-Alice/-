@@ -243,7 +243,7 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
   const messageId = Number(rawMessageId);
   const controllerReady = ref(false);
   const controllerProtocolVersion = ref<number | null>(null);
-  const view = ref<PseudoLayerView>({ ...EMPTY_VIEW });
+  const view = shallowRef<PseudoLayerView>({ ...EMPTY_VIEW });
   const isPseudoStage = ref(Boolean(window.frameElement?.closest('#dhl-pseudo-stage-root')));
   const isDetachedMode = computed(() => !controllerReady.value || view.value.detached || !isPseudoStage.value);
   const nativeLatestMessageId = ref(-1);
@@ -296,8 +296,8 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
   const storyFloorReasoningDuration = ref<number | null>(null);
   const storyFloorReasoningEditable = ref(false);
   const storyFloorNotice = ref('');
-  const dialogueTurns = ref<DialogueTurn[]>([]);
-  const timelineEntries = ref<PseudoLayerTimelineEntry[]>([]);
+  const dialogueTurns = shallowRef<DialogueTurn[]>([]);
+  const timelineEntries = shallowRef<PseudoLayerTimelineEntry[]>([]);
   const timelineHasOlder = ref(false);
   const timelineHasNewer = ref(false);
   const timelineLoading = ref(false);

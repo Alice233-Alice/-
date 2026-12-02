@@ -81,6 +81,7 @@ const displayIndex = computed(() => {
 }
 
 .lightbox-topbar {
+  flex-shrink: 0;
   padding: 12px 18px;
   display: flex;
   align-items: center;
@@ -169,5 +170,56 @@ const displayIndex = computed(() => {
 .lightbox-fade-enter-from,
 .lightbox-fade-leave-to {
   opacity: 0;
+}
+
+@media screen and (max-width: 680px) {
+  .lightbox-topbar {
+    position: relative;
+    padding: max(10px, env(safe-area-inset-top)) 12px 10px;
+    gap: 8px;
+  }
+
+  .lightbox-title {
+    width: 100%;
+    min-width: 0;
+    min-height: 34px;
+    padding-right: 42px;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+
+    strong {
+      font-size: 15px;
+    }
+
+    span {
+      font-size: 11.5px;
+    }
+  }
+
+  .lightbox-controls {
+    width: 100%;
+    gap: 5px;
+
+    button {
+      min-height: 34px;
+      padding: 0 9px;
+      font-size: 11.5px;
+      white-space: nowrap;
+    }
+
+    .close-btn {
+      position: absolute;
+      top: max(10px, env(safe-area-inset-top));
+      right: 12px;
+      width: 34px;
+      height: 34px;
+      padding: 0;
+    }
+  }
+
+  .lightbox-stage {
+    padding: 10px 10px max(14px, env(safe-area-inset-bottom));
+  }
 }
 </style>

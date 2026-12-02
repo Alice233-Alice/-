@@ -1,20 +1,20 @@
 <template>
   <button
-    v-if="card && visibleImage"
+    v-if="card && cardDisplay.visibleImage"
     type="button"
     class="mobile-portrait-command"
-    :title="`查看${displayName}立绘`"
-    :aria-label="`查看${displayName}立绘`"
+    :title="`查看${cardDisplay.displayName}立绘`"
+    :aria-label="`查看${cardDisplay.displayName}立绘`"
     @click="openPreview"
   >
-    <img :src="visibleImage" :alt="displayName" />
+    <img :src="cardDisplay.visibleImage" :alt="cardDisplay.displayName" />
     <span class="portrait-shade" aria-hidden="true"></span>
     <span class="portrait-presence" aria-hidden="true"></span>
   </button>
 </template>
 
 <script setup lang="ts">
-import { useDataStore, useGalleryUiStore } from '../store';
+import { getGalleryCardDisplay, useDataStore, useGalleryUiStore } from '../store';
 
 const data = useDataStore();
 const galleryUi = useGalleryUiStore();
@@ -25,16 +25,7 @@ const normalizedIndex = computed(() => {
   return Math.min(Math.max(selectedIndex.value, 0), data.galleryCards.length - 1);
 });
 const card = computed(() => data.galleryCards[normalizedIndex.value] ?? null);
-const visibleImage = computed(() => {
-  const value = card.value;
-  if (!value) return '';
-  return value.isFlipped ? value.back : value.front;
-});
-const displayName = computed(() => {
-  const value = card.value;
-  if (!value) return '';
-  return value.isFlipped ? value.backName || value.name : value.frontName || value.name;
-});
+const cardDisplay = computed(() => getGalleryCardDisplay(card.value));
 
 watch(
   () => galleryUi.previewCardIndex,

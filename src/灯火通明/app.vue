@@ -17,8 +17,6 @@
     :style="themeStyles"
   >
     <div class="stage-backdrop"></div>
-    <div class="pattern-overlay"></div>
-    <div class="ambient-overlay"></div>
     <div class="frame-overlay"></div>
 
     <StageHeader
@@ -51,33 +49,29 @@
           v-show="activeView === 'timeline'"
           :active="activeView === 'timeline'"
           :anchor-message-id="timelineAnchorMessageId"
+          :initial-position="reloadedReading"
           :immersive="isImmersive"
           :mobile-layout="isMobileViewport"
           @active-entry="timelineActiveMessageId = $event"
           @edit-message="openTimelineEditor"
         />
-        <PseudoStoryReader v-if="activeView === 'story'" :immersive="isImmersive" :mobile-layout="isMobileViewport" />
+        <PseudoStoryReader
+          v-if="activeView === 'story'"
+          :immersive="isImmersive"
+          :mobile-layout="isMobileViewport"
+          :initial-position="reloadedReading"
+          @open-editor="openCurrentEditor"
+        />
         <PresetPanel v-else-if="activeView === 'preset'" />
         <CultivationPanel v-else-if="activeView === 'cultivation'" />
         <SkillsPanel v-else-if="activeView === 'skills'" />
-        <InventoryPanel
-          v-else-if="activeView === 'inventory'"
-          :focus-name="itemFocus.name"
-          :focus-nonce="itemFocus.nonce"
-        />
-        <CompanionsPanel
-          v-else-if="activeView === 'companions'"
-          :focus-name="personFocus.name"
-          :focus-nonce="personFocus.nonce"
-        />
-        <AffairsPanel v-else-if="activeView === 'affairs'" :focus="affairsFocus" />
+        <InventoryPanel v-else-if="activeView === 'inventory'" />
+        <CompanionsPanel v-else-if="activeView === 'companions'" />
+        <AffairsPanel v-else-if="activeView === 'affairs'" />
         <div v-else-if="activeView === 'tribulation'" class="panel tribulation-panel">
-          <CombatPanel
-            :combat-state="store.本尊.战斗状态"
-            :current-enemies="store.本尊.当前敌人"
-            :tribulation-state="store.本尊.渡劫状态"
-            :player-level="store.本尊.等级"
-          />
+          <TribulationPanel v-if="combatStageMode === 'tribulation'" />
+          <BattlePanel v-else-if="combatStageMode === 'battle'" />
+          <PeacePanel v-else />
         </div>
         <GalleryPanel v-else-if="activeView === 'gallery'" />
         <div v-if="mapOpened" v-show="activeView === 'map'" class="panel full-map-panel">
@@ -87,12 +81,8 @@
             :current-domain="parentRegion"
             :current-layer="store.本尊.行踪.所属层级"
             :location-description="atlasLocationDescription"
-            :current-danger="store.本尊.行踪.危险度 ?? 10"
-            :available-connections="store.本尊.行踪.可用通道 || []"
-            :focus-place="placeFocus.name"
-            :focus-nonce="placeFocus.nonce"
-            :focus-domain="focusedPlaceDomain"
-            :focus-description="store.地点库[placeFocus.name]?.特 || ''"
+            :current-danger="store.本尊.行踪.危险度"
+            :available-connections="store.本尊.行踪.可用通道"
           />
         </div>
       </div>
@@ -109,16 +99,18 @@
       :reading-mode="readingMode"
       @open-view="openView"
     />
-    <DialogueDrawer v-if="!isDetachedMode" />
+    <DialogueDrawer
+      v-if="!isDetachedMode && (pseudoLayerStore.dialogueDrawerOpen || pseudoLayerStore.isDialogueActive)"
+    />
 
     <ReadingSettingsPanel
+      v-if="showReadingSettings"
       :visible="showReadingSettings"
       :viewport-mode="viewportMode"
       @close="showReadingSettings = false"
     />
-    <GreetingIndexDialog :visible="showGreetingIndex" @close="showGreetingIndex = false" />
     <RawMessageEditor
-      v-if="!isDetachedMode"
+      v-if="!isDetachedMode && showRawMessageEditor"
       :visible="showRawMessageEditor"
       :target-message-id="editorTarget?.messageId"
       :target-label="editorTarget?.label"
@@ -130,14 +122,15 @@
 
 <script setup lang="ts">
 import AffairsPanel from './components/AffairsPanel.vue';
-import CombatPanel from './components/CombatPanel.vue';
+import BattlePanel from './components/BattlePanel.vue';
+import { resolveCombatStageMode } from './components/combat-utils';
 import CompanionsPanel from './components/CompanionsPanel.vue';
 import CultivationPanel from './components/CultivationPanel.vue';
 import DialogueDrawer from './components/DialogueDrawer.vue';
 import GalleryPanel from './components/GalleryPanel.vue';
 import GalleryPreviewDialog from './components/GalleryPreviewDialog.vue';
-import GreetingIndexDialog from './components/GreetingIndexDialog.vue';
 import InventoryPanel from './components/InventoryPanel.vue';
+import PeacePanel from './components/PeacePanel.vue';
 import PresetPanel from './components/PresetPanel.vue';
 import PseudoCommandDock from './components/PseudoCommandDock.vue';
 import PseudoStoryReader from './components/PseudoStoryReader.vue';
@@ -147,20 +140,24 @@ import SkillsPanel from './components/SkillsPanel.vue';
 import StageHeader from './components/StageHeader.vue';
 import TabNav from './components/TabNav.vue';
 import TimelineReader from './components/TimelineReader.vue';
+import TribulationPanel from './components/TribulationPanel.vue';
 import WorldMapCanvas from './components/WorldMapCanvas.vue';
 import duskInkArt from './assets/dusk-ink-landscape.svg?url';
 import lanternArt from './assets/lantern-water-town.svg?url';
+import peachPuddingArt from './assets/peach-pudding-doodle.svg?url';
 import shanhaiArt from './assets/shanhai-scroll.svg?url';
-import starAltarArt from './assets/star-altar-chart.svg?url';
+import starrailGlassArt from './assets/starrail-glass-aurora.svg?url';
+import velvetOperaArt from './assets/velvet-opera-rose.svg?url';
 import { resolveMapAnchor } from '../灯火阑珊/map-system';
+import { openStandaloneGreetingIndex } from './greeting-index-bridge';
 import { createMovingPanelFit } from './moving-panel-fit';
-import { scheduleAtlasPrefetch } from './atlas/assets';
-import { resolveAtlasLocation } from './atlas/location';
+import { loadReadingPosition, saveReadingPosition } from './reading-position';
 import { inferLayerFromTrack } from './region-utils';
 import { getDangerColor } from './schema';
 import { useDataStore, usePseudoLayerStore, useThemeStore } from './store';
 import type { ReadingMode } from './stores/theme-store';
-import { readingViewForMode, type AffairsFocus } from './affairs';
+import type { ThemeId } from './themes';
+import { readingViewForMode } from './affairs';
 import { useAffairsStore } from './stores/affairs-store';
 
 export type StageView =
@@ -171,22 +168,16 @@ export type StageView =
   | 'skills'
   | 'inventory'
   | 'companions'
-  | 'trace'
   | 'map'
   | 'tribulation'
   | 'gallery'
-  | 'actions'
   | 'affairs';
 
 const store = useDataStore();
 const pseudoLayerStore = usePseudoLayerStore();
 const themeStore = useThemeStore();
 const affairs = useAffairsStore();
-const affairsFocus = ref<AffairsFocus | null>(null);
-const personFocus = ref({ name: '', nonce: 0 });
-const itemFocus = ref({ name: '', nonce: 0 });
-const placeFocus = ref({ name: '', nonce: 0 });
-const focusedPlaceDomain = computed(() => store.地点库[placeFocus.value.name]?.域 || parentRegion.value);
+const combatStageMode = computed(() => resolveCombatStageMode(store.本尊).mode);
 const MOBILE_BREAKPOINT = 760;
 const IMMERSIVE_STORAGE_KEYS = {
   mobile: 'denghuolanshan:pseudo-layer:mobile-immersive',
@@ -201,15 +192,19 @@ const readImmersivePreference = (mode: ViewportMode) => {
 };
 const viewportMode = ref<ViewportMode>(getViewportMode());
 const readingMode = computed<ReadingMode>(() => themeStore.readingModes[viewportMode.value]);
-const activeView = ref<StageView>('gallery');
+const reloadedView = window.frameElement?.getAttribute('data-dhl-reload-view') as StageView | null;
+const reloadedReading = shallowRef(
+  loadReadingPosition(window.frameElement as HTMLIFrameElement | null, String(SillyTavern.getCurrentChatId() ?? '')),
+);
+const activeView = ref<StageView>(reloadedView || 'gallery');
+window.frameElement?.removeAttribute('data-dhl-reload-view');
 // Prepare the atlas only on first entry; tab changes retain its textures and camera.
-const mapOpened = ref(activeView.value === 'map');
+const mapOpened = ref(reloadedView === 'map');
 const isImmersive = ref(readImmersivePreference(viewportMode.value));
 const showReadingSettings = ref(false);
-const showGreetingIndex = ref(false);
 const showRawMessageEditor = ref(false);
 const editorTarget = ref<{ messageId: number; label: string } | null>(null);
-const timelineAnchorMessageId = ref(-1);
+const timelineAnchorMessageId = ref(reloadedReading.value?.messageId ?? -1);
 const timelineActiveMessageId = ref(-1);
 const modeViewport = ref<HTMLElement>();
 const scrollPositions = new Map<StageView, number>();
@@ -240,8 +235,7 @@ const openReadingSettings = () => {
   showReadingSettings.value = true;
 };
 const openGreetingIndex = () => {
-  if (isDetachedMode.value && isStatusCollapsed.value) toggleStatusCollapsed();
-  showGreetingIndex.value = true;
+  void openStandaloneGreetingIndex();
 };
 watch([viewportMode, () => pseudoLayerStore.isNativeLatest], () => {
   isStatusCollapsed.value = readStatusCollapsedPreference();
@@ -278,12 +272,14 @@ const tabs = computed<Array<StageTab>>(() => [
   ...utilityTabs,
 ]);
 
-const themeArtMap = {
+const themeArtMap: Record<ThemeId, string> = {
   lantern: lanternArt,
   duskInk: duskInkArt,
   shanhai: shanhaiArt,
-  starAltar: starAltarArt,
-} as const;
+  peachPudding: peachPuddingArt,
+  starrailGlass: starrailGlassArt,
+  velvetOpera: velvetOperaArt,
+};
 const updateViewport = () => {
   const parentChat = window.parent.document.querySelector<HTMLElement>('#chat');
   const frame = window.frameElement;
@@ -352,9 +348,16 @@ const stageHeight = computed(() => {
 const themeStyles = computed(() => {
   const theme = themeStore.currentTheme;
   const colors = theme.colors;
+  const tokens = theme.tokens;
   return {
     '--stage-height': `${stageHeight.value}px`,
     '--status-panel-height': `${Math.round(Math.min(parentViewportHeight.value * 0.68, 560) + (isMobileViewport.value ? 0 : 24))}px`,
+    '--radius-sm': tokens.radiusSm,
+    '--radius-md': tokens.radiusMd,
+    '--radius-lg': tokens.radiusLg,
+    '--radius-pill': tokens.radiusPill,
+    '--card-shadow': tokens.cardShadow,
+    '--stage-blur': tokens.backdropBlur,
     '--bg-primary': colors.bgPrimary,
     '--bg-secondary': colors.bgSecondary,
     '--border-color': colors.border,
@@ -378,6 +381,13 @@ const themeStyles = computed(() => {
     '--surface-raised': colors.surfaceRaised,
     '--surface-inset': colors.surfaceInset,
     '--reading-surface': colors.readingSurface,
+    '--stage-veil': colors.stageVeil,
+    '--reading-veil': colors.readingVeil,
+    '--paper-surface': colors.paperSurface,
+    '--paper-border': colors.paperBorder,
+    '--paper-highlight': colors.paperHighlight,
+    '--choice-surface': colors.choiceSurface,
+    '--portrait-scrim': colors.portraitScrim,
     '--line-subtle': colors.lineSubtle,
     '--line-strong': colors.lineStrong,
     '--gold': colors.gold,
@@ -390,64 +400,54 @@ const themeStyles = computed(() => {
     '--semantic-warning': colors.warning,
     '--semantic-info': colors.info,
     '--semantic-relation': colors.relation,
+    '--tier-immortal': colors.tierImmortal,
+    '--tier-heaven': colors.tierHeaven,
+    '--tier-earth': colors.tierEarth,
+    '--tier-mystic': colors.tierMystic,
+    '--tier-yellow': colors.tierYellow,
+    '--tier-mortal': colors.tierMortal,
     '--stage-shadow': colors.shadow,
     '--focus-ring': colors.focusRing,
     '--stage-material': theme.materials.stage,
-    '--ambient-material': theme.materials.ambient,
     '--frame-material': theme.materials.frame,
     '--reading-material': theme.materials.reading,
     '--portrait-material': theme.materials.portrait,
-    '--grain-material': theme.materials.grain,
     '--theme-art': `url("${themeArtMap[theme.id]}")`,
     '--reading-font-size': `${themeStore.preferences.fontSize}px`,
     '--reading-line-height': String(themeStore.preferences.lineHeight),
     '--reading-measure': `${themeStore.preferences.measureWidth}%`,
+    '--glow-scale': String(themeStore.preferences.glowIntensity / 100),
   };
 });
 
 const inferredRegion = computed(
   () =>
     inferLayerFromTrack(
-      String(store.本尊.行踪.当前区域 || '').trim(),
-      String(store.本尊.行踪.所属层级 || '').trim(),
-      String(store.本尊.行踪.环境描述 || ''),
-      store.地点库 as Record<string, { 域?: string }>,
-      store.世界地图 as Record<string, { layer?: string }>,
+      store.本尊.行踪.当前区域.trim(),
+      store.本尊.行踪.所属层级.trim(),
+      store.本尊.行踪.环境描述,
+      store.地点库,
+      store.世界地图,
     ) || '',
 );
 const parentRegion = computed(
   () =>
     resolveMapAnchor({
-      currentRegion: String(store.本尊.行踪.当前区域 || '').trim(),
+      currentRegion: store.本尊.行踪.当前区域.trim(),
       currentDomain: inferredRegion.value,
-      environmentDesc: String(store.本尊.行踪.环境描述 || ''),
+      environmentDesc: store.本尊.行踪.环境描述,
       anchors: store.$地图锚点,
       locationLib: store.地点库,
       worldMap: store.世界地图,
     }) || inferredRegion.value,
 );
 const atlasLocationDescription = computed(() => {
-  const name = String(store.本尊.行踪.当前区域 || '').trim();
+  const name = store.本尊.行踪.当前区域.trim();
   return [store.地点库[name]?.特, store.世界地图[name]?.desc, store.本尊.行踪.环境描述].filter(Boolean).join('；');
 });
 const isReadingView = (view: StageView) => view === 'timeline' || view === 'story';
-const dangerColor = computed(() => getDangerColor(store.本尊.行踪.危险度 ?? 10));
+const dangerColor = computed(() => getDangerColor(store.本尊.行踪.危险度));
 const readingViewActive = computed(() => isReadingView(activeView.value));
-watch(
-  isDetachedMode,
-  detached => {
-    if (detached) {
-      isImmersive.value = false;
-      if (isReadingView(activeView.value)) activeView.value = 'gallery';
-      showRawMessageEditor.value = false;
-      showGreetingIndex.value = false;
-    } else {
-      activeView.value = 'gallery';
-      isImmersive.value = false;
-    }
-  },
-  { immediate: true },
-);
 
 const setImmersivePreference = (value: boolean) => {
   isImmersive.value = value;
@@ -461,10 +461,6 @@ const setReadingMode = (mode: ReadingMode) => {
 };
 const openView = (view: StageView) => {
   if (isDetachedMode.value && isReadingView(view)) return;
-  if (view === 'trace' || view === 'actions') {
-    affairsFocus.value = { section: view === 'trace' ? 'tasks' : 'events', nonce: Date.now() };
-    view = 'affairs';
-  }
   const target = readingMode.value === 'scroll' && view === 'story' ? ('timeline' as const) : view;
   if (isReadingView(target)) restoreReadingPreference();
   else isImmersive.value = false;
@@ -474,29 +470,25 @@ watch(
   () => affairs.navigation,
   target => {
     if (!target) return;
-    if (target.kind === 'task' || target.kind === 'event') {
-      affairsFocus.value = {
-        section: target.kind === 'event' ? 'events' : store.任务列表[target.id] ? 'tasks' : 'results',
-        id: target.id,
-        nonce: target.nonce,
-      };
-      openView('affairs');
-    } else if (target.kind === 'person') {
-      personFocus.value = { name: target.id, nonce: target.nonce };
-      openView('companions');
-    } else if (target.kind === 'item') {
-      itemFocus.value = { name: target.id, nonce: target.nonce };
-      openView('inventory');
-    } else {
-      placeFocus.value = { name: target.id, nonce: target.nonce };
-      openView('map');
-    }
+    if (target.kind === 'person') openView('companions');
+    else if (target.kind === 'item') openView('inventory');
+    else if (target.kind === 'place') openView('map');
+    else openView('affairs');
   },
 );
 watch(
   isDetachedMode,
-  detached => {
-    activeView.value = detached ? 'gallery' : readingViewForMode(readingMode.value);
+  (detached, previous) => {
+    if (detached) {
+      isImmersive.value = false;
+      showRawMessageEditor.value = false;
+    }
+    activeView.value =
+      previous === undefined && !detached && reloadedView
+        ? reloadedView
+        : detached
+          ? 'gallery'
+          : readingViewForMode(readingMode.value);
     if (!detached) restoreReadingPreference();
   },
   { immediate: true },
@@ -526,6 +518,13 @@ const closeRawEditor = () => {
 };
 
 watch(activeView, (next, previous) => {
+  if (isReadingView(previous)) {
+    const position = saveReadingPosition(
+      window.frameElement as HTMLIFrameElement | null,
+      String(SillyTavern.getCurrentChatId() ?? ''),
+    );
+    if (position) reloadedReading.value = position;
+  }
   if (next === 'map') mapOpened.value = true;
   if (!isReadingView(previous) && modeViewport.value) {
     scrollPositions.set(previous, modeViewport.value.scrollTop);
@@ -588,10 +587,6 @@ watch(
     if (isDetachedMode.value) return;
     if (messageId < 0 || messageId === previousMessageId) return;
     if (readingMode.value === 'scroll') {
-      if (timelineAnchorMessageId.value < 0) {
-        timelineAnchorMessageId.value = messageId;
-        timelineActiveMessageId.value = messageId;
-      }
       if (isReadingView(activeView.value)) activeView.value = 'timeline';
       return;
     }
@@ -634,25 +629,6 @@ watch(
   { immediate: true },
 );
 
-let cancelAtlasPrefetch: (() => void) | undefined;
-watch(
-  [() => store.hasData, isDetachedMode],
-  ([ready, detached]) => {
-    cancelAtlasPrefetch?.();
-    cancelAtlasPrefetch = undefined;
-    if (ready && !detached) {
-      cancelAtlasPrefetch = scheduleAtlasPrefetch(
-        resolveAtlasLocation({
-          currentLocation: store.本尊.行踪.当前区域,
-          currentDomain: parentRegion.value,
-          currentLayer: store.本尊.行踪.所属层级,
-        }).realm,
-      );
-    }
-  },
-  { immediate: true },
-);
-
 onMounted(() => {
   pseudoLayerStore.start();
   const parentChat = window.parent.document.querySelector('#chat');
@@ -662,7 +638,7 @@ onMounted(() => {
   scheduleViewportUpdate();
 });
 onBeforeUnmount(() => {
-  cancelAtlasPrefetch?.();
+  saveReadingPosition(window.frameElement as HTMLIFrameElement | null, String(SillyTavern.getCurrentChatId() ?? ''));
   parentChatResizeObserver.disconnect();
   movingPanelFit.dispose();
   pseudoLayerStore.dispose();
@@ -682,9 +658,10 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   position: relative;
+  container: bright-stage / inline-size;
   overflow: hidden;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--line-strong) 72%, transparent);
+  border-radius: var(--radius-lg, 12px);
   color: var(--text-primary);
   isolation: isolate;
   background: var(--stage-canvas);
@@ -722,61 +699,24 @@ onBeforeUnmount(() => {
 }
 
 .stage-backdrop,
-.pattern-overlay,
-.ambient-overlay,
 .frame-overlay {
   position: absolute;
   inset: 0;
   z-index: 0;
+  contain: paint;
   pointer-events: none;
 }
 
 .stage-backdrop {
-  background: var(--stage-material);
+  background:
+    var(--theme-art) center / cover no-repeat,
+    var(--stage-material);
   transition: background 0.28s ease;
 }
-.pattern-overlay {
-  background: var(--grain-material);
-  opacity: 0.7;
-  mix-blend-mode: soft-light;
-}
-.ambient-overlay {
-  background: var(--ambient-material);
-  background-size:
-    100% 100%,
-    100% 100%,
-    100% 100%,
-    100% 100%;
-  opacity: 0.8;
-  animation: ambient-drift 12s ease-in-out infinite alternate;
-}
 .frame-overlay {
-  inset: 5px;
-  border: 1px solid color-mix(in srgb, var(--line-strong) 58%, transparent);
-  border-radius: 5px;
+  inset: 0;
   background: var(--frame-material);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line-subtle) 48%, transparent);
-}
-.frame-overlay::before,
-.frame-overlay::after {
-  content: '';
-  position: absolute;
-  width: 22px;
-  height: 22px;
-  border-color: var(--gold-soft);
-  opacity: 0.44;
-}
-.frame-overlay::before {
-  top: 5px;
-  left: 5px;
-  border-top: 1px solid;
-  border-left: 1px solid;
-}
-.frame-overlay::after {
-  right: 5px;
-  bottom: 5px;
-  border-right: 1px solid;
-  border-bottom: 1px solid;
+  opacity: 0.45;
 }
 
 .cultivation-status > :where(.stage-header, .stage-main, .stage-navigation, .command-dock) {
@@ -799,13 +739,14 @@ onBeforeUnmount(() => {
   min-height: 0;
   flex: 1;
   overflow-y: auto;
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  background: var(--stage-veil);
   scrollbar-color: var(--line-strong) transparent;
   scrollbar-width: thin;
   transition: background 0.25s ease;
 }
 .stage-viewport.reading-mode {
   overflow: hidden;
+  background: transparent;
 }
 .stage-viewport > :deep(.panel) {
   box-sizing: border-box;
@@ -877,9 +818,6 @@ onBeforeUnmount(() => {
 .cultivation-status[data-view='skills'] {
   --view-accent: var(--jade);
 }
-.cultivation-status[data-view='dialogue'] {
-  --view-accent: var(--jade);
-}
 .cultivation-status[data-view='timeline'] {
   --view-accent: var(--gold);
 }
@@ -894,13 +832,11 @@ onBeforeUnmount(() => {
 .cultivation-status[data-view='tribulation'] {
   --view-accent: var(--semantic-danger);
 }
-.cultivation-status[data-view='trace'],
-.cultivation-status[data-view='affairs'],
-.cultivation-status[data-view='actions'] {
+.cultivation-status[data-view='affairs'] {
   --view-accent: var(--semantic-info);
 }
 
-.cultivation-status:not([data-view='story']):not([data-view='dialogue']):not([data-view='timeline'])
+.cultivation-status:not([data-view='story']):not([data-view='timeline'])
   .stage-viewport::before {
   content: '';
   position: sticky;
@@ -916,390 +852,166 @@ onBeforeUnmount(() => {
 }
 
 .cultivation-status[data-theme='lantern'] .frame-overlay {
-  background:
-    linear-gradient(90deg, var(--line-subtle) 1px, transparent 1px) 18px 18px / 46px 46px,
-    linear-gradient(var(--line-subtle) 1px, transparent 1px) 18px 18px / 46px 46px,
-    var(--frame-material);
-  border: 3px double color-mix(in srgb, var(--gold) 56%, transparent);
-  border-radius: 2px;
-  box-shadow:
-    inset 0 0 0 1px rgba(0, 0, 0, 0.72),
-    inset 0 0 34px rgba(0, 0, 0, 0.34),
-    0 0 18px color-mix(in srgb, var(--gold) 8%, transparent);
-  opacity: 0.82;
-}
-.cultivation-status[data-theme='lantern'] .stage-backdrop {
-  background:
-    var(--theme-art) center / cover no-repeat,
-    var(--stage-material);
-}
-.cultivation-status[data-theme='lantern'] {
-  border-radius: 2px;
-  border-color: color-mix(in srgb, var(--gold) 55%, #15262d);
-}
-.cultivation-status[data-theme='lantern'] .stage-main {
-  margin: 7px 9px 0;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--gold) 36%, transparent);
-  box-shadow:
-    0 12px 36px rgba(0, 0, 0, 0.36),
-    inset 0 0 0 1px rgba(0, 0, 0, 0.52);
-}
-.cultivation-status[data-theme='lantern'] :deep(.stage-header) {
-  margin: 8px 9px 0;
-  border: 1px solid color-mix(in srgb, var(--gold) 34%, transparent);
-  border-bottom-color: color-mix(in srgb, var(--gold) 58%, transparent);
-  border-radius: 1px 1px 0 0;
-}
-.cultivation-status[data-theme='lantern'] :deep(.stage-header)::before {
-  background:
-    linear-gradient(
-      90deg,
-      transparent,
-      color-mix(in srgb, var(--gold) 16%, transparent) 18%,
-      transparent 35% 65%,
-      color-mix(in srgb, var(--gold) 14%, transparent) 82%,
-      transparent
-    ),
-    repeating-linear-gradient(
-      90deg,
-      transparent 0 40px,
-      color-mix(in srgb, var(--gold) 12%, transparent) 41px,
-      transparent 42px
-    ),
-    repeating-linear-gradient(
-      0deg,
-      transparent 0 22px,
-      color-mix(in srgb, var(--gold) 7%, transparent) 23px,
-      transparent 24px
-    ),
-    var(--grain-material);
-}
-.cultivation-status[data-theme='lantern'] :deep(.story-reader) {
-  box-shadow:
-    inset 0 0 90px rgba(0, 0, 0, 0.28),
-    inset 0 -30px 80px rgba(8, 64, 76, 0.12);
-}
-.cultivation-status[data-theme='lantern'] :deep(.story-reader)::before {
-  background: var(--reading-material);
-  opacity: 1;
-}
-.cultivation-status[data-theme='lantern'] :deep(.story-scroll) {
-  background:
-    linear-gradient(90deg, rgba(2, 15, 23, 0.15), rgba(2, 15, 23, 0.48) 20% 80%, rgba(2, 15, 23, 0.16)),
-    linear-gradient(180deg, rgba(2, 15, 23, 0.34), rgba(2, 15, 23, 0.55)),
-    var(--theme-art) center bottom / cover no-repeat;
-}
-.cultivation-status[data-theme='lantern'] .stage-viewport {
-  background: rgba(2, 16, 24, 0.7);
-}
-.cultivation-status[data-theme='lantern'] :deep(.portrait-rail) {
-  margin: 8px;
-  border: 3px double color-mix(in srgb, var(--gold) 42%, transparent);
-  background-color: rgba(2, 13, 19, 0.76);
-  box-shadow:
-    inset 0 0 0 1px rgba(0, 0, 0, 0.72),
-    0 12px 34px rgba(0, 0, 0, 0.38);
-}
-.cultivation-status[data-theme='lantern'] :deep(.portrait-stage) {
-  border-radius: 1px;
-  border-color: color-mix(in srgb, var(--gold) 45%, transparent);
-  box-shadow:
-    0 12px 34px rgba(0, 0, 0, 0.58),
-    inset 0 0 0 1px color-mix(in srgb, var(--gold) 16%, transparent);
-}
-.cultivation-status[data-theme='lantern'] :deep(.tab-nav),
-.cultivation-status[data-theme='lantern'] :deep(.footer),
-.cultivation-status[data-theme='lantern'] :deep(.command-dock) {
-  margin-right: 9px;
-  margin-left: 9px;
-  border-right: 1px solid color-mix(in srgb, var(--gold) 24%, transparent);
-  border-left: 1px solid color-mix(in srgb, var(--gold) 24%, transparent);
-}
-.cultivation-status[data-theme='lantern'] :deep(.command-dock) {
-  margin-bottom: 8px;
-  border-bottom: 1px solid color-mix(in srgb, var(--gold) 35%, transparent);
+  opacity: 0.36;
 }
 .cultivation-status[data-theme='lantern'] :deep(.tab-btn.active) {
-  border-color: color-mix(in srgb, var(--gold) 26%, transparent);
+  border-color: color-mix(in srgb, var(--gold) 28%, transparent);
   box-shadow:
-    inset 0 8px 20px color-mix(in srgb, var(--gold) 11%, transparent),
-    0 0 14px color-mix(in srgb, var(--gold) 5%, transparent);
+    inset 0 calc(8px * var(--glow-scale, 1)) calc(20px * var(--glow-scale, 1))
+      color-mix(in srgb, var(--gold) calc(11% * var(--glow-scale, 1)), transparent),
+    0 0 calc(14px * var(--glow-scale, 1)) color-mix(in srgb, var(--gold) calc(5% * var(--glow-scale, 1)), transparent);
 }
 .cultivation-status[data-theme='lantern'] :deep(.primary-command:not(.stop)) {
   box-shadow:
-    inset 0 0 14px color-mix(in srgb, var(--gold) 10%, transparent),
-    0 0 12px color-mix(in srgb, var(--gold) 6%, transparent);
-}
-.cultivation-status[data-theme='duskInk'] .stage-backdrop {
-  background:
-    var(--theme-art) center / cover no-repeat,
-    var(--stage-material);
+    inset 0 0 calc(14px * var(--glow-scale, 1))
+      color-mix(in srgb, var(--gold) calc(10% * var(--glow-scale, 1)), transparent),
+    0 0 calc(12px * var(--glow-scale, 1)) color-mix(in srgb, var(--gold) calc(6% * var(--glow-scale, 1)), transparent);
 }
 .cultivation-status[data-theme='duskInk'] .frame-overlay {
-  border-style: double;
-  border-width: 4px;
-  opacity: 0.82;
-  box-shadow: inset 0 0 50px rgba(11, 24, 23, 0.24);
-}
-.cultivation-status[data-theme='duskInk'] :deep(.story-reader)::after {
-  left: 18px;
-  width: 2px;
   opacity: 0.34;
 }
-.cultivation-status[data-theme='duskInk'] :deep(.story-reader)::before {
-  background:
-    var(--reading-material),
-    var(--theme-art) center bottom / 100% 100% no-repeat;
-}
-.cultivation-status[data-theme='duskInk'] :deep(.story-scroll) {
-  background:
-    radial-gradient(circle at 7% 74%, rgba(242, 183, 86, 0.36) 0 2px, transparent 24px),
-    radial-gradient(circle at 93% 68%, rgba(242, 183, 86, 0.3) 0 2px, transparent 22px),
-    linear-gradient(180deg, rgba(25, 49, 51, 0.25), rgba(12, 34, 38, 0.42)),
-    var(--theme-art) center bottom / cover no-repeat;
-}
-.cultivation-status[data-theme='duskInk'] .stage-viewport {
-  background: rgba(22, 44, 46, 0.72);
-}
-.cultivation-status[data-theme='duskInk'] :deep(.stage-header) {
-  box-shadow:
-    inset 0 -2px 0 color-mix(in srgb, var(--gold) 14%, transparent),
-    0 8px 26px var(--stage-shadow);
-}
 .cultivation-status[data-theme='shanhai'] {
-  border: 3px solid color-mix(in srgb, var(--jade) 82%, #132d2d);
-  border-radius: 1px;
+  border-color: color-mix(in srgb, var(--jade) 68%, #132d2d);
   box-shadow:
     0 18px 48px var(--stage-shadow),
-    inset 0 0 0 2px color-mix(in srgb, var(--gold) 24%, transparent),
-    inset 0 0 0 6px color-mix(in srgb, var(--jade) 12%, transparent);
-}
-.cultivation-status[data-theme='shanhai'] .stage-backdrop {
-  background:
-    var(--theme-art) center / cover no-repeat,
-    var(--stage-material);
-}
-.cultivation-status[data-theme='shanhai'] .frame-overlay {
-  inset: 7px;
-  border: 4px double color-mix(in srgb, var(--jade) 74%, transparent);
-  border-radius: 0;
-  opacity: 0.74;
-  box-shadow:
-    inset 0 0 0 2px color-mix(in srgb, var(--gold) 20%, transparent),
-    inset 0 0 42px rgba(35, 52, 47, 0.14);
-}
-.cultivation-status[data-theme='shanhai'] .frame-overlay::before,
-.cultivation-status[data-theme='shanhai'] .frame-overlay::after {
-  width: 42px;
-  height: 42px;
-  border-width: 6px;
-  opacity: 0.88;
-}
-.cultivation-status[data-theme='shanhai'] .frame-overlay::before {
-  border-top: 6px double;
-  border-left: 6px double;
-}
-.cultivation-status[data-theme='shanhai'] .frame-overlay::after {
-  border-right: 6px double;
-  border-bottom: 6px double;
-}
-.cultivation-status[data-theme='shanhai'] .stage-main {
-  margin: 8px 10px 0;
-  overflow: hidden;
-  border: 2px solid var(--line-strong);
-  box-shadow:
-    inset 0 0 0 2px color-mix(in srgb, var(--gold) 17%, transparent),
-    0 8px 20px rgba(35, 50, 46, 0.16);
+    inset 0 0 0 1px color-mix(in srgb, var(--gold) 18%, transparent);
 }
 .cultivation-status[data-theme='shanhai'] :deep(.story-copy) {
   text-shadow: none;
 }
-.cultivation-status[data-theme='shanhai'] :deep(.stage-header),
-.cultivation-status[data-theme='shanhai'] :deep(.tab-nav),
-.cultivation-status[data-theme='shanhai'] :deep(.footer),
-.cultivation-status[data-theme='shanhai'] :deep(.command-dock) {
-  backdrop-filter: saturate(0.74) blur(3px);
-}
-.cultivation-status[data-theme='shanhai'] :deep(.stage-header) {
-  margin: 9px 10px 0;
-  border: 2px solid var(--line-strong);
-  border-radius: 0;
-  box-shadow:
-    inset 0 0 0 2px color-mix(in srgb, var(--gold) 13%, transparent),
-    0 5px 12px rgba(31, 48, 44, 0.16);
-}
-.cultivation-status[data-theme='shanhai'] :deep(.stage-header)::before {
-  background:
-    radial-gradient(ellipse at 6% 100%, rgba(38, 78, 72, 0.19) 0 9%, transparent 20%),
-    radial-gradient(ellipse at 94% 0%, rgba(40, 76, 70, 0.14) 0 8%, transparent 18%), var(--grain-material);
-}
-.cultivation-status[data-theme='shanhai'] :deep(.story-reader) {
-  box-shadow:
-    inset 0 0 70px rgba(72, 64, 45, 0.1),
-    inset 0 0 0 1px rgba(255, 250, 229, 0.2);
-}
-.cultivation-status[data-theme='shanhai'] :deep(.story-reader)::before {
-  background:
-    var(--reading-material),
-    var(--theme-art) center bottom / cover no-repeat;
-  opacity: 1;
-}
-.cultivation-status[data-theme='shanhai'] :deep(.story-reader)::after {
-  left: 18px;
-  width: 2px;
-  background: linear-gradient(transparent, var(--jade) 13%, var(--line-strong) 82%, transparent);
-  opacity: 0.72;
-}
-.cultivation-status[data-theme='shanhai'] :deep(.story-scroll) {
-  background:
-    repeating-linear-gradient(2deg, transparent 0 5px, rgba(57, 66, 57, 0.025) 6px),
-    repeating-linear-gradient(88deg, transparent 0 7px, rgba(84, 66, 43, 0.018) 8px),
-    linear-gradient(rgba(216, 206, 181, 0.46), rgba(196, 191, 170, 0.5)),
-    linear-gradient(90deg, rgba(35, 79, 74, 0.07), transparent 12%, transparent 88%, rgba(35, 79, 74, 0.07)),
-    var(--theme-art) center bottom / cover no-repeat;
-  background-position:
-    0 0,
-    0 0,
-    0 0,
-    0 0,
-    center bottom;
-  background-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat;
-  background-size:
-    auto,
-    auto,
-    auto,
-    auto,
-    100% 68%;
-}
-.cultivation-status[data-theme='shanhai'] .stage-viewport {
-  background: rgba(198, 192, 170, 0.7);
-}
-.cultivation-status[data-theme='shanhai'] :deep(.story-scroll)::after {
-  content: '';
-  position: sticky;
-  bottom: -48px;
-  display: block;
-  height: 66px;
-  margin: 0 -4vw -48px;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse at 9% 100%, rgba(35, 76, 70, 0.28) 0 9%, transparent 10%),
-    radial-gradient(ellipse at 18% 105%, rgba(48, 83, 70, 0.2) 0 12%, transparent 13%),
-    radial-gradient(ellipse at 86% 108%, rgba(45, 78, 68, 0.16) 0 13%, transparent 14%);
-  opacity: 0.74;
-}
-.cultivation-status[data-theme='shanhai'] :deep(.portrait-rail) {
-  margin: 8px;
-  padding: 12px;
-  border: 3px double var(--line-strong);
-  background:
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--surface) 82%, transparent),
-      color-mix(in srgb, var(--surface-inset) 72%, transparent)
-    ),
-    var(--theme-art) 78% 50% / auto 100% no-repeat;
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--gold) 12%, transparent);
-}
-.cultivation-status[data-theme='shanhai'] :deep(.portrait-stage) {
-  border: 2px solid var(--line-strong);
-  border-radius: 0;
-  box-shadow:
-    inset 0 0 0 2px color-mix(in srgb, var(--gold) 13%, transparent),
-    0 7px 16px rgba(34, 49, 45, 0.2);
-}
-.cultivation-status[data-theme='shanhai'] :deep(.portrait-caption) {
-  color: #f3ead7;
-  background: linear-gradient(to top, rgba(24, 49, 48, 0.92), rgba(34, 64, 61, 0.28) 62%, transparent);
-}
-.cultivation-status[data-theme='shanhai'] :deep(.tab-nav),
-.cultivation-status[data-theme='shanhai'] :deep(.footer),
-.cultivation-status[data-theme='shanhai'] :deep(.command-dock) {
-  margin-right: 10px;
-  margin-left: 10px;
-  border-right: 2px solid var(--line-strong);
-  border-left: 2px solid var(--line-strong);
-}
-.cultivation-status[data-theme='shanhai'] :deep(.tab-nav) {
-  border-top: 2px solid var(--line-strong);
-  border-bottom: 2px solid var(--line-strong);
-}
-.cultivation-status[data-theme='shanhai'] :deep(.tab-btn) {
-  border-radius: 0;
-}
-.cultivation-status[data-theme='shanhai'] :deep(.tab-btn.active) {
-  border-right-color: var(--line-strong);
-  border-left-color: var(--line-strong);
-  box-shadow: inset 0 0 18px color-mix(in srgb, var(--jade) 9%, transparent);
-}
-.cultivation-status[data-theme='shanhai'] :deep(.command-dock) {
-  margin-bottom: 9px;
-  border-bottom: 2px solid var(--line-strong);
-}
-.cultivation-status[data-theme='shanhai'] :deep(textarea),
-.cultivation-status[data-theme='shanhai'] :deep(.primary-command),
-.cultivation-status[data-theme='shanhai'] :deep(.native-input-command) {
-  border-radius: 1px;
-  border-width: 2px;
-}
 .cultivation-status[data-theme='shanhai'] :deep(textarea::-webkit-scrollbar-button) {
   display: none;
 }
-.cultivation-status[data-theme='starAltar'] .frame-overlay {
-  background:
-    radial-gradient(
-      circle at 28px 28px,
-      transparent 0 11px,
-      color-mix(in srgb, var(--jade) 44%, transparent) 12px 13px,
-      transparent 14px 24px,
-      color-mix(in srgb, var(--gold) 18%, transparent) 25px 26px,
-      transparent 27px
-    ),
-    radial-gradient(
-      circle at calc(100% - 28px) calc(100% - 28px),
-      transparent 0 11px,
-      color-mix(in srgb, var(--gold) 42%, transparent) 12px 13px,
-      transparent 14px 24px,
-      color-mix(in srgb, var(--jade) 16%, transparent) 25px 26px,
-      transparent 27px
-    ),
-    var(--frame-material);
-  border-width: 2px;
+.cultivation-status[data-theme='peachPudding'] {
+  border-color: rgba(226, 146, 166, 0.56);
   box-shadow:
-    inset 0 0 42px rgba(0, 5, 11, 0.42),
-    0 0 18px color-mix(in srgb, var(--jade) 8%, transparent);
+    0 16px 46px rgba(166, 110, 104, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
-.cultivation-status[data-theme='starAltar'] .stage-backdrop {
-  background:
-    var(--theme-art) center / cover no-repeat,
-    var(--stage-material);
+.cultivation-status[data-theme='peachPudding'] :deep(.story-copy) {
+  text-shadow: none;
 }
-.cultivation-status[data-theme='starAltar'] :deep(.story-reader)::before {
-  background: var(--reading-material);
+.cultivation-status[data-theme='peachPudding'] :deep(.crane-mark) {
+  filter: drop-shadow(0 2px 5px rgba(190, 120, 130, 0.24)) saturate(0.86);
 }
-.cultivation-status[data-theme='starAltar'] :deep(.story-scroll) {
-  background:
-    radial-gradient(circle at 82% 18%, rgba(81, 205, 190, 0.07), transparent 24%),
-    linear-gradient(90deg, rgba(2, 15, 23, 0.18), rgba(2, 15, 23, 0.48) 22% 78%, rgba(2, 15, 23, 0.2)),
-    linear-gradient(180deg, rgba(2, 15, 23, 0.28), rgba(1, 9, 15, 0.46)),
-    var(--theme-art) center / cover no-repeat;
+.cultivation-status[data-theme='peachPudding'] :deep(.stage-header) {
+  border-bottom-color: rgba(224, 146, 166, 0.34);
+  box-shadow:
+    0 4px 16px rgba(166, 110, 104, 0.1),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.72);
 }
-.cultivation-status[data-theme='starAltar'] .stage-viewport {
-  background: rgba(2, 16, 24, 0.74);
+.cultivation-status[data-theme='peachPudding'] :deep(.tab-btn.active),
+.cultivation-status[data-theme='peachPudding'] :deep(.reading-mode-switch button.active),
+.cultivation-status[data-theme='peachPudding'] :deep(.interaction-segments button.active),
+.cultivation-status[data-theme='peachPudding'] :deep(.primary-command:not(.stop)) {
+  color: #5a3430;
+  border-color: rgba(222, 132, 156, 0.52);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78);
 }
-.cultivation-status[data-theme='starAltar'] :deep(.tab-btn.active i) {
-  filter: drop-shadow(0 0 7px var(--jade));
+.cultivation-status[data-theme='peachPudding'] :deep(.tab-btn.active i),
+.cultivation-status[data-theme='peachPudding'] :deep(.primary-command:not(.stop) i) {
+  color: var(--gold);
 }
-.cultivation-status[data-theme='starAltar'] :deep(.stage-header)::after {
-  width: 140px;
+.cultivation-status[data-theme='peachPudding']
+  :deep(
+    :is(
+      .spirit-stone-balance,
+      .ledger-card,
+      .foundation-item,
+      .trib-surface,
+      .portrait-persona-card
+    )
+  ) {
+  box-shadow:
+    0 8px 22px rgba(176, 114, 118, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.94);
+}
+.cultivation-status[data-theme='starrailGlass'] {
+  border-color: rgba(114, 186, 248, 0.38);
+  box-shadow:
+    0 22px 60px rgba(4, 8, 22, 0.62),
+    inset 0 1px 0 rgba(214, 246, 255, 0.16);
+}
+.cultivation-status[data-theme='starrailGlass'] :deep(.stage-header)::after {
+  width: 148px;
+  background: linear-gradient(90deg, transparent, var(--jade), #b49bff, var(--gold), transparent);
+  opacity: 0.72;
+}
+.cultivation-status[data-theme='starrailGlass'] :deep(.stage-header),
+.cultivation-status[data-theme='starrailGlass'] :deep(.tab-nav),
+.cultivation-status[data-theme='starrailGlass'] :deep(.command-dock) {
+  box-shadow: inset 0 1px 0 rgba(214, 246, 255, 0.1);
+}
+.cultivation-status[data-theme='starrailGlass'] :deep(.tab-btn.active) {
+  border-color: rgba(92, 225, 230, 0.38);
+  color: var(--jade);
+  box-shadow: inset 0 1px 0 rgba(214, 246, 255, 0.16);
+}
+.cultivation-status[data-theme='starrailGlass'] :deep(.tab-btn.active)::after {
+  background: linear-gradient(90deg, transparent, var(--jade) 20%, #b49bff 80%, transparent);
+}
+.cultivation-status[data-theme='starrailGlass']
+  :deep(
+    :is(
+      .spirit-stone-balance,
+      .action-card,
+      .ledger-card,
+      .foundation-item,
+      .trib-surface,
+      .portrait-persona-card
+    )
+  ) {
+  backdrop-filter: blur(10px);
+  box-shadow:
+    0 12px 28px rgba(4, 8, 24, 0.38),
+    inset 0 1px 0 rgba(214, 246, 255, 0.2),
+    inset 0 0 calc(24px * var(--glow-scale, 1)) rgba(92, 225, 230, calc(0.04 * var(--glow-scale, 1)));
+}
+.cultivation-status[data-theme='velvetOpera'] {
+  border-color: rgba(232, 74, 111, 0.4);
+  box-shadow:
+    0 22px 60px rgba(5, 2, 8, 0.68),
+    inset 0 1px 0 rgba(237, 208, 157, 0.16);
+}
+.cultivation-status[data-theme='velvetOpera'] .frame-overlay {
+  opacity: 0.4;
+}
+.cultivation-status[data-theme='velvetOpera'] :deep(.stage-header)::after {
+  width: 152px;
   background: linear-gradient(90deg, transparent, var(--jade), var(--gold), var(--jade), transparent);
+  opacity: 0.75;
 }
-.cultivation-status[data-theme='starAltar'] :deep(.portrait-stage) {
-  border-color: color-mix(in srgb, var(--jade) 28%, var(--line-subtle));
+.cultivation-status[data-theme='velvetOpera'] :deep(.tab-btn.active) {
+  border-color: rgba(232, 74, 111, 0.44);
   box-shadow:
-    0 12px 34px var(--stage-shadow),
-    0 0 24px color-mix(in srgb, var(--jade) 8%, transparent);
+    inset 0 1px 0 rgba(237, 208, 157, 0.18),
+    inset 0 calc(-8px * var(--glow-scale, 1)) calc(18px * var(--glow-scale, 1))
+      rgba(232, 74, 111, calc(0.14 * var(--glow-scale, 1)));
+}
+.cultivation-status[data-theme='velvetOpera'] :deep(.primary-command:not(.stop)) {
+  border-color: rgba(237, 208, 157, 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(237, 208, 157, 0.2),
+    0 calc(4px * var(--glow-scale, 1)) calc(14px * var(--glow-scale, 1))
+      rgba(232, 74, 111, calc(0.16 * var(--glow-scale, 1)));
+}
+.cultivation-status[data-theme='velvetOpera']
+  :deep(
+    :is(
+      .spirit-stone-balance,
+      .ledger-card,
+      .foundation-item,
+      .trib-surface,
+      .portrait-persona-card
+    )
+  ) {
+  box-shadow:
+    0 12px 30px rgba(5, 2, 8, 0.42),
+    inset 0 1px 0 rgba(237, 208, 157, 0.15);
+}
+.light-theme :deep(.portrait-backdrop-echo) {
+  filter: blur(12px) saturate(0.92) brightness(0.98);
+  opacity: 0.36;
 }
 
 .cultivation-status.immersive :deep(.stage-header) {
@@ -1312,61 +1024,8 @@ onBeforeUnmount(() => {
   transition-duration: 0.01ms !important;
 }
 
-// 手机阅读时保留背景构图，避免大面积背景动画持续占用合成与绘制资源。
-.cultivation-status.mobile-layout .ambient-overlay {
-  animation: none;
-}
 .cultivation-status.mobile-layout {
   transition: none;
-}
-
-.cultivation-status[data-theme='lantern'] .ambient-overlay {
-  animation-name: lantern-breathe;
-}
-.cultivation-status[data-theme='duskInk'] .ambient-overlay {
-  animation-name: ink-breathe;
-}
-.cultivation-status[data-theme='shanhai'] .ambient-overlay {
-  opacity: 0.55;
-  animation-name: ink-breathe;
-}
-.cultivation-status[data-theme='starAltar'] .ambient-overlay {
-  animation-name: star-drift;
-}
-.cultivation-status[data-view='map'] .ambient-overlay,
-.cultivation-status[data-view='gallery'] .ambient-overlay {
-  opacity: 0.28;
-}
-
-@keyframes lantern-breathe {
-  0% {
-    opacity: 0.58;
-    filter: brightness(0.94);
-  }
-  100% {
-    opacity: 0.9;
-    filter: brightness(1.08);
-  }
-}
-@keyframes ink-breathe {
-  0% {
-    opacity: 0.5;
-    transform: translate3d(-0.3%, 0, 0);
-  }
-  100% {
-    opacity: 0.76;
-    transform: translate3d(0.3%, -0.25%, 0);
-  }
-}
-@keyframes star-drift {
-  0% {
-    opacity: 0.56;
-    transform: translate3d(0, 0, 0);
-  }
-  100% {
-    opacity: 0.88;
-    transform: translate3d(0.2%, -0.35%, 0);
-  }
 }
 
 .cultivation-status :deep(.story-copy .dhl-story-dialogue),
@@ -1375,6 +1034,51 @@ onBeforeUnmount(() => {
   font-family: inherit;
   font-weight: 600;
   letter-spacing: 0.015em;
+}
+
+.cultivation-status :deep(:is(.story-copy, .story-prose) .dhl-story-notice) {
+  box-sizing: border-box;
+  display: block;
+  margin: 1.35em 0;
+  padding: 0.8em 1em;
+  border-block: 1px solid var(--line-subtle);
+  border-inline-start: 2px solid color-mix(in srgb, var(--gold) 60%, var(--line-subtle));
+  border-radius: 0 var(--radius-sm, 6px) var(--radius-sm, 6px) 0;
+  background: linear-gradient(105deg, color-mix(in srgb, var(--gold) 8%, var(--choice-surface)), var(--choice-surface));
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  text-align: start;
+  text-indent: 0;
+  text-shadow: none;
+  overflow-wrap: anywhere;
+}
+
+.cultivation-status :deep(.dhl-story-notice__heading) {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  margin-bottom: 0.3em;
+  color: var(--gold);
+  font-family: inherit;
+  font-size: 0.86em;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.1em;
+}
+
+.cultivation-status :deep(.dhl-story-notice__mark) {
+  flex: 0 0 auto;
+  font-size: 0.95em;
+  line-height: 1;
+}
+
+.cultivation-status :deep(.dhl-story-notice__body) {
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
 }
 
 :deep(button:focus-visible),
@@ -1388,32 +1092,9 @@ onBeforeUnmount(() => {
 
 @media screen and (max-width: 760px) {
   .cultivation-status {
-    border-radius: 4px;
+    border-radius: var(--radius-sm, 6px);
     font-size: 13px;
     box-shadow: 0 10px 30px var(--stage-shadow);
-  }
-
-  .cultivation-status .frame-overlay {
-    inset: 3px;
-  }
-
-  .cultivation-status[data-theme] .stage-main {
-    margin: 4px 5px 0 !important;
-  }
-
-  .cultivation-status[data-theme] :deep(.stage-header) {
-    margin: 5px 5px 0 !important;
-  }
-
-  .cultivation-status[data-theme] :deep(.tab-nav),
-  .cultivation-status[data-theme] :deep(.footer),
-  .cultivation-status[data-theme] :deep(.command-dock) {
-    margin-right: 5px !important;
-    margin-left: 5px !important;
-  }
-
-  .cultivation-status[data-theme] :deep(.command-dock) {
-    margin-bottom: 5px !important;
   }
 }
 // Map browsing gets a compact shell without changing the reading layouts.

@@ -48,7 +48,7 @@ function buildHostSrcdoc(): string {
 <head>
 <meta charset="utf-8" />
 <base href="${baseHref}" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 ${faLinks}
 <style>
 *,*::before,*::after{box-sizing:border-box;}
@@ -129,7 +129,7 @@ $(() => {
     Object.assign(hostIframe.style, {
       position: 'fixed',
       inset: '0',
-      width: '100vw',
+      width: '100%',
       height: '100dvh',
       border: '0',
       margin: '0',

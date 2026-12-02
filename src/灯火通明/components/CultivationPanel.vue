@@ -86,7 +86,7 @@
             <i class="fa-solid fa-wind"></i>
             <span>周天积累</span>
             <strong>
-              {{ formatNumber(store.本尊.修为) }} <small>/ {{ formatNumber(store.本尊.突破阈值) }}</small>
+              {{ formatZhNumber(store.本尊.修为) }} <small>/ {{ formatZhNumber(store.本尊.突破阈值) }}</small>
             </strong>
           </div>
           <div class="progress-actions">
@@ -119,8 +119,8 @@
         </div>
         <div class="progress-foot">
           <span>灵机循行，周天不息</span>
-          <span v-if="remainingCultivation > 0">距圆满尚需 {{ formatNumber(remainingCultivation) }}</span>
-          <span v-else-if="store.本尊.盈余修为 > 0">积累已足 · 盈余 {{ formatNumber(store.本尊.盈余修为) }}</span>
+          <span v-if="remainingCultivation > 0">距圆满尚需 {{ formatZhNumber(remainingCultivation) }}</span>
+          <span v-else-if="store.本尊.盈余修为 > 0">积累已足 · 盈余 {{ formatZhNumber(store.本尊.盈余修为) }}</span>
           <span v-else-if="store.本尊.积累已足">积累已足，可择机破境</span>
           <span v-else>气机已臻圆满</span>
         </div>
@@ -197,6 +197,7 @@
 import type { CSSProperties } from 'vue';
 import { computed, nextTick, ref } from 'vue';
 
+import { formatZhNumber, splitParenText } from '../action-text';
 import { getRealmColor, getRootColor, getSpiritStoneTotal } from '../schema';
 import { useDataStore, usePseudoLayerStore } from '../store';
 
@@ -220,31 +221,19 @@ const archiveDraft = ref('');
 const archiveSaving = ref(false);
 const archiveInput = ref<HTMLTextAreaElement | null>(null);
 
-const archiveContent = computed(() => String(store.本尊._档案 ?? ''));
+const archiveContent = computed(() => store.本尊._档案);
 const hasArchive = computed(() => archiveContent.value.trim().length > 0);
 const archiveDirty = computed(() => archiveDraft.value.replace(/\r\n?/g, '\n').trim() !== archiveContent.value);
 
 const realmColor = computed(() => getRealmColor(store.本尊.等级));
 const rootColor = computed(() => getRootColor(store.本尊.灵根));
 const progressValue = computed(() => {
-  const parsed = Number.parseFloat(String(store.本尊.进度));
+  const parsed = Number.parseFloat(store.本尊.进度);
   return Number.isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : 0;
 });
 const displayProgress = computed(() => `${progressValue.value.toFixed(1)}%`);
 const remainingCultivation = computed(() => Math.max(0, store.本尊.突破阈值 - store.本尊.修为));
 const canBreakthrough = computed(() => Boolean(store.本尊.积累已足 || remainingCultivation.value <= 0));
-
-function splitFoundationValue(rawValue: unknown): { title: string; detail: string } {
-  const text = String(rawValue ?? '').trim() || '未知';
-  const match = /^([^（(]+?)\s*[（(]([\s\S]+)[）)]$/.exec(text);
-  if (match) {
-    return {
-      title: match[1].trim() || text,
-      detail: match[2].replace(/[）)]$/u, '').trim(),
-    };
-  }
-  return { title: text, detail: '' };
-}
 
 const panelStyle = computed(
   () =>
@@ -257,9 +246,9 @@ const panelStyle = computed(
 );
 
 const leftFoundation = computed<FoundationItem[]>(() => {
-  const root = splitFoundationValue(store.本尊.灵根);
-  const body = splitFoundationValue(store.本尊.体质);
-  const art = splitFoundationValue(store.本尊.功法);
+  const root = splitParenText(store.本尊.灵根);
+  const body = splitParenText(store.本尊.体质);
+  const art = splitParenText(store.本尊.功法);
   return [
     {
       label: '灵根',
@@ -284,8 +273,8 @@ const leftFoundation = computed<FoundationItem[]>(() => {
 });
 
 const rightFoundation = computed<FoundationItem[]>(() => {
-  const weapon = splitFoundationValue(store.本尊.本命兵器);
-  const lifespan = splitFoundationValue(store.本尊.寿元状态);
+  const weapon = splitParenText(store.本尊.本命兵器);
+  const lifespan = splitParenText(store.本尊.寿元状态);
   return [
     {
       label: '本命兵器',
@@ -295,7 +284,7 @@ const rightFoundation = computed<FoundationItem[]>(() => {
     },
     {
       label: '灵石（折合下品）',
-      title: formatNumber(getSpiritStoneTotal(store.本尊.灵石)),
+      title: formatZhNumber(getSpiritStoneTotal(store.本尊.灵石)),
       detail: '',
       icon: 'fa-solid fa-gem',
       toneClass: 'gold-tone',
@@ -311,15 +300,16 @@ const rightFoundation = computed<FoundationItem[]>(() => {
 
 function draftMeditate(): void {
   const method =
-    String(store.本尊.功法 || '')
-      .split(/[（(]/)[0]
-      ?.trim() || '本门心法';
-  pseudo.performAction('吐纳修持', `静坐运转《${method}》，引周遭灵机入体，搬运周天以精进修为。`);
+    store.本尊.功法.split(/[（(]/)[0]?.trim() || '本门心法';
+  pseudo.performAction('吐纳修持', `寻一处清静之地盘膝坐定，缓缓运转《${method}》，纳周遭灵机入体，行功打磨修为。`);
 }
 
 function draftBreakthrough(): void {
   const target = store.本尊.修炼状态.突破目标 || '下一境界';
-  pseudo.performAction('尝试破境', `气机积累已臻圆满，凝神收敛心念，运转周天全力冲击「${target}」瓶颈。`);
+  pseudo.performAction(
+    '尝试破境',
+    `眼下气机已蓄至圆满，收敛心神、闭目定息，催动周天真元一鼓作气叩击「${target}」关隘。`,
+  );
 }
 
 const pathNotes = computed<PathNote[]>(() => {
@@ -332,7 +322,7 @@ const pathNotes = computed<PathNote[]>(() => {
   if (cultivation.计划年数 > 0 || cultivation.已修炼年数 > 0) {
     notes.push({
       label: '修行岁月',
-      value: `已修 ${formatNumber(cultivation.已修炼年数)} 年${cultivation.计划年数 > 0 ? `，计划 ${formatNumber(cultivation.计划年数)} 年` : ''}`,
+      value: `已修 ${formatZhNumber(cultivation.已修炼年数)} 年${cultivation.计划年数 > 0 ? `，计划 ${formatZhNumber(cultivation.计划年数)} 年` : ''}`,
     });
   }
   if (cultivation.瓶颈原因) notes.push({ label: '瓶颈所在', value: cultivation.瓶颈原因 });
@@ -342,10 +332,6 @@ const pathNotes = computed<PathNote[]>(() => {
 
   return notes;
 });
-
-function formatNumber(value: number): string {
-  return new Intl.NumberFormat('zh-CN').format(value);
-}
 
 function openArchive(): void {
   archiveDraft.value = archiveContent.value;
@@ -559,11 +545,13 @@ async function saveArchive(): Promise<void> {
   gap: 12px;
   padding: 12px 14px;
   border: 1px solid var(--line-subtle);
-  border-radius: 9px;
+  border-radius: var(--radius-md, 10px);
   background:
     linear-gradient(125deg, color-mix(in srgb, var(--surface-raised) 82%, transparent), transparent 72%),
-    color-mix(in srgb, var(--surface) 88%, transparent);
-  box-shadow: 0 8px 22px color-mix(in srgb, var(--stage-shadow) 18%, transparent);
+    var(--choice-surface, color-mix(in srgb, var(--surface) 88%, transparent));
+  box-shadow:
+    0 8px 22px color-mix(in srgb, var(--stage-shadow) 18%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--paper-highlight) 50%, transparent);
 }
 
 .foundation-icon {
@@ -756,9 +744,9 @@ async function saveArchive(): Promise<void> {
   align-items: center;
   gap: 7px;
   min-height: 28px;
-  padding: 4px 10px;
+  padding: 4px 12px;
   border: 1px solid color-mix(in srgb, var(--gold) 34%, var(--line-subtle));
-  border-radius: 4px;
+  border-radius: var(--radius-pill, 999px);
   color: var(--text-accent);
   background: color-mix(in srgb, var(--surface-raised) 84%, transparent);
   font-size: 12px;

@@ -1,14 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 800" preserveAspectRatio="none">
   <defs>
-    <filter id="paper" x="-10%" y="-10%" width="120%" height="120%">
-      <feTurbulence type="fractalNoise" baseFrequency=".9 .12" numOctaves="2" seed="21" result="noise"/>
-      <feColorMatrix in="noise" type="saturate" values="0" result="grey"/>
-      <feComponentTransfer in="grey"><feFuncA type="table" tableValues="0 .13"/></feComponentTransfer>
-    </filter>
-    <filter id="ink" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.5"/></filter>
+    <linearGradient id="silkWash" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#c8bfa8" stop-opacity="0.24"/>
+      <stop offset="50%" stop-color="#e5dcc6" stop-opacity="0.1"/>
+      <stop offset="100%" stop-color="#9fb0a4" stop-opacity="0.22"/>
+    </linearGradient>
     <linearGradient id="mountain" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#244e4d" stop-opacity=".08"/>
-      <stop offset="1" stop-color="#173d3d" stop-opacity=".4"/>
+      <stop offset="0%" stop-color="#2b5d5a" stop-opacity="0.12"/>
+      <stop offset="60%" stop-color="#214c4a" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#173d3d" stop-opacity="0.44"/>
     </linearGradient>
     <linearGradient id="mist" x1="0" y1="0" x2="1" y2="0">
       <stop stop-color="#d8d0b8" stop-opacity="0"/>
@@ -18,7 +18,7 @@
     </linearGradient>
   </defs>
 
-  <rect width="1600" height="800" fill="#6d6655" filter="url(#paper)" opacity=".36"/>
+  <rect width="1600" height="800" fill="url(#silkWash)"/>
 
   <g fill="none" stroke="#285654" stroke-linecap="round" stroke-linejoin="round">
     <path d="M-30 711 C59 635 121 649 188 555 C236 604 271 591 323 492 C381 585 426 552 492 656 C548 606 602 628 672 724" stroke-width="10" opacity=".24"/>
@@ -31,7 +31,7 @@
     <path d="M338 115 q18 -20 36 0 q18 -20 36 0 M438 84 q14 -15 28 0 q14 -15 28 0" stroke-width="4" opacity=".6"/>
   </g>
 
-  <g fill="url(#mountain)" filter="url(#ink)">
+  <g fill="url(#mountain)">
     <path d="M0 800V710L91 636L137 671L193 559L246 646L309 500L376 628L433 560L512 688L579 623L702 800Z"/>
     <path d="M887 800L975 710L1042 738L1119 616L1180 704L1268 523L1337 681L1399 602L1466 711L1533 653L1600 688V800Z"/>
   </g>

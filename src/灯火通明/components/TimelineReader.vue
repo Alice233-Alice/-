@@ -5,6 +5,7 @@
       <div
         ref="scrollRef"
         class="timeline-scroll"
+        :data-following="isFollowing"
         tabindex="0"
         @scroll="handleScroll"
         @wheel.passive="handleWheel"
@@ -143,7 +144,7 @@
               </div>
 
               <div
-                v-if="storyReasoningText(entry) && !storyReasoningUsesOwnDisclosure(entry)"
+                v-if="getStoryView(entry).reasoningText && !getStoryView(entry).usesOwnDisclosure"
                 class="entry-context entry-context-before-prose"
               >
                 <button
@@ -160,7 +161,7 @@
                     <small>一念入定 · 照见推演脉络</small>
                   </span>
                   <span class="reasoning-shell-ornament" aria-hidden="true"><i></i><b>◇</b><i></i></span>
-                  <span v-if="isRerollTargetEntry(entry) && liveReasoningStreaming" class="reasoning-shell-state">
+                  <span v-if="getStoryView(entry).rerolling && liveReasoningStreaming" class="reasoning-shell-state">
                     <i class="fa-solid fa-circle-notch fa-spin"></i>
                     观照流转中<span v-if="pseudo.reasoningDuration">
                       · {{ formatDuration(pseudo.reasoningDuration) }}</span
@@ -173,29 +174,29 @@
               <section
                 v-if="
                   (isContextOpen(entry.representativeMessageId, 'reasoning') ||
-                    storyReasoningUsesOwnDisclosure(entry)) &&
-                  storyReasoningText(entry)
+                    getStoryView(entry).usesOwnDisclosure) &&
+                  getStoryView(entry).reasoningText
                 "
                 class="context-detail reasoning-detail reasoning-detail-before-prose"
               >
                 <ReasoningDisplay
-                  :text="storyReasoningText(entry)"
-                  :raw-message="storyReasoningRawMessage(entry)"
+                  :text="getStoryView(entry).reasoningText"
+                  :raw-message="getStoryView(entry).rawMessage"
                   :message-id="entry.turns[0].assistantMessageId"
-                  :open-preset-disclosure="!storyReasoningUsesOwnDisclosure(entry)"
-                  :streaming="isRerollTargetEntry(entry) && liveReasoningStreaming"
-                  :editable="Boolean(entry.turns[0].reasoningEditable) && !isRerollTargetEntry(entry)"
+                  :open-preset-disclosure="!getStoryView(entry).usesOwnDisclosure"
+                  :streaming="getStoryView(entry).rerolling && liveReasoningStreaming"
+                  :editable="Boolean(entry.turns[0].reasoningEditable) && !getStoryView(entry).rerolling"
                 />
               </section>
 
               <RenderedMessageHtml
-                v-if="isRerollTargetEntry(entry) && liveStoryHtml"
+                v-if="getStoryView(entry).rerolling && liveStoryHtml"
                 class="story-prose reroll-live-copy"
                 :html="liveStoryHtml"
                 :message-id="entry.turns[0].assistantMessageId"
               />
               <div
-                v-else-if="isRerollTargetEntry(entry)"
+                v-else-if="getStoryView(entry).rerolling"
                 class="live-waiting reroll-waiting"
                 :class="{ 'reasoning-active': Boolean(liveReasoningText) }"
               >
@@ -205,32 +206,28 @@
               <RenderedMessageHtml
                 v-else
                 class="story-prose"
-                :html="formatStory(entry.turns[0].assistantText, entry.turns[0].assistantMessageId)"
+                :html="getStoryView(entry).storyHtml"
                 :message-id="entry.turns[0].assistantMessageId"
               />
-              <BranchChoicePanel v-if="storyBranchChoices(entry).length" :choices="storyBranchChoices(entry)" />
+              <BranchChoicePanel v-if="getStoryView(entry).choices.length" :choices="getStoryView(entry).choices" />
               <GenerationRecoveryPanel
-                v-if="
-                  !isRerollTargetEntry(entry) &&
-                  (entry.turns[0].generationNotice ||
-                    !parseMessageContent(entry.turns[0].assistantText).narrative.trim())
-                "
+                v-if="getStoryView(entry).showRecovery"
                 :message-id="entry.turns[0].assistantMessageId"
                 :raw-message="entry.turns[0].assistantText"
                 :notice="entry.turns[0].generationNotice"
               />
-              <InlineActionChoices
-                v-if="entry.representativeMessageId === latestStoryMessageId && !isRerollTargetEntry(entry)"
-                :raw-message="entry.turns[0].assistantText"
-              />
+              <template v-if="entry.representativeMessageId === latestStoryMessageId && !getStoryView(entry).rerolling">
+                <JourneyTrail />
+                <AffairsActions inline />
+              </template>
 
-              <div v-if="storyDiagnostics(storyReasoningRawMessage(entry))" class="entry-context">
+              <div v-if="getStoryView(entry).diagnostics" class="entry-context">
                 <button
                   type="button"
                   class="variable-shell"
                   :class="{
                     active: isContextOpen(entry.representativeMessageId, 'variable'),
-                    invalid: storyDiagnostics(storyReasoningRawMessage(entry))?.parseError,
+                    invalid: getStoryView(entry).diagnostics?.parseError,
                   }"
                   :aria-expanded="isContextOpen(entry.representativeMessageId, 'variable')"
                   title="展开本回天道推演"
@@ -244,12 +241,12 @@
                   <span
                     v-if="
                       !isContextOpen(entry.representativeMessageId, 'variable') &&
-                      storyVariableSummaryPills(storyReasoningRawMessage(entry)).length
+                      getStoryView(entry).summaryPills.length
                     "
                     class="variable-shell-pills"
                   >
                     <em
-                      v-for="pill in storyVariableSummaryPills(storyReasoningRawMessage(entry))"
+                      v-for="pill in getStoryView(entry).summaryPills"
                       :key="pill"
                       class="variable-pill"
                     >
@@ -257,7 +254,7 @@
                     </em>
                   </span>
                   <span class="variable-shell-count">
-                    {{ variableStatusLabel(storyDiagnostics(storyReasoningRawMessage(entry))) }}
+                    {{ getStoryView(entry).statusLabel }}
                   </span>
                   <i class="fa-solid fa-chevron-down variable-shell-chevron"></i>
                 </button>
@@ -266,11 +263,11 @@
               <section
                 v-if="
                   isContextOpen(entry.representativeMessageId, 'variable') &&
-                  storyDiagnostics(storyReasoningRawMessage(entry))
+                  getStoryView(entry).diagnostics
                 "
                 class="context-detail variable-detail"
               >
-                <VariableDiagnosticsPanel :diagnostics="storyDiagnostics(storyReasoningRawMessage(entry))!" dense />
+                <VariableDiagnosticsPanel :diagnostics="getStoryView(entry).diagnostics!" dense />
               </section>
 
               <section v-if="entry.dialogueThreads?.length" class="interlude-thread-list">
@@ -689,9 +686,12 @@
 </template>
 
 <script setup lang="ts">
-import { getCharacterImageCandidates } from '../character-assets';
+import { formatDurationSeconds } from '../action-text';
+import { resolveCompanionPortrait } from '../character-assets';
 import { useStreamFollow } from '../composables/use-stream-follow';
+import { restoreReadingPosition, type ReadingPosition } from '../reading-position';
 import {
+  type BranchChoice,
   extractVariableUpdateDiagnostics,
   formatMessageHtml,
   formatNarrativeHtml,
@@ -700,13 +700,15 @@ import {
   selectReasoningText,
   stripStructuredBlocks,
   summarizeVariableDiagnostics,
+  type VariableUpdateDiagnostics,
 } from '../message-content';
 import type { PseudoLayerTimelineEntry } from '../pseudo-layer-protocol';
 import { useDataStore, usePseudoLayerStore, useThemeStore } from '../store';
+import AffairsActions from './AffairsActions.vue';
 import BranchChoicePanel from './BranchChoicePanel.vue';
 import GenerationRecoveryPanel from './GenerationRecoveryPanel.vue';
-import InlineActionChoices from './InlineActionChoices.vue';
 import InlineInputEditor from './InlineInputEditor.vue';
+import JourneyTrail from './JourneyTrail.vue';
 import ReasoningDisplay from './ReasoningDisplay.vue';
 import RenderedMessageHtml from './RenderedMessageHtml.vue';
 import ScenePortraitRail from './ScenePortraitRail.vue';
@@ -714,6 +716,7 @@ import VariableDiagnosticsPanel from './VariableDiagnosticsPanel.vue';
 
 const props = defineProps<{
   anchorMessageId: number;
+  initialPosition?: ReadingPosition | null;
   active: boolean;
   immersive?: boolean;
   mobileLayout?: boolean;
@@ -755,6 +758,8 @@ const LIVE_STORY_REASONING_ID = -1;
 const LIVE_DIALOGUE_REASONING_ID = -2;
 const deleteTarget = ref<{ messageId: number; label: string } | null>(null);
 let initialPositioned = false;
+let pendingInitialPosition = props.initialPosition?.view === 'timeline' ? props.initialPosition : null;
+let positionTarget = props.anchorMessageId;
 type ViewportAnchor = {
   messageId: number | null;
   relativeTop: number;
@@ -803,16 +808,6 @@ const liveStatus = computed(() => pseudo.generationLabel);
 const isRerollTargetTurn = (messageId: number) => pseudo.isRerolling && messageId === pseudo.rerollTargetMessageId;
 const isRerollTargetEntry = (entry: PseudoLayerTimelineEntry) =>
   pseudo.isRerolling && entry.messageIds.includes(pseudo.rerollTargetMessageId);
-const storyReasoningText = (entry: PseudoLayerTimelineEntry) =>
-  isRerollTargetEntry(entry) ? liveReasoningText.value : (entry.turns[0]?.reasoning ?? '');
-const storyReasoningRawMessage = (entry: PseudoLayerTimelineEntry) =>
-  isRerollTargetEntry(entry) ? pseudo.streamText : (entry.turns[0]?.assistantText ?? '');
-const storyBranchChoices = (entry: PseudoLayerTimelineEntry) =>
-  parseMessageContent(storyReasoningRawMessage(entry)).choices;
-const storyReasoningUsesOwnDisclosure = (entry: PseudoLayerTimelineEntry) => {
-  const messageId = entry.turns[0]?.assistantMessageId ?? entry.representativeMessageId;
-  return messageUsesOwnDisclosure(storyReasoningRawMessage(entry), messageId);
-};
 const liveDialogueAttached = computed(() => {
   const latest = pseudo.timelineEntries.at(-1);
   return (
@@ -830,34 +825,96 @@ const cleanUserText = (text: string) =>
   stripStructuredBlocks(text)
     .replace(/<[^>]+>/g, ' ')
     .trim();
-const formatStory = (text: string, messageId: number) =>
-  formatNarrativeHtml(parseMessageContent(text).narrative, messageId);
 const dialogueVisible = (text: string) => parseMessageContent(text).dialogue;
 const formatDialogue = (text: string, messageId: number) =>
   formatMessageHtml(parseMessageContent(text).dialogue.dialogue, messageId);
-const storyDiagnostics = (text: string) => extractVariableUpdateDiagnostics(text);
-const storyVariableSummaryPills = (text: string) => summarizeVariableDiagnostics(storyDiagnostics(text), 3);
 const variableStatusLabel = (diagnostics: ReturnType<typeof extractVariableUpdateDiagnostics>) => {
   if (!diagnostics) return '';
   if (!diagnostics.isComplete) return '接收中';
   if (diagnostics.parseError) return '需检错';
   return `${diagnostics.operations.length} 项`;
 };
-const formatDuration = (duration: number) => `${Math.max(1, Math.round(duration / 1000))} 秒`;
+const formatDuration = formatDurationSeconds;
 
-const dialoguePortrait = (targetName: string, canonicalName: string) => {
-  const currentCard = data.galleryCards.find(card => {
-    const canonical = card.name === '虞汐' || card.name === '虞颜' ? '虞汐颜' : card.name;
-    return canonical === canonicalName;
-  });
-  if (currentCard) {
-    if (currentCard.frontName === targetName) return currentCard.front;
-    if (currentCard.backName === targetName) return currentCard.back;
-    return currentCard.front;
-  }
-  const custom = (data.红颜角色库 as Record<string, any>)[canonicalName]?.自定义立绘?.正面;
-  return String(custom ?? '').trim() || String(getCharacterImageCandidates(targetName, 'front', targetName)[0] ?? '');
+type StoryEntryView = {
+  rerolling: boolean;
+  rawMessage: string;
+  reasoningText: string;
+  usesOwnDisclosure: boolean;
+  storyHtml: string;
+  choices: BranchChoice[];
+  showRecovery: boolean;
+  diagnostics: VariableUpdateDiagnostics | null;
+  summaryPills: string[];
+  statusLabel: string;
 };
+type StaticStoryEntryView = Omit<StoryEntryView, 'rerolling'> & { hasNarrative: boolean };
+
+const EMPTY_STORY_VIEW: StoryEntryView = {
+  rerolling: false,
+  rawMessage: '',
+  reasoningText: '',
+  usesOwnDisclosure: false,
+  storyHtml: '',
+  choices: [],
+  showRecovery: true,
+  diagnostics: null,
+  summaryPills: [],
+  statusLabel: '',
+};
+
+const staticStoryViews = computed(() => {
+  const views = new Map<number, StaticStoryEntryView>();
+  for (const entry of pseudo.timelineEntries) {
+    if (entry.stage.kind !== 'story' || !entry.turns[0]) continue;
+    const turn = entry.turns[0];
+    const rawMessage = turn.assistantText;
+    const parsed = parseMessageContent(rawMessage);
+    const diagnostics = extractVariableUpdateDiagnostics(rawMessage);
+    views.set(entry.representativeMessageId, {
+      rawMessage,
+      reasoningText: turn.reasoning ?? '',
+      usesOwnDisclosure: messageUsesOwnDisclosure(rawMessage, turn.assistantMessageId),
+      storyHtml: formatNarrativeHtml(parsed.narrative, turn.assistantMessageId),
+      hasNarrative: parsed.narrative.trim().length > 0,
+      choices: parsed.choices,
+      showRecovery: Boolean(turn.generationNotice || !parsed.narrative.trim()),
+      diagnostics,
+      summaryPills: summarizeVariableDiagnostics(diagnostics, 3),
+      statusLabel: variableStatusLabel(diagnostics),
+    });
+  }
+  return views;
+});
+
+const getStoryView = (entry: PseudoLayerTimelineEntry): StoryEntryView => {
+  const turn = entry.turns[0];
+  if (!turn) return EMPTY_STORY_VIEW;
+  if (isRerollTargetEntry(entry)) {
+    const diagnostics = liveVariableDiagnostics.value;
+    return {
+      rerolling: true,
+      rawMessage: pseudo.streamText,
+      reasoningText: liveReasoningText.value,
+      usesOwnDisclosure: messageUsesOwnDisclosure(pseudo.streamText, turn.assistantMessageId),
+      storyHtml: '',
+      choices: liveBranchChoices.value,
+      showRecovery: false,
+      diagnostics,
+      summaryPills: liveVariableSummaryPills.value,
+      statusLabel: variableStatusLabel(diagnostics),
+    };
+  }
+  return staticStoryViews.value.get(entry.representativeMessageId) ?? EMPTY_STORY_VIEW;
+};
+
+const dialoguePortrait = (targetName: string, canonicalName: string) =>
+  resolveCompanionPortrait({
+    targetName,
+    canonicalName,
+    galleryCards: data.galleryCards,
+    customFront: data.红颜角色库[canonicalName]?.自定义立绘?.正面,
+  });
 
 const isLiveDialogueEntry = (entry: PseudoLayerTimelineEntry) =>
   liveDialogueAttached.value &&
@@ -913,7 +970,8 @@ const toggleDialogueReasoning = (messageId: number) => {
 const requestInitialPage = () => {
   if (!props.active || !pseudo.controllerReady || pseudo.timelineLoading) return;
   initialPositioned = false;
-  pseudo.resetTimeline(props.anchorMessageId);
+  positionTarget = props.anchorMessageId;
+  pseudo.resetTimeline(positionTarget);
 };
 
 const positionInitialAnchor = () => {
@@ -921,10 +979,21 @@ const positionInitialAnchor = () => {
   void nextTick(() => {
     const element = scrollRef.value;
     if (!props.active || !element || initialPositioned) return;
+    const saved = pendingInitialPosition;
+    pendingInitialPosition = null;
+    if (saved) {
+      if (saved.following) resumeFollowing(false);
+      else {
+        pauseFollowing();
+        if (!restoreReadingPosition(element, saved)) element.scrollTop = saved.top;
+      }
+      initialPositioned = true;
+      return;
+    }
     const anchor =
-      element.querySelector<HTMLElement>(`[data-timeline-id='${props.anchorMessageId}']`) ??
+      element.querySelector<HTMLElement>(`[data-timeline-id='${positionTarget}']`) ??
       element.querySelector<HTMLElement>('[data-timeline-id]:last-of-type');
-    if (props.anchorMessageId === pseudo.view.latestMessageId || !anchor) {
+    if (positionTarget < 0 || positionTarget === pseudo.view.latestMessageId || !anchor) {
       resumeFollowing(false);
       [80, 260].forEach(delay => {
         initialSettleTimers.push(
@@ -1079,7 +1148,7 @@ const updateActiveEntry = () => {
 };
 
 const handleScroll = () => {
-  if (!props.active) return;
+  if (!props.active || !initialPositioned) return;
   handleStreamScroll();
   const element = scrollRef.value;
   if (!element) return;
@@ -1090,6 +1159,8 @@ const handleScroll = () => {
 
 const returnLatest = () => {
   if (pseudo.timelineHasNewer) {
+    pendingInitialPosition = null;
+    positionTarget = pseudo.view.latestMessageId;
     initialPositioned = false;
     pseudo.resetTimeline(pseudo.view.latestMessageId);
     return;
@@ -1238,7 +1309,7 @@ onBeforeUnmount(() => {
   grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
   color: var(--text-primary);
-  background: var(--reading-surface);
+  background: var(--reading-veil);
   isolation: isolate;
 }
 
@@ -1253,7 +1324,7 @@ onBeforeUnmount(() => {
   inset: 0;
   z-index: 0;
   background: var(--reading-material);
-  opacity: 0.82;
+  opacity: 0.68;
   pointer-events: none;
 }
 
@@ -1269,7 +1340,7 @@ onBeforeUnmount(() => {
 .timeline-scroll {
   position: relative;
   height: 100%;
-  padding: clamp(18px, 3vw, 42px) clamp(14px, 5vw, 72px) 80px;
+  padding: clamp(18px, 3vw, 40px) clamp(20px, 4.6vw, 68px) 80px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1284,24 +1355,27 @@ onBeforeUnmount(() => {
 
 .timeline-entry {
   width: min(100%, var(--reading-measure));
-  margin: 0 auto clamp(28px, 5vw, 62px);
+  margin: 0 auto clamp(28px, 4.6vw, 56px);
 }
 
 .story-entry {
   position: relative;
-  padding: clamp(18px, 3.8vw, 38px);
-  border: 1px solid color-mix(in srgb, var(--line-subtle) 86%, transparent);
-  border-radius: 8px;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--surface-raised) 66%, transparent), transparent 22%),
-    color-mix(in srgb, var(--reading-surface) 88%, transparent);
+  padding: clamp(20px, 3.6vw, 40px) clamp(22px, 4.2vw, 48px);
+  border: 1px solid var(--paper-border);
+  border-radius: var(--radius-lg, 12px);
+  background: var(--paper-surface);
   box-shadow:
-    inset 0 0 44px color-mix(in srgb, var(--stage-shadow) 12%, transparent),
-    0 18px 44px color-mix(in srgb, var(--stage-shadow) 20%, transparent);
+    var(--card-shadow, 0 14px 36px rgba(0, 0, 0, 0.2)),
+    inset 0 1px 0 var(--paper-highlight);
+
+  :deep(.affairs-actions.inline) {
+    width: 100%;
+    max-width: 100%;
+  }
 }
 
 .story-entry.latest {
-  border-color: color-mix(in srgb, var(--gold) 42%, var(--line-subtle));
+  border-color: color-mix(in srgb, var(--gold) 44%, var(--paper-border));
 }
 
 .interlude-thread-list {
@@ -1487,9 +1561,11 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr);
   gap: 10px;
-  border-left: 2px solid var(--jade);
-  border-radius: 0 6px 6px 0;
-  background: color-mix(in srgb, var(--jade) 7%, var(--surface-inset));
+  border: 1px solid color-mix(in srgb, var(--jade) 22%, var(--line-subtle));
+  border-left: 3px solid var(--jade);
+  border-radius: 0 var(--radius-sm, 8px) var(--radius-sm, 8px) 0;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--jade) 10%, transparent), transparent 68%), var(--choice-surface);
 }
 
 .action-avatar {
@@ -1634,7 +1710,8 @@ onBeforeUnmount(() => {
 }
 
 .story-prose {
-  max-width: var(--reading-measure);
+  width: 100%;
+  max-width: 100%;
   margin: 0 auto;
   color: var(--text-primary);
   font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
@@ -1658,6 +1735,8 @@ onBeforeUnmount(() => {
 }
 
 .entry-context {
+  min-width: 0;
+  container-type: inline-size;
   margin-top: 24px;
   padding-top: 12px;
   display: flex;
@@ -1701,57 +1780,15 @@ onBeforeUnmount(() => {
   position: relative;
   width: 100%;
   max-width: 100%;
-  min-height: 48px;
+  min-height: 44px;
   margin-inline: auto;
-  padding: 5px 13px 5px 5px;
+  padding: 5px 14px 5px 6px;
   gap: 11px;
   overflow: hidden;
-  border-color: color-mix(in srgb, var(--jade) 42%, var(--line-subtle));
-  border-radius: 8px;
+  border-color: color-mix(in srgb, var(--jade) 32%, var(--line-subtle));
+  border-radius: var(--radius-md, 10px);
   color: var(--text-accent);
-  background:
-    radial-gradient(circle at 4% 50%, color-mix(in srgb, var(--jade) 16%, transparent), transparent 20%),
-    repeating-linear-gradient(90deg, transparent 0 52px, color-mix(in srgb, var(--jade) 3%, transparent) 53px 54px),
-    linear-gradient(110deg, color-mix(in srgb, var(--surface-raised) 94%, transparent), var(--surface-inset));
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--gold) 7%, transparent),
-    inset 0 -14px 30px color-mix(in srgb, var(--stage-shadow) 10%, transparent),
-    0 7px 22px color-mix(in srgb, var(--stage-shadow) 28%, transparent);
-  isolation: isolate;
-}
-
-.entry-context button.reasoning-shell::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 3px;
-  border: 1px solid color-mix(in srgb, var(--gold) 12%, transparent);
-  border-radius: 5px;
-  background: linear-gradient(
-    105deg,
-    transparent 18%,
-    color-mix(in srgb, var(--gold) 8%, transparent),
-    transparent 74%
-  );
-  opacity: 0.72;
-  transition: opacity 0.2s ease;
-}
-
-.entry-context button.reasoning-shell::after {
-  content: '✦';
-  position: absolute;
-  z-index: -1;
-  right: 54px;
-  bottom: -8px;
-  color: color-mix(in srgb, var(--gold) 18%, transparent);
-  font-size: 25px;
-  line-height: 1;
-  transform: rotate(22deg);
-}
-
-.entry-context button.reasoning-shell:hover::before,
-.entry-context button.reasoning-shell.active::before {
-  opacity: 1;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--jade) 8%, var(--surface-raised)), var(--surface-inset));
 }
 
 .entry-context button.reasoning-shell.active {
@@ -1767,8 +1804,8 @@ onBeforeUnmount(() => {
 
 .reasoning-shell-glyph {
   position: relative;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   flex: none;
   display: grid;
   place-items: center;
@@ -1776,17 +1813,6 @@ onBeforeUnmount(() => {
   border-radius: 50%;
   color: var(--jade);
   background: color-mix(in srgb, var(--surface-inset) 78%, transparent);
-  box-shadow:
-    inset 0 0 0 3px color-mix(in srgb, var(--jade) 5%, transparent),
-    0 0 16px color-mix(in srgb, var(--jade) 13%, transparent);
-}
-
-.reasoning-shell-glyph::after {
-  content: '';
-  position: absolute;
-  inset: -4px;
-  border: 1px dashed color-mix(in srgb, var(--jade) 22%, transparent);
-  border-radius: 50%;
 }
 
 .reasoning-shell.active .reasoning-shell-glyph {
@@ -1884,39 +1910,39 @@ onBeforeUnmount(() => {
 
 .entry-context button.variable-shell {
   position: relative;
-  width: auto;
+  width: 100%;
   max-width: 100%;
-  min-width: 240px;
-  min-height: 46px;
-  padding: 5px 12px 5px 5px;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto max-content minmax(0, 1fr) auto auto;
+  grid-template-areas: 'glyph title pills count chevron';
+  min-height: 40px;
+  padding: 4px 12px 4px 5px;
   gap: 9px;
   overflow: hidden;
-  border-color: color-mix(in srgb, var(--jade) 34%, var(--line-subtle));
-  border-radius: 9px 18px 18px 9px;
+  border-color: color-mix(in srgb, var(--jade) 28%, var(--line-subtle));
+  border-radius: var(--radius-pill, 999px);
   color: var(--text-accent);
-  background:
-    radial-gradient(circle at 12% 50%, color-mix(in srgb, var(--jade) 16%, transparent), transparent 31%),
-    linear-gradient(
-      112deg,
-      color-mix(in srgb, var(--surface-raised) 92%, transparent),
-      color-mix(in srgb, var(--surface-inset) 96%, transparent)
-    );
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--gold) 6%, transparent),
-    inset -18px 0 32px color-mix(in srgb, var(--stage-shadow) 12%, transparent),
-    0 7px 20px color-mix(in srgb, var(--stage-shadow) 24%, transparent);
-  isolation: isolate;
+  background: linear-gradient(
+    112deg,
+    color-mix(in srgb, var(--jade) 8%, var(--surface-raised)),
+    color-mix(in srgb, var(--surface-inset) 92%, transparent)
+  );
 }
 
 .variable-shell-pills {
+  grid-area: pills;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 5px;
-  margin-left: 4px;
+  margin-left: 0;
 }
 
 .variable-pill {
+  min-width: 0;
+  max-width: 100%;
   padding: 2px 8px;
   border: 1px solid color-mix(in srgb, var(--jade) 34%, var(--line-subtle));
   border-radius: 999px;
@@ -1925,69 +1951,27 @@ onBeforeUnmount(() => {
   font-size: 10px;
   font-style: normal;
   font-weight: 550;
-  white-space: nowrap;
-}
-
-.entry-context button.variable-shell::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 3px;
-  border: 1px solid color-mix(in srgb, var(--gold) 11%, transparent);
-  border-radius: 6px 15px 15px 6px;
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--jade) 7%, transparent), transparent 38%),
-    repeating-linear-gradient(135deg, transparent 0 12px, color-mix(in srgb, var(--gold) 3%, transparent) 13px 14px);
-  pointer-events: none;
-}
-
-.entry-context button.variable-shell::after {
-  content: '◇';
-  position: absolute;
-  z-index: -1;
-  right: 43px;
-  color: color-mix(in srgb, var(--gold) 16%, transparent);
-  font-size: 28px;
-  line-height: 1;
-  transform: rotate(45deg);
-  pointer-events: none;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: left;
 }
 
 .variable-shell-glyph {
+  grid-area: glyph;
   position: relative;
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   flex: none;
   display: grid;
   place-items: center;
-  border: 1px solid color-mix(in srgb, var(--jade) 44%, transparent);
-  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--jade) 38%, transparent);
+  border-radius: 50%;
   color: var(--jade);
   background: color-mix(in srgb, var(--surface-inset) 76%, transparent);
-  box-shadow:
-    inset 0 0 0 3px color-mix(in srgb, var(--jade) 5%, transparent),
-    0 0 14px color-mix(in srgb, var(--jade) 12%, transparent);
-}
-
-.variable-shell-glyph::before,
-.variable-shell-glyph::after {
-  content: '';
-  position: absolute;
-  width: 5px;
-  height: 1px;
-  top: 50%;
-  background: color-mix(in srgb, var(--gold) 48%, transparent);
-}
-
-.variable-shell-glyph::before {
-  right: calc(100% + 2px);
-}
-
-.variable-shell-glyph::after {
-  left: calc(100% + 2px);
 }
 
 .variable-shell-title {
+  grid-area: title;
   min-width: 0;
   display: grid;
   gap: 1px;
@@ -1999,6 +1983,7 @@ onBeforeUnmount(() => {
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.08em;
+  white-space: nowrap;
 }
 
 .variable-shell-title small {
@@ -2012,6 +1997,7 @@ onBeforeUnmount(() => {
 }
 
 .variable-shell-count {
+  grid-area: count;
   min-width: 42px;
   margin-left: auto;
   padding: 4px 7px;
@@ -2026,6 +2012,7 @@ onBeforeUnmount(() => {
 }
 
 .variable-shell-chevron {
+  grid-area: chevron;
   flex: none;
   color: var(--text-secondary);
   font-size: 8px;
@@ -2131,14 +2118,16 @@ onBeforeUnmount(() => {
 
 .dialogue-entry {
   overflow: visible;
-  border: 1px solid var(--line-subtle);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--surface-raised) 76%, transparent);
-  box-shadow: 0 18px 42px color-mix(in srgb, var(--stage-shadow) 18%, transparent);
+  border: 1px solid var(--paper-border);
+  border-radius: var(--radius-md, 10px);
+  background: var(--paper-surface);
+  box-shadow:
+    var(--card-shadow, 0 16px 38px rgba(0, 0, 0, 0.2)),
+    inset 0 1px 0 var(--paper-highlight);
 }
 
 .dialogue-entry.latest {
-  border-color: color-mix(in srgb, var(--jade) 42%, var(--line-subtle));
+  border-color: color-mix(in srgb, var(--jade) 44%, var(--paper-border));
 }
 
 .dialogue-block-heading {
@@ -2421,7 +2410,8 @@ onBeforeUnmount(() => {
   border: 1px solid var(--line-strong);
   border-radius: 999px;
   color: var(--gold);
-  background: color-mix(in srgb, var(--surface-raised) 94%, transparent);
+  background: color-mix(in srgb, var(--surface-raised) 90%, transparent);
+  backdrop-filter: blur(8px);
   box-shadow: 0 10px 26px var(--stage-shadow);
   cursor: pointer;
 }
@@ -2497,15 +2487,16 @@ onBeforeUnmount(() => {
 
 @media screen and (max-width: 760px) {
   .timeline-scroll {
-    padding: 12px 8px 66px;
+    padding: 10px 0 66px;
   }
 
   .timeline-entry {
-    margin-bottom: 22px;
+    width: 100%;
+    margin-bottom: 18px;
   }
 
   .story-entry {
-    padding: 16px 13px 20px;
+    padding: 18px 15px 22px;
     border-right: 0;
     border-left: 0;
     border-radius: 0;
@@ -2529,7 +2520,7 @@ onBeforeUnmount(() => {
   }
 
   .entry-context button.variable-shell {
-    width: min(100%, 238px);
+    width: 100%;
     min-height: 43px;
     padding: 4px 8px 4px 4px;
     gap: 7px;
@@ -2601,6 +2592,17 @@ onBeforeUnmount(() => {
   .return-latest {
     right: 12px;
     bottom: 10px;
+  }
+}
+
+@container (max-width: 620px) {
+  .entry-context button.variable-shell {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'glyph title count chevron'
+      'pills pills pills pills';
+    padding: 8px;
+    border-radius: var(--radius-md, 10px);
   }
 }
 

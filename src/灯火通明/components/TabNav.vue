@@ -23,7 +23,6 @@
         <span
           v-if="tab.badge"
           class="tab-badge"
-          :class="{ 'is-actions': tab.id === 'actions' }"
           :aria-label="`${tab.badge} 项待览`"
         >
           {{ tab.badge > 99 ? '99+' : tab.badge }}
@@ -137,23 +136,15 @@ onUnmounted(() => resizeObserver?.disconnect());
   font-size: 9px;
   font-weight: 650;
   line-height: 1;
-
-  &.is-actions {
-    border-color: color-mix(in srgb, var(--jade) 52%, transparent);
-    color: var(--jade);
-    background: color-mix(in srgb, var(--jade) 14%, var(--tab-bg));
-  }
 }
 
 .tab-nav {
   position: relative;
   display: flex;
-  padding: 4px 8px 3px;
-  gap: 2px;
+  padding: 5px 10px 4px;
+  gap: 4px;
   background: var(--tab-bg);
   border-top: 1px solid var(--line-subtle);
-  border-bottom: 1px solid var(--border-color);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gold) 8%, transparent);
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
@@ -168,19 +159,23 @@ onUnmounted(() => resizeObserver?.disconnect());
     position: relative;
     flex: 1;
     min-width: 58px;
-    min-height: 38px;
-    padding: 6px 8px 7px;
+    min-height: 35px;
+    padding: 5px 10px 6px;
     background: transparent;
     border: 1px solid transparent;
-    border-radius: 4px;
+    border-radius: var(--radius-sm, 8px);
     color: var(--text-secondary);
     font-size: 12px;
+    font-weight: 500;
     cursor: pointer;
-    transition: all 0.2s;
+    transition:
+      background 0.18s ease,
+      color 0.18s ease,
+      border-color 0.18s ease;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: 6px;
     white-space: nowrap;
 
     &:hover {
@@ -190,18 +185,19 @@ onUnmounted(() => resizeObserver?.disconnect());
 
     &.active {
       background: var(--tab-active);
-      border-color: transparent;
+      border-color: color-mix(in srgb, var(--gold) 24%, transparent);
       color: var(--gold);
+      font-weight: 600;
 
       &::after {
         content: '';
         position: absolute;
-        right: 22%;
-        bottom: 0;
-        left: 22%;
+        right: 26%;
+        bottom: 2px;
+        left: 26%;
         height: 2px;
+        border-radius: 999px;
         background: linear-gradient(90deg, transparent, var(--gold) 18% 82%, transparent);
-        box-shadow: 0 0 10px var(--accent-glow);
       }
     }
   }
