@@ -95,21 +95,21 @@
               type="button"
               class="cultivation-action-btn is-breakthrough"
               :disabled="pseudo.isGenerating || (!pseudo.isDetachedMode && !pseudo.isStoryHistoryLatest)"
-              :title="pseudo.isDetachedMode ? '将破境意图填入酒馆输入框' : '将破境意图填入底部行动栏'"
+              :title="breakthroughActionTitle"
               @click="draftBreakthrough"
             >
               <i class="fa-solid fa-bolt"></i>
-              <span>尝试破境</span>
+              <span>{{ breakthroughActionLabel }}</span>
             </button>
             <button
               type="button"
               class="cultivation-action-btn"
               :disabled="pseudo.isGenerating || (!pseudo.isDetachedMode && !pseudo.isStoryHistoryLatest)"
-              :title="pseudo.isDetachedMode ? '将吐纳修持意图填入酒馆输入框' : '将吐纳修持意图填入底部行动栏'"
+              :title="meditateActionTitle"
               @click="draftMeditate"
             >
               <i class="fa-solid fa-yin-yang"></i>
-              <span>吐纳修持</span>
+              <span>{{ meditateActionLabel }}</span>
             </button>
           </div>
         </div>
@@ -298,13 +298,43 @@ const rightFoundation = computed<FoundationItem[]>(() => {
   ];
 });
 
+const isMortal = computed(() => store.本尊.等级 === 0);
+const meditateActionLabel = computed(() => (isMortal.value ? '锤炼气血' : '吐纳修持'));
+const breakthroughActionLabel = computed(() => (isMortal.value ? '叩问仙门' : '尝试破境'));
+const meditateActionTitle = computed(() => {
+  const target = pseudo.isDetachedMode ? '酒馆输入框' : '底部行动栏';
+  return isMortal.value ? `将锤炼气血意图填入${target}` : `将吐纳修持意图填入${target}`;
+});
+const breakthroughActionTitle = computed(() => {
+  const target = pseudo.isDetachedMode ? '酒馆输入框' : '底部行动栏';
+  return isMortal.value ? `将叩问仙门意图填入${target}` : `将破境意图填入${target}`;
+});
+
 function draftMeditate(): void {
-  const method =
-    store.本尊.功法.split(/[（(]/)[0]?.trim() || '本门心法';
+  if (isMortal.value) {
+    const rawArt = store.本尊.功法.split(/[（(]/)[0]?.trim();
+    const hasArt = rawArt && rawArt !== '无' && rawArt !== '未知';
+    pseudo.performAction(
+      '锤炼气血',
+      hasArt
+        ? `寻一处清静之地扎稳架势，循着《${rawArt}》吐纳运劲，打磨筋骨与气血。`
+        : '寻一处清静之地扎稳桩功，调匀呼吸、舒展筋骨，潜心锤炼气血。',
+    );
+    return;
+  }
+  const method = store.本尊.功法.split(/[（(]/)[0]?.trim() || '本门心法';
   pseudo.performAction('吐纳修持', `寻一处清静之地盘膝坐定，缓缓运转《${method}》，纳周遭灵机入体，行功打磨修为。`);
 }
 
 function draftBreakthrough(): void {
+  if (isMortal.value) {
+    const target = store.本尊.修炼状态.突破目标 || '练气初期';
+    pseudo.performAction(
+      '叩问仙门',
+      `眼下气血圆满、筋骨已成，收敛心神、摒除杂念，尝试感应天地灵机，引气入体叩开「${target}」仙门。`,
+    );
+    return;
+  }
   const target = store.本尊.修炼状态.突破目标 || '下一境界';
   pseudo.performAction(
     '尝试破境',

@@ -1,8 +1,17 @@
 // ============================================================================
-// 踏月寻仙 - 工具函数
+// 灯火阑珊 - 工具函数
 // ============================================================================
 
+import { normalizeRealmLevel } from './common';
 import { CONFIG, REALM_NAMES, REALM_STAGES } from './constants';
+
+const MORTAL_REALM_PATTERN = /凡人|凡躯|凡胎|无修为|武夫|武人|淬骨|真罡|武胆/u;
+const LEGACY_DANGER_COLORS: Record<number, string> = {
+  1: '#ffcc00',
+  2: '#ff8800',
+  3: '#ff4400',
+  4: '#ff0000',
+};
 
 // 获取灵根元素颜色
 export function getRootColor(root: string): string {
@@ -16,6 +25,7 @@ export function getRootColor(root: string): string {
 
 // 获取境界等级颜色
 export function getRealmColor(level: number): string {
+  if (level <= 0) return '#9a8f80';
   const majorIdx = Math.floor((level - 1) / 4);
   const colors = [
     '#888888', // 练气 - 灰色
@@ -36,6 +46,9 @@ export function getRealmColor(level: number): string {
 
 // 获取危险度颜色
 export function getDangerColor(danger: number): string {
+  if (Number.isInteger(danger) && danger >= 1 && danger <= 4) {
+    return LEGACY_DANGER_COLORS[danger];
+  }
   if (danger >= 90) return '#ff0000';
   if (danger >= 70) return '#ff4400';
   if (danger >= 50) return '#ff8800';
@@ -43,22 +56,28 @@ export function getDangerColor(danger: number): string {
   return '#44aa44';
 }
 
-// 根据境界描述解析等级（如"金丹后期" → 11）
+// 根据境界描述解析等级（如"金丹后期" → 11，"凡人" → 0）
 export function parseRealmToLevel(realm: string): number {
-  // 先匹配大境界
+  const text = String(realm ?? '').trim();
+  if (MORTAL_REALM_PATTERN.test(text)) return 0;
+
+  // 先匹配大境界（兼容旧称“仙君”→“仙王”）
   let majorIdx = -1;
   for (let i = 0; i < REALM_NAMES.length; i++) {
-    if (realm.includes(REALM_NAMES[i])) {
+    if (text.includes(REALM_NAMES[i])) {
       majorIdx = i;
       break;
     }
   }
-  if (majorIdx === -1) return 1; // 无法识别，返回最低等级
+  if (majorIdx === -1 && text.includes('仙君')) {
+    majorIdx = REALM_NAMES.indexOf('仙王');
+  }
+  if (majorIdx === -1) return 1; // 无法识别，返回最低修仙等级
 
   // 再匹配小境界
   let minorIdx = 0; // 默认初期
   for (let i = 0; i < REALM_STAGES.length; i++) {
-    if (realm.includes(REALM_STAGES[i])) {
+    if (text.includes(REALM_STAGES[i])) {
       minorIdx = i;
       break;
     }
@@ -93,8 +112,12 @@ const BATTLE_MOMENTUM: BattleMomentum[] = ['敌方压制', '敌方占先', '相�
 
 /** 只比较修为位格，不把功法、法宝与临场态势压缩成单一战力数值。 */
 export function compareRealmStanding(myLevel: number, enemyLevel: number): RealmStanding {
-  const normalizedMine = _.clamp(Math.floor(Number(myLevel) || 1), 1, 48);
-  const normalizedEnemy = _.clamp(Math.floor(Number(enemyLevel) || 1), 1, 48);
+  const normalizedMine = normalizeRealmLevel(myLevel);
+  const normalizedEnemy = normalizeRealmLevel(enemyLevel);
+  if (normalizedMine === 0 && normalizedEnemy === 0) return '同阶';
+  if (normalizedMine === 0) return '敌方位格压制';
+  if (normalizedEnemy === 0) return '我方位格压制';
+
   const majorDelta = Math.floor((normalizedMine - 1) / 4) - Math.floor((normalizedEnemy - 1) / 4);
 
   if (majorDelta > 0) return '我方位格压制';

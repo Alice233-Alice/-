@@ -30,7 +30,7 @@
         <div class="form-row">
           <label>境界等级</label>
           <div class="input-with-hint">
-            <input v-model.number="formData.等级" type="number" min="1" :max="maxRealmLevel" />
+            <input v-model.number="formData.等级" type="number" min="0" :max="maxRealmLevel" />
             <span class="realm-hint">{{ currentRealmDescription }}</span>
           </div>
         </div>
@@ -255,6 +255,7 @@ import { copyQuestForPreset, type QuestPresetData as QuestData } from '../quest-
 import {
   addSpiritStoneLedgers,
   CompanionSchema,
+  describeRealmByLevel,
   extractSpiritStoneFromInventory,
   isSpiritStoneCurrencyItem,
   normalizeSpiritStoneLedger,
@@ -324,7 +325,7 @@ const TREASURE_FIELD_ROWS: readonly (readonly PresetRecordFieldSpec[])[] = [
       key: '品阶',
       label: '品阶',
       type: 'select',
-      options: ['凡器', '法器', '灵器', '法宝', '灵宝', '仙器', '圣器', '道器'],
+      options: ['凡器', '法器', '灵器', '法宝', '灵宝', '仙器', '圣器', '道器', '本命'],
     },
     { key: '数量', label: '数量', type: 'number', min: 1 },
   ],
@@ -417,10 +418,8 @@ const collectionSections = [
 ] as const;
 
 const getRealmDescription = (level: number): string => {
-  if (level < 1 || level > maxRealmLevel) return '未知';
-  const majorIdx = Math.floor((level - 1) / 4);
-  const minorIdx = (level - 1) % 4;
-  return `${REALM_NAMES[majorIdx]}${REALM_STAGES[minorIdx]}`;
+  if (!Number.isFinite(level) || level < 0 || level > maxRealmLevel) return '未知';
+  return describeRealmByLevel(level);
 };
 
 const normalizeInventorySpiritStone = (items: Record<string, ItemData>) =>

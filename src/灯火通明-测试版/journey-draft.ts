@@ -1,13 +1,16 @@
 import { z } from 'zod';
+import { JOURNEY_LENGTHS } from '../灯火阑珊/schema/journeys';
 import { ProposalEnvelopeSchema } from './journey';
 
 export const JOURNEY_DRAFT_KEY = 'dhl_journey_draft_v1';
 
 const JourneyDraftSchema = z.object({
-  version: z.literal(1),
+  version: z.union([z.literal(1), z.literal(2)]),
   chatId: z.string(),
   preference: z.string(),
   inspiration: z.string(),
+  scope: z.enum(JOURNEY_LENGTHS).catch('短篇').default('短篇'),
+  selectedCompanions: z.array(z.string().trim().min(1)).max(2).default([]),
   panelOpen: z.boolean(),
   history: z.object({
     mode: z.enum(['all', 'manual']),

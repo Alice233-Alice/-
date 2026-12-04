@@ -45,6 +45,7 @@
           <div class="form-row">
             <label>境界</label>
             <select v-model.number="companion.等级" :aria-label="String(name) + '境界'">
+              <option :value="0">凡人</option>
               <option v-for="level in maxRealmLevel" :key="level" :value="level">
                 {{ getRealmDescription(level) }}
               </option>
@@ -148,7 +149,14 @@
 </template>
 
 <script setup lang="ts">
-import { REALM_NAMES, REALM_STAGES, SPIRIT_STONE_GRADES, type SchemaType, type SpiritStoneLedger } from '../schema';
+import {
+  describeRealmByLevel,
+  REALM_NAMES,
+  REALM_STAGES,
+  SPIRIT_STONE_GRADES,
+  type SchemaType,
+  type SpiritStoneLedger,
+} from '../schema';
 
 export interface PresetCompanionSkillData {
   名称: string;
@@ -213,10 +221,8 @@ const RELATION_CONTEXT_FIELDS = [
 ] as const;
 
 const getRealmDescription = (level: number): string => {
-  if (level < 1 || level > maxRealmLevel) return '未知';
-  const majorIdx = Math.floor((level - 1) / 4);
-  const minorIdx = (level - 1) % 4;
-  return `${REALM_NAMES[majorIdx]}${REALM_STAGES[minorIdx]}`;
+  if (!Number.isFinite(level) || level < 0 || level > maxRealmLevel) return '未知';
+  return describeRealmByLevel(level);
 };
 
 const getFavorClass = (favor: number): string => {

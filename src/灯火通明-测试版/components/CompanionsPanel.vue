@@ -341,7 +341,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { splitParenText } from '../action-text';
 import { focusStageElement } from '../affairs';
 import { canonicalizeCompanionName, resolveCompanionPortrait } from '../character-assets';
-import { REALM_NAMES, REALM_STAGES, getRealmColor, type SchemaType } from '../schema';
+import { describeRealmByLevel, getRealmColor, type SchemaType } from '../schema';
 import { useDataStore, usePseudoLayerStore } from '../store';
 import type { DialogueTarget } from '../store';
 import { useAffairsStore } from '../stores/affairs-store';
@@ -535,11 +535,7 @@ function getPortrait(name: string): string {
 }
 
 function formatNpcRealm(level: number): string {
-  const maxLevel = REALM_NAMES.length * REALM_STAGES.length;
-  const normalizedLevel = Math.min(Math.max(1, Math.floor(level)), maxLevel);
-  const major = REALM_NAMES[Math.floor((normalizedLevel - 1) / REALM_STAGES.length)];
-  const minor = REALM_STAGES[(normalizedLevel - 1) % REALM_STAGES.length];
-  return major && minor ? `${major}${minor}` : '练气初期';
+  return describeRealmByLevel(level);
 }
 
 function getCultivationProgress(companion: SchemaType['红颜'][string]): number {

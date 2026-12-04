@@ -81,7 +81,7 @@
       <button
         class="scene-location"
         type="button"
-        :title="`当前位置：${currentLocation}（点击打开地图）`"
+        :title="`当前位置：${currentLocation}（点击查看当前落点）`"
         @click="$emit('open-map')"
       >
         <span class="scene-kicker">此刻所在</span>

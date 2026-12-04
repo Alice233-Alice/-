@@ -6,7 +6,6 @@
     :class="{
       immersive: isImmersive,
       'mobile-layout': isMobileViewport,
-      'map-expanded': activeView === 'map',
       'reduce-motion': themeStore.preferences.reduceMotion,
       'light-theme': themeStore.currentTheme.mode === 'light',
       'pseudo-stage-fit': isPseudoStage,
@@ -28,7 +27,7 @@
       :detached="isDetachedMode"
       :status-collapsed="isStatusCollapsed"
       @toggle-status="toggleStatusCollapsed"
-      @open-map="openView('map')"
+      @open-map="openLocationBrief"
       @open-greeting-index="openGreetingIndex"
       @open-preset="openView('preset')"
       @open-settings="openReadingSettings"
@@ -74,17 +73,6 @@
           <PeacePanel v-else />
         </div>
         <GalleryPanel v-else-if="activeView === 'gallery'" />
-        <div v-if="mapOpened" v-show="activeView === 'map'" class="panel full-map-panel">
-          <WorldMapCanvas
-            :active="activeView === 'map'"
-            :current-location="store.本尊.行踪.当前区域"
-            :current-domain="parentRegion"
-            :current-layer="store.本尊.行踪.所属层级"
-            :location-description="atlasLocationDescription"
-            :current-danger="store.本尊.行踪.危险度"
-            :available-connections="store.本尊.行踪.可用通道"
-          />
-        </div>
       </div>
     </main>
 
@@ -141,7 +129,6 @@ import StageHeader from './components/StageHeader.vue';
 import TabNav from './components/TabNav.vue';
 import TimelineReader from './components/TimelineReader.vue';
 import TribulationPanel from './components/TribulationPanel.vue';
-import WorldMapCanvas from './components/WorldMapCanvas.vue';
 import duskInkArt from './assets/dusk-ink-landscape.svg?url';
 import lanternArt from './assets/lantern-water-town.svg?url';
 import peachPuddingArt from './assets/peach-pudding-doodle.svg?url';
@@ -157,7 +144,7 @@ import { getDangerColor } from './schema';
 import { useDataStore, usePseudoLayerStore, useThemeStore } from './store';
 import type { ReadingMode } from './stores/theme-store';
 import type { ThemeId } from './themes';
-import { readingViewForMode } from './affairs';
+import { focusStageElement, readingViewForMode } from './affairs';
 import { useAffairsStore } from './stores/affairs-store';
 
 export type StageView =
@@ -168,7 +155,6 @@ export type StageView =
   | 'skills'
   | 'inventory'
   | 'companions'
-  | 'map'
   | 'tribulation'
   | 'gallery'
   | 'affairs';
@@ -192,14 +178,30 @@ const readImmersivePreference = (mode: ViewportMode) => {
 };
 const viewportMode = ref<ViewportMode>(getViewportMode());
 const readingMode = computed<ReadingMode>(() => themeStore.readingModes[viewportMode.value]);
-const reloadedView = window.frameElement?.getAttribute('data-dhl-reload-view') as StageView | null;
+const VALID_STAGE_VIEWS = new Set<StageView>([
+  'timeline',
+  'story',
+  'preset',
+  'cultivation',
+  'skills',
+  'inventory',
+  'companions',
+  'tribulation',
+  'gallery',
+  'affairs',
+]);
+const rawReloadedView = window.frameElement?.getAttribute('data-dhl-reload-view');
+const reloadedView: StageView | null =
+  rawReloadedView === 'map'
+    ? 'affairs'
+    : rawReloadedView && VALID_STAGE_VIEWS.has(rawReloadedView as StageView)
+      ? (rawReloadedView as StageView)
+      : null;
 const reloadedReading = shallowRef(
   loadReadingPosition(window.frameElement as HTMLIFrameElement | null, String(SillyTavern.getCurrentChatId() ?? '')),
 );
 const activeView = ref<StageView>(reloadedView || 'gallery');
 window.frameElement?.removeAttribute('data-dhl-reload-view');
-// Prepare the atlas only on first entry; tab changes retain its textures and camera.
-const mapOpened = ref(reloadedView === 'map');
 const isImmersive = ref(readImmersivePreference(viewportMode.value));
 const showReadingSettings = ref(false);
 const showRawMessageEditor = ref(false);
@@ -262,7 +264,6 @@ const utilityTabs: Array<StageTab> = [
   { id: 'skills', label: '神通', icon: 'fa-solid fa-hand-sparkles' },
   { id: 'companions', label: '红尘', icon: 'fa-solid fa-feather-pointed' },
   { id: 'inventory', label: '储物', icon: 'fa-solid fa-box-open' },
-  { id: 'map', label: '地图', icon: 'fa-solid fa-map-location-dot' },
   { id: 'tribulation', label: '历劫', icon: 'fa-solid fa-bolt' },
 ];
 const tabs = computed<Array<StageTab>>(() => [
@@ -342,10 +343,7 @@ const stageHeight = computed(() => {
   const mobileOffset = pseudoLayerStore.view.nativeInputCollapsed ? 42 : 118;
   const availableHeight = parentViewportHeight.value - (mobile ? mobileOffset : 132);
   const defaultHeight = _.clamp(availableHeight, mobile ? 480 : 640, mobile ? 820 : 900);
-  if (activeView.value !== 'map') return Math.round(defaultHeight);
-
-  const expandedHeight = _.clamp(parentViewportHeight.value * 1.12, mobile ? 700 : 840, mobile ? 900 : 1120);
-  return Math.round(Math.max(defaultHeight, expandedHeight));
+  return Math.round(defaultHeight);
 });
 
 const statusPanelHeight = computed(() => {
@@ -457,10 +455,6 @@ const parentRegion = computed(
       worldMap: store.世界地图,
     }) || inferredRegion.value,
 );
-const atlasLocationDescription = computed(() => {
-  const name = store.本尊.行踪.当前区域.trim();
-  return [store.地点库[name]?.特, store.世界地图[name]?.desc, store.本尊.行踪.环境描述].filter(Boolean).join('；');
-});
 const isReadingView = (view: StageView) => view === 'timeline' || view === 'story';
 const dangerColor = computed(() => getDangerColor(store.本尊.行踪.危险度));
 const readingViewActive = computed(() => isReadingView(activeView.value));
@@ -482,13 +476,20 @@ const openView = (view: StageView) => {
   else isImmersive.value = false;
   activeView.value = target;
 };
+const openLocationBrief = async () => {
+  if (isDetachedMode.value && isStatusCollapsed.value) toggleStatusCollapsed();
+  openView('affairs');
+  await nextTick();
+  await nextTick();
+  focusStageElement(modeViewport.value?.querySelector<HTMLElement>('[data-affairs-section="location"]'));
+};
 watch(
   () => affairs.navigation,
   target => {
     if (!target) return;
     if (target.kind === 'person') openView('companions');
     else if (target.kind === 'item') openView('inventory');
-    else if (target.kind === 'place') openView('map');
+    else if (target.kind === 'place') void openLocationBrief();
     else openView('affairs');
   },
 );
@@ -541,7 +542,6 @@ watch(activeView, (next, previous) => {
     );
     if (position) reloadedReading.value = position;
   }
-  if (next === 'map') mapOpened.value = true;
   if (!isReadingView(previous) && modeViewport.value) {
     scrollPositions.set(previous, modeViewport.value.scrollTop);
   }
@@ -714,10 +714,6 @@ onBeforeUnmount(() => {
   }
 }
 
-.cultivation-status.map-expanded {
-  box-shadow: 0 24px 72px var(--stage-shadow);
-}
-
 .stage-backdrop,
 .frame-overlay {
   position: absolute;
@@ -790,14 +786,6 @@ onBeforeUnmount(() => {
 .light-theme .stage-viewport > :deep(*:not(.story-reader, .panel)) {
   color-scheme: light;
 }
-.full-map-panel {
-  max-width: none !important;
-  height: 100%;
-  min-height: 0;
-  padding: 0 !important;
-  display: flex;
-  flex-direction: column;
-}
 .stage-viewport > :deep(.gallery-panel) {
   max-width: none !important;
   height: 100%;
@@ -850,8 +838,7 @@ onBeforeUnmount(() => {
 .cultivation-status[data-view='timeline'] {
   --view-accent: var(--gold);
 }
-.cultivation-status[data-view='inventory'],
-.cultivation-status[data-view='map'] {
+.cultivation-status[data-view='inventory'] {
   --view-accent: var(--gold);
 }
 .cultivation-status[data-view='companions'],
@@ -1124,58 +1111,6 @@ onBeforeUnmount(() => {
     border-radius: var(--radius-sm, 6px);
     font-size: 13px;
     box-shadow: 0 10px 30px var(--stage-shadow);
-  }
-}
-// Map browsing gets a compact shell without changing the reading layouts.
-.cultivation-status.map-expanded[data-theme] :deep(.stage-header) {
-  min-height: 44px;
-  padding-top: 4px;
-  padding-bottom: 4px;
-  margin-top: 5px;
-}
-.map-expanded :deep(.scene-kicker),
-.map-expanded :deep(.turn-copy > span) {
-  display: none;
-}
-.map-expanded :deep(.crane-mark) {
-  width: 28px;
-  height: 28px;
-}
-.cultivation-status.map-expanded[data-theme] .stage-main {
-  margin-top: 4px;
-}
-.map-expanded .stage-viewport {
-  overflow: hidden;
-}
-.map-expanded :deep(.command-dock) {
-  padding-top: 4px;
-  padding-bottom: 4px;
-}
-@media (min-width: 1100px) {
-  .map-expanded .stage-navigation {
-    display: flex;
-    flex: 0 0 auto;
-    align-items: stretch;
-    min-width: 0;
-    margin: 0 10px;
-    background: var(--tab-bg);
-    border-top: 1px solid var(--line-strong);
-    border-bottom: 1px solid var(--line-subtle);
-  }
-  .map-expanded .stage-navigation :deep(.tab-nav-shell) {
-    flex: 1;
-  }
-  .cultivation-status.map-expanded[data-theme] .stage-navigation :deep(.tab-nav) {
-    margin: 0;
-    border: 0;
-  }
-  .map-expanded .stage-navigation :deep(.tab-nav) {
-    height: 40px;
-    padding: 2px 4px;
-  }
-  .map-expanded .stage-navigation :deep(.tab-btn) {
-    min-height: 34px;
-    padding: 4px 6px;
   }
 }
 </style>

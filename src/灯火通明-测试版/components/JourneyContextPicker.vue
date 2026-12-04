@@ -3,21 +3,27 @@
     <p class="reference-counts" aria-live="polite">
       <span v-if="journeys.contextLoading"><i class="fa-solid fa-circle-notch fa-spin"></i>正在读取设定与剧情</span>
       <template v-else-if="journeys.contextReady">
-        <span>{{ journeys.worldbooks.length }} 本世界书 · {{ journeys.worldEntryCount }} 条载入设定</span>
-        <span
-          >已选 {{ journeys.selectedHistory.length }} 楼 · 待发送
-          {{ journeys.referenceCharacters.toLocaleString() }} 字符</span
-        >
+        <span class="count-primary">
+          <i class="fa-solid fa-scroll"></i>{{ journeys.worldbooks.length }} 本世界书 · 已精筛
+          <strong>{{ journeys.worldEntryCount }}</strong> 条风物人设
+        </span>
+        <span v-if="journeys.filteredOutEntryCount > 0" class="count-saved">
+          <i class="fa-solid fa-filter"></i>已省去 {{ journeys.filteredOutEntryCount }} 条系统与无关条目
+        </span>
+        <span class="count-history">
+          已选 {{ journeys.selectedHistory.length }} 楼 · 待发送
+          {{ journeys.referenceCharacters.toLocaleString() }} 字符
+        </span>
       </template>
       <span v-else>设定与剧情尚待载入</span>
     </p>
     <p v-if="journeys.contextError" class="reference-error" role="alert">{{ journeys.contextError }}</p>
     <details class="reference-details">
       <summary>
-        <span><i class="fa-solid fa-book-open"></i>剧情参考</span>
+        <span><i class="fa-solid fa-book-open"></i>剧情参考与楼层取舍</span>
         <span class="reference-mode">{{ journeys.historyMode === 'all' ? '全部历史' : '手动选择' }}</span>
       </summary>
-      <p class="reference-hint">红颜人设仅随蓝灯载入，其余设定按开启状态载入。</p>
+      <p class="reference-hint">系统规则与图片表已自动剔除，红颜档案随蓝灯或所选同行人按需载入。</p>
       <p class="reference-hint">按区间载入，再逐楼取舍。已归档的幕间交谈一并承接，普通隐藏楼层可自行勾选。</p>
       <div class="reference-range">
         <label
@@ -130,6 +136,7 @@ onMounted(() => {
   font-size: 12px;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
+  min-width: 0;
 }
 p {
   margin: 0;
@@ -142,13 +149,37 @@ p {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 14px;
+  gap: 8px 12px;
 }
 .reference-counts {
   line-height: 1.8;
 }
 .reference-counts i {
   margin-right: 6px;
+}
+.count-primary {
+  color: var(--text-primary);
+}
+.count-primary i {
+  color: var(--gold-soft);
+}
+.count-primary strong {
+  color: var(--gold);
+  font-weight: 600;
+}
+.count-saved {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border: 1px solid color-mix(in srgb, var(--jade) 32%, var(--line-subtle));
+  border-radius: var(--radius-pill, 999px);
+  background: color-mix(in srgb, var(--jade) 8%, transparent);
+  color: var(--jade);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.count-history {
+  color: var(--text-secondary);
 }
 .reference-details {
   margin-top: 12px;
@@ -202,7 +233,7 @@ input {
 button {
   padding: 7px 10px;
   border: 1px solid var(--line-subtle);
-  border-radius: 3px;
+  border-radius: var(--radius-sm, 6px);
   background: transparent;
   cursor: pointer;
 }
@@ -268,7 +299,10 @@ summary:focus-visible {
 @media (max-width: 440px) {
   .reference-counts {
     display: grid;
-    gap: 2px;
+    gap: 6px;
+  }
+  .count-saved {
+    justify-self: start;
   }
   .history-row {
     padding: 10px 6px;

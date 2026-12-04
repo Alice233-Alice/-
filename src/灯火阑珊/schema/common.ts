@@ -6,6 +6,8 @@ import { z } from 'zod';
 import {
   CULTIVATION_THRESHOLDS_BY_VERSION,
   CURRENT_CULTIVATION_VERSION,
+  MORTAL_BREAKTHROUGH_THRESHOLD,
+  MORTAL_LIFESPAN,
   REALM_LIFESPANS,
   REALM_NAMES,
   REALM_STAGES,
@@ -56,22 +58,39 @@ export const 品阶映射: Record<string, string> = {
   先天级: '先天',
 };
 
+const RANK_TIERS = ['先天', '圣', '仙', '天', '地', '玄', '黄', '凡'] as const;
+
+export function normalizeRankTier(raw: unknown): string {
+  const value = String(raw ?? '')
+    .trim()
+    .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '');
+  if (品阶映射[value]) return 品阶映射[value];
+  for (const tier of RANK_TIERS) {
+    if (value.includes(tier)) return tier;
+  }
+  return '凡';
+}
+
 // 熟练度容错映射
 export const 熟练度映射: Record<string, string> = {
   入门: '入门',
   初级: '入门',
   初学: '入门',
+  初窥: '入门',
   新手: '入门',
   熟练: '熟练',
   中级: '熟练',
   娴熟: '熟练',
   小成: '熟练',
+  初成: '熟练',
   精通: '精通',
   高级: '精通',
   精湛: '精通',
+  融会: '精通',
   大成: '大成',
   大师: '大成',
   宗师: '大成',
+  炉火纯青: '大成',
   圆满: '圆满',
   完美: '圆满',
   极致: '圆满',
@@ -236,6 +255,9 @@ const 修炼阶段映射: Record<string, '修炼中' | '瓶颈中' | '突破中'
   闭关: '修炼中',
   打坐: '修炼中',
   调息: '修炼中',
+  习武中: '修炼中',
+  淬体中: '修炼中',
+  历练中: '修炼中',
   瓶颈中: '瓶颈中',
   瓶颈期: '瓶颈中',
   卡关: '瓶颈中',
@@ -282,9 +304,10 @@ const 境界变动类型映射: Record<string, '无' | '突破' | '跨级突破'
 };
 
 export function normalizeRealmLevel(value: unknown): number {
+  if (value === undefined || value === null || (typeof value === 'string' && value.trim() === '')) return 1;
   const level = Number(value);
   if (!Number.isFinite(level)) return 1;
-  return _.clamp(Math.floor(level), 1, REALM_THRESHOLDS.length);
+  return _.clamp(Math.floor(level), 0, REALM_THRESHOLDS.length);
 }
 
 export const BreakthroughRecordSchema = z
@@ -367,6 +390,7 @@ export const CultivationStateSchema = z.preprocess(
 
 export function describeRealmByLevel(level: number): string {
   const normalizedLevel = normalizeRealmLevel(level);
+  if (normalizedLevel === 0) return '凡人';
   const majorIdx = Math.floor((normalizedLevel - 1) / 4);
   const minorIdx = (normalizedLevel - 1) % 4;
   return `${REALM_NAMES[majorIdx] ?? '练气'}${REALM_STAGES[minorIdx] ?? '初期'}`;
@@ -394,8 +418,14 @@ export function getRealmThreshold(
   level: number,
   versionOrLegacyFlag: number | boolean = CURRENT_CULTIVATION_VERSION,
 ): number {
+  const raw: unknown = level;
+  const isBlank = raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '');
+  const numeric = isBlank ? Number.NaN : Number(raw);
+  if (Number.isFinite(numeric) && Math.floor(numeric) <= 0) {
+    return MORTAL_BREAKTHROUGH_THRESHOLD;
+  }
   const thresholds = resolveRealmThresholds(versionOrLegacyFlag);
-  const normalizedLevel = _.clamp(Math.floor(Number(level) || 1), 1, thresholds.length);
+  const normalizedLevel = Number.isFinite(numeric) ? _.clamp(Math.floor(numeric), 1, thresholds.length) : 1;
   return thresholds[normalizedLevel - 1] ?? thresholds[0] ?? 100;
 }
 
@@ -497,7 +527,7 @@ export const SkillSchema = z.preprocess(
     类型: z.enum(['功法', '神通', '秘术']).prefault('神通'),
     品阶: z
       .string()
-      .transform(v => 品阶映射[v] || '凡')
+      .transform(v => normalizeRankTier(v))
       .catch('凡'),
     熟练度: z
       .string()
@@ -560,9 +590,9 @@ export function computeRealmInfo(data: {
   神通列表?: Record<string, unknown>;
   体质?: string;
 }) {
-  const level = data.等级;
+  const level = normalizeRealmLevel(data.等级);
   const 突破阈值 = getRealmThreshold(level);
-  const 寿元上限 = REALM_LIFESPANS[level - 1] ?? 100;
+  const 寿元上限 = level <= 0 ? MORTAL_LIFESPAN : (REALM_LIFESPANS[level - 1] ?? MORTAL_LIFESPAN);
   const 境界描述 = describeRealmByLevel(level);
   const 寿元状态 = `${data.已活岁月}/${寿元上限}`;
   const 状态 = getCultivationStatusLabel(data.修炼状态, data.修为, 突破阈值);

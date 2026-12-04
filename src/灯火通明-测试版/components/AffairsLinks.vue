@@ -10,10 +10,8 @@
 </template>
 <script setup lang="ts">
 import { computed } from 'vue';
-import catalog from '../atlas/generated/catalog';
 import { useDataStore } from '../store';
 import { useAffairsStore } from '../stores/affairs-store';
-const atlasPlaceNames = new Set(catalog.map(place => place.id));
 const props = defineProps<{ people?: string[]; places?: string[]; items?: string[] }>();
 const data = useDataStore();
 const affairs = useAffairsStore();
@@ -34,8 +32,7 @@ const links = computed(() => [
       name === data.本尊.行踪.当前区域 ||
       !!data.地点库[name] ||
       !!data.世界地图[name] ||
-      data.本尊.行踪.可用通道.includes(name) ||
-      atlasPlaceNames.has(name),
+      data.本尊.行踪.可用通道.includes(name),
   })),
   ...(props.items ?? []).map(name => {
     const found = [data.本尊.法宝, data.本尊.背包, data.本尊.杂物袋]
@@ -95,6 +92,12 @@ button:focus-visible {
 span {
   padding-inline: 2px;
   color: var(--text-secondary);
+}
+span[data-kind='place'] {
+  padding-inline: 8px;
+  border: 1px solid color-mix(in srgb, var(--link-tone) 26%, var(--line-subtle));
+  background: color-mix(in srgb, var(--link-tone) 6%, transparent);
+  color: color-mix(in srgb, var(--link-tone) 70%, var(--text-primary));
 }
 i {
   flex: none;

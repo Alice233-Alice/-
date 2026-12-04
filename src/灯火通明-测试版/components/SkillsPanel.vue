@@ -40,12 +40,24 @@
           <span class="skill-type">{{ item.typeLabel }}</span>
         </template>
         <template #footer>
-          <div class="skill-meta">
+          <div
+            class="skill-meta"
+            :class="{
+              'is-perfected': item.proficiencyLevel === 5,
+              'is-transcendent': item.proficiencyLevel >= 6,
+            }"
+          >
             <span class="skill-proficiency">
-              <small>火候</small>{{ item.proficiency }}
+              <small>火候</small>
+              <i
+                v-if="item.proficiencyLevel >= 6"
+                class="fa-solid fa-star transcendent-sigil"
+                aria-hidden="true"
+              ></i>
+              <span class="proficiency-label">{{ item.proficiency }}</span>
             </span>
             <span class="proficiency-pips" aria-hidden="true">
-              <i v-for="step in 5" :key="step" class="pip" :class="{ filled: step <= item.proficiencyLevel }"></i>
+              <i v-for="step in 6" :key="step" class="pip" :class="{ filled: step <= item.proficiencyLevel }"></i>
             </span>
           </div>
         </template>
@@ -86,20 +98,29 @@ const PROFICIENCY_LEVELS: Record<string, number> = {
   初窥: 1,
   熟练: 2,
   小成: 2,
+  初成: 2,
   精通: 3,
+  中成: 3,
   融会: 3,
   大成: 4,
   炉火纯青: 4,
+  宗师: 4,
   圆满: 5,
   大圆满: 5,
-  化境: 5,
-  返璞归真: 5,
+  完美: 5,
+  化境: 6,
+  返璞归真: 6,
+  出神入化: 6,
 };
+
+const PROFICIENCY_MATCH_ENTRIES = Object.entries(PROFICIENCY_LEVELS).sort(
+  ([labelA, levelA], [labelB, levelB]) => levelB - levelA || labelB.length - labelA.length,
+);
 
 function resolveProficiencyLevel(raw: string): number {
   const clean = raw.trim();
   if (PROFICIENCY_LEVELS[clean]) return PROFICIENCY_LEVELS[clean];
-  for (const [label, level] of Object.entries(PROFICIENCY_LEVELS)) {
+  for (const [label, level] of PROFICIENCY_MATCH_ENTRIES) {
     if (clean.includes(label)) return level;
   }
   return 1;
@@ -317,14 +338,14 @@ const filteredSkills = computed(() =>
 .proficiency-pips {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 
   .pip {
-    width: 14px;
+    width: 12px;
     height: 4px;
     border-radius: 999px;
     background: color-mix(in srgb, var(--line-subtle) 82%, transparent);
-    transition: background 0.2s ease;
+    transition: background 0.2s ease, box-shadow 0.2s ease;
 
     &.filled {
       background: var(--tier-color);
@@ -333,11 +354,49 @@ const filteredSkills = computed(() =>
   }
 }
 
-:deep(.skill-strip:is(.tier-mortal, .tier-yellow)) .proficiency-pips .pip.filled {
+.skill-meta.is-perfected {
+  .skill-proficiency {
+    border-color: color-mix(in srgb, var(--tier-color) 42%, var(--line-subtle));
+    color: var(--text-primary);
+  }
+}
+
+.skill-meta.is-transcendent {
+  .skill-proficiency {
+    border-color: color-mix(in srgb, var(--gold) 56%, var(--jade));
+    background: linear-gradient(
+      115deg,
+      color-mix(in srgb, var(--jade) 14%, var(--surface-raised)),
+      color-mix(in srgb, var(--gold) 16%, var(--surface-raised))
+    );
+    box-shadow: 0 0 12px color-mix(in srgb, var(--gold) clamp(0%, calc(22% * var(--glow-scale, 1)), 100%), transparent);
+  }
+
+  .transcendent-sigil {
+    font-size: 9.5px;
+    color: var(--gold);
+    filter: drop-shadow(0 0 5px color-mix(in srgb, var(--gold) 55%, transparent));
+  }
+
+  .proficiency-label {
+    background: linear-gradient(90deg, var(--jade), var(--gold));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    font-weight: 700;
+  }
+
+  .proficiency-pips .pip.filled {
+    background: linear-gradient(90deg, var(--jade), var(--gold));
+    box-shadow: 0 0 10px color-mix(in srgb, var(--gold) clamp(0%, calc(46% * var(--glow-scale, 1)), 100%), transparent);
+  }
+}
+
+:deep(.skill-strip:is(.tier-mortal, .tier-yellow)) .skill-meta:not(.is-transcendent) .proficiency-pips .pip.filled {
   box-shadow: none;
 }
 
-:deep(.skill-strip.tier-immortal) .proficiency-pips .pip.filled {
+:deep(.skill-strip.tier-immortal) .skill-meta:not(.is-transcendent) .proficiency-pips .pip.filled {
   background: linear-gradient(90deg, var(--tier-immortal), var(--tier-heaven));
   box-shadow: 0 0 10px color-mix(in srgb, var(--tier-immortal) clamp(0%, calc(42% * var(--glow-scale, 1)), 100%), transparent);
 }

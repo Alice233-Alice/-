@@ -1,6 +1,6 @@
 <template>
   <div ref="root" class="panel affairs-panel">
-    <div class="location-brief">
+    <div class="location-brief" data-affairs-section="location" tabindex="-1">
       <div class="brief-header">
         <div class="brief-label">当前落点</div>
         <div class="brief-title">{{ data.本尊.行踪.当前区域 }}</div>
@@ -17,7 +17,13 @@
             v-for="connection in connections"
             :key="connection"
             type="button"
-            @click="affairs.navigate('place', connection)"
+            :disabled="affairs.interactionDisabled"
+            :title="
+              submitMode === 'direct'
+                ? `直接动身前往「${connection}」`
+                : `将前往「${connection}」的行动填入行动栏`
+            "
+            @click="travelToConnection(connection)"
           >
             <i class="fa-solid fa-location-dot"></i>{{ connection }}
           </button>
@@ -171,10 +177,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { buildQuestAction } from '../action-feed';
+import { useActionPreferences } from '../action-preferences';
 import { ensureSentence } from '../action-text';
 import { focusStageElement, inferTaskReferences } from '../affairs';
 import { inferLayerFromTrack, normalizeRegionName } from '../region-utils';
-import { useDataStore } from '../store';
+import { useDataStore, usePseudoLayerStore } from '../store';
 import { useAffairsStore } from '../stores/affairs-store';
 import { eventParticipationLabelMap, selectWorldEventsForDisplay, type WorldEventView } from '../world-events';
 import AffairsActions from './AffairsActions.vue';
@@ -182,7 +189,9 @@ import JourneyPanel from './JourneyPanel.vue';
 import AffairsLinks from './AffairsLinks.vue';
 const root = ref<HTMLElement>();
 const data = useDataStore();
+const pseudo = usePseudoLayerStore();
 const affairs = useAffairsStore();
+const { submitMode } = useActionPreferences();
 const focusTarget = computed(() => {
   const nav = affairs.navigation;
   if (!nav || (nav.kind !== 'journey' && nav.kind !== 'task' && nav.kind !== 'event')) return null;
@@ -243,6 +252,16 @@ const inquireEvent = (event: WorldEventView) => {
       : `留心打探「${event.名称}」${event.地点 ? `在${event.地点}一带` : ''}的近况，看看眼下成了什么局面。`,
   );
 };
+const travelToConnection = (destination: string) => {
+  const target = destination.trim();
+  if (!target || affairs.interactionDisabled) return;
+  const current = data.本尊.行踪.当前区域.trim();
+  const prompt =
+    current && current !== target
+      ? `离开${current}，沿灵脉通路动身前往${target}。`
+      : `整理行装，沿灵脉通路动身前往${target}。`;
+  pseudo.performAction(`前往·${target}`, prompt, submitMode.value === 'direct');
+};
 const askForNews = () =>
   affairs.perform('打听近闻', `在${data.本尊.行踪.当前区域}四下转转，寻个顺嘴的由头向旁人打听几句近日的新鲜消息。`);
 watch(
@@ -274,6 +293,11 @@ watch(
   padding: 20px 0;
   border-top: 1px solid var(--line-subtle);
   border-bottom: 1px solid var(--line-subtle);
+}
+.location-brief:focus {
+  outline: 2px solid var(--gold);
+  outline-offset: 4px;
+  border-radius: var(--radius-md, 10px);
 }
 .brief-header {
   text-align: center;

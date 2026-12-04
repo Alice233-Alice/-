@@ -41,7 +41,7 @@ export const useDataStore = defineStore(
     const createCharacterLibraryEntryFromCompanion = (name: string) => {
       const companion = rawData.value?.红颜?.[name];
       return {
-        级: companion?.等级 || 1,
+        级: companion?.等级 ?? 1,
         根: companion?.灵根.trim() || '未知',
         质: companion?.体质.trim() || '未知',
         龄: companion?.已活岁月 ? `已活${companion.已活岁月}年` : '未知',
