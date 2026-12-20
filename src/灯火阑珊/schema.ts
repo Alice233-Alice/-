@@ -239,7 +239,15 @@ function mergeCompanionData(
 
   const merged = _.cloneDeep(base);
   const fallbackRelationContext = _.cloneDeep(DEFAULT_COMPANION.关系上下文);
-  merged.等级 = Math.max(Number(base.等级 ?? DEFAULT_COMPANION.等级), Number(incoming.等级 ?? DEFAULT_COMPANION.等级));
+  const baseLevel = Number(base.等级 ?? DEFAULT_COMPANION.等级);
+  const incomingLevel = Number(incoming.等级 ?? DEFAULT_COMPANION.等级);
+  merged.等级 =
+    (baseLevel === 0 &&
+      incomingLevel === DEFAULT_COMPANION.等级 &&
+      incoming.修炼状态?.最近突破?.目标等级 !== 1) ||
+    (incomingLevel === 0 && baseLevel === DEFAULT_COMPANION.等级 && base.修炼状态?.最近突破?.目标等级 !== 1)
+      ? 0
+      : Math.max(baseLevel, incomingLevel);
   merged.修为 = Math.max(Number(base.修为 ?? DEFAULT_COMPANION.修为), Number(incoming.修为 ?? DEFAULT_COMPANION.修为));
   for (const grade of SPIRIT_STONE_GRADES) {
     merged.灵石[grade] = Math.max(base.灵石[grade], incoming.灵石[grade]);
@@ -349,8 +357,14 @@ function mergeCharacterLibEntry(
     return _.cloneDeep(incoming);
   }
 
+  const baseLevel = Number(base.级 ?? 1);
+  const incomingLevel = Number(incoming.级 ?? 1);
+
   return {
-    级: Math.max(Number(base.级 ?? 1), Number(incoming.级 ?? 1)),
+    级:
+      (baseLevel === 0 && incomingLevel === 1) || (incomingLevel === 0 && baseLevel === 1)
+        ? 0
+        : Math.max(baseLevel, incomingLevel),
     根: preferNonDefaultString(incoming.根, String(base.根 ?? ''), ''),
     质: preferNonDefaultString(incoming.质, String(base.质 ?? ''), ''),
     龄: preferNonDefaultString(incoming.龄, String(base.龄 ?? ''), ''),

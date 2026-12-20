@@ -7,6 +7,7 @@ export const COMPANION_ALIAS_GROUPS = [
   { canonical: '羽岚', aliases: ['羽岚烟', '岚烟'] },
   { canonical: '沈倩宁', aliases: ['倩宁', '赤血狂刃'] },
   { canonical: '婵织烟', aliases: ['浮玉殿主'] },
+  { canonical: '君凤仪', aliases: ['未央帝姬', '令仪', '阿仪', '内霜台掌司'] },
 ] as const;
 
 export const COMPANION_CANONICAL_NAMES: Readonly<Record<string, string>> = Object.fromEntries(

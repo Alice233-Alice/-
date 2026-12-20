@@ -13,6 +13,7 @@ import { assets as character10Assets, imagePool as character9ImagePool } from '.
 import { assets as character11Assets, imagePool as character10ImagePool } from './characters/羽岚';
 import { assets as character12Assets, imagePool as character11ImagePool } from './characters/沈倩宁';
 import { assets as character13Assets, imagePool as character12ImagePool } from './characters/婵织烟';
+import { assets as character14Assets, imagePool as character13ImagePool } from './characters/君凤仪';
 
 export const CHARACTER_ASSETS: CharacterAssets = {
   白清弦: character1Assets,
@@ -28,6 +29,7 @@ export const CHARACTER_ASSETS: CharacterAssets = {
   羽岚: character11Assets,
   沈倩宁: character12Assets,
   婵织烟: character13Assets,
+  君凤仪: character14Assets,
 };
 
 export const CHARACTER_IMAGE_POOLS: CharacterImagePools = {
@@ -44,4 +46,5 @@ export const CHARACTER_IMAGE_POOLS: CharacterImagePools = {
   羽岚: character10ImagePool,
   沈倩宁: character11ImagePool,
   婵织烟: character12ImagePool,
+  君凤仪: character13ImagePool,
 };
