@@ -6,13 +6,14 @@ import { inferLayerFromTrack } from './region-utils';
 import type { SchemaType } from './schema';
 
 export type JourneyWorldbookBinding = { name: string; sources: string[] };
+export type JourneyWorldbookTriggerKey = string | RegExp;
 export type JourneyWorldbookEntry = {
   uid: number;
   name: string;
   content: string;
   strategy?: {
     type?: string;
-    keys?: string[];
+    keys?: JourneyWorldbookTriggerKey[];
   };
 };
 export type JourneyWorldbook = JourneyWorldbookBinding & {
@@ -87,6 +88,15 @@ function resolveCompanionStageBucket(relation: string, favor: number): string[] 
   return ['陌生', '初识'];
 }
 
+function testWorldbookRegex(pattern: RegExp, text: string): boolean {
+  try {
+    const cleanFlags = pattern.flags.replace(/[gy]/gu, '');
+    return new RegExp(pattern.source, cleanFlags).test(text);
+  } catch {
+    return false;
+  }
+}
+
 function matchesSelectedCompanionStage(
   entry: JourneyWorldbookEntry,
   selectedCompanions: string[],
@@ -96,7 +106,9 @@ function matchesSelectedCompanionStage(
   const entryName = entry.name.trim();
   const keys = Array.isArray(entry.strategy?.keys) ? entry.strategy.keys : [];
   const matchedName = selectedCompanions.find(
-    name => entryName.includes(name) || keys.some(key => String(key ?? '').trim() === name),
+    name =>
+      entryName.includes(name) ||
+      keys.some(key => (key instanceof RegExp ? testWorldbookRegex(key, name) : String(key ?? '').trim() === name)),
   );
   if (!matchedName) return false;
 
@@ -145,7 +157,7 @@ export function filterJourneyWorldbooks(
     .map(name => state?.红颜角色库?.[name]?.属 ?? '')
     .filter(Boolean);
 
-  const corpus = [
+  const rawCorpus = [
     track?.当前区域 ?? '',
     track?.所属层级 ?? '',
     track?.环境描述 ?? '',
@@ -156,8 +168,8 @@ export function filterJourneyWorldbooks(
     ...(options?.history ?? []).map(row => row.content),
   ]
     .filter(Boolean)
-    .join('\n')
-    .toLowerCase();
+    .join('\n');
+  const corpus = rawCorpus.toLowerCase();
 
   let filteredOutCount = 0;
   const filteredBooks = worldbooks.map(book => {
@@ -201,6 +213,9 @@ export function filterJourneyWorldbooks(
 
       if (strategyType === 'selective' && Array.isArray(entry.strategy?.keys) && entry.strategy.keys.length > 0) {
         const matched = entry.strategy.keys.some(rawKey => {
+          if (rawKey instanceof RegExp) {
+            return testWorldbookRegex(rawKey, rawCorpus);
+          }
           const key = String(rawKey ?? '').trim().toLowerCase();
           return key.length > 0 && corpus.includes(key);
         });
@@ -267,7 +282,7 @@ export async function loadJourneyWorldbooks(
               ? {
                   strategy: {
                     type: entry.strategy.type,
-                    keys: Array.isArray(entry.strategy.keys) ? [...entry.strategy.keys] : undefined,
+                    ...(Array.isArray(entry.strategy.keys) ? { keys: [...entry.strategy.keys] } : {}),
                   },
                 }
               : {}),
