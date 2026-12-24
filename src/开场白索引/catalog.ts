@@ -117,6 +117,7 @@ const HEROINE_ORDER = [
   '羽岚',
   '沈倩宁',
   '婵织烟',
+  '君凤仪',
 ] as const;
 
 const STATIC_HEROINE_FALLBACKS: Record<string, StaticHeroineFallback> = {
@@ -263,6 +264,17 @@ const STATIC_HEROINE_FALLBACKS: Record<string, StaticHeroineFallback> = {
     weapon: '本命法剑【秋水断】',
     defaultQuote: '外头正主送上门，案上宫主恰查账，公子且说说，今夜这局咱们该怎么唱？',
   },
+  君凤仪: {
+    epithet: '未央帝姬 · 霜台掌司',
+    tagline: '白榆王朝未央帝姬，领内霜台制衡皇相，无灵根凡躯修钧衡审骨至内景圆满，理政乾断宽厚，私交行宽口矜。',
+    tags: ['未央帝姬', '内霜台主', '审骨武骨', '行宽口矜'],
+    realm: '凡武·内景真罡圆满',
+    spiritRoot: '无先天灵根（血肉凡躯）',
+    physique: '清隽上乘武骨',
+    affiliation: '白榆王朝 · 西府内霜台',
+    weapon: '千锻古剑【雲榆】· 白玉铁脊折扇',
+    defaultQuote: '莽夫斗力，行家审骨。折扇之距便是规矩，先把案角那盅热汤饮尽，再把心神放回卷宗正事上。',
+  },
 };
 
 interface IndexSummaryItem {
@@ -295,7 +307,7 @@ function compactTraitLabel(text: string, maxLen = 12): string {
 
 function levelToRealmText(level: number | null | undefined): string {
   if (typeof level !== 'number' || !Number.isFinite(level)) return '';
-  if (level <= 0) return '凡胎待定';
+  if (level <= 0) return '凡人';
   const clamped = Math.max(1, Math.min(48, Math.floor(level)));
   const major = REALM_NAMES[Math.floor((clamped - 1) / 4)] ?? '未知';
   const minor = REALM_STAGES[(clamped - 1) % 4] ?? '';
@@ -672,7 +684,7 @@ function extractSectionSnippet(content: string, sectionPattern: RegExp, maxLen =
       continue;
     }
     if (!inSection) continue;
-    const cleaned = stripUserMacro(line.replace(/^[-*•]\s*/, '').replace(/^[^：:]{1,8}[：:]\s*/, '')).trim();
+    const cleaned = stripUserMacro(line.replace(/^[-*•]\s*/, '').replace(/^[^：:]{1,10}[：:]\s*/, '')).trim();
     if (cleaned.length < 4 || cleaned.startsWith('⚠️')) continue;
     collected.push(cleaned);
     if (collected.join(' ').length >= maxLen) break;
@@ -714,7 +726,7 @@ function parseRoleWorldbookEntry(content: string): ParsedWorldbookLore {
     }
   }
 
-  lore.appearanceNote = extractSectionSnippet(content, /仙姿|仪容|容色/, 108);
+  lore.appearanceNote = extractSectionSnippet(content, /仙姿|芳姿|仪容|容色/, 108);
   lore.temperamentNote = extractSectionSnippet(content, /性情|性格|风骨/, 108);
   return lore;
 }
