@@ -11,7 +11,7 @@
         }}<i class="fa-solid fa-quote-right"></i>
       </div>
       <div class="brief-routes">
-        <div class="routes-title"><i class="fa-solid fa-compass"></i>灵脉通路</div>
+        <div class="routes-title"><i class="fa-solid fa-compass"></i>{{ isMortal ? '可达去处' : '灵脉通路' }}</div>
         <div class="connections-list">
           <button
             v-for="connection in connections"
@@ -192,6 +192,7 @@ const data = useDataStore();
 const pseudo = usePseudoLayerStore();
 const affairs = useAffairsStore();
 const { submitMode } = useActionPreferences();
+const isMortal = computed(() => data.本尊.等级 <= 0);
 const focusTarget = computed(() => {
   const nav = affairs.navigation;
   if (!nav || (nav.kind !== 'journey' && nav.kind !== 'task' && nav.kind !== 'event')) return null;
@@ -256,8 +257,11 @@ const travelToConnection = (destination: string) => {
   const target = destination.trim();
   if (!target || affairs.interactionDisabled) return;
   const current = data.本尊.行踪.当前区域.trim();
-  const prompt =
-    current && current !== target
+  const prompt = isMortal.value
+    ? current && current !== target
+      ? `离开${current}，动身前往${target}。`
+      : `整理行装，动身前往${target}。`
+    : current && current !== target
       ? `离开${current}，沿灵脉通路动身前往${target}。`
       : `整理行装，沿灵脉通路动身前往${target}。`;
   pseudo.performAction(`前往·${target}`, prompt, submitMode.value === 'direct');

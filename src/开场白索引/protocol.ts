@@ -13,12 +13,16 @@ export interface GreetingIndexOpenOptions {
   query?: string;
 }
 
+export type GreetingIndexSource = 'local' | 'cdn';
+
 export interface GreetingIndexGlobalApi {
   version: number;
+  source?: GreetingIndexSource;
   open: (options?: GreetingIndexOpenOptions) => Promise<void> | void;
   close: () => void;
   toggle: (options?: GreetingIndexOpenOptions) => Promise<void> | void;
   isOpen: () => boolean;
+  dispose?: () => void;
 }
 
 export type GreetingIndexMessage =

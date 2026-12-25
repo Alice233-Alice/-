@@ -91,8 +91,19 @@
           <div class="identity-block">
             <div class="identity-heading">
               <h2>{{ selectedName }}</h2>
-              <span class="realm-text" :style="{ '--realm-color': getRealmColor(selectedCompanion.等级) }">
-              {{ selectedCompanion.境界描述 }}
+              <span
+                class="realm-text"
+                :style="{
+                  '--realm-color': selectedCompanionMortal?.isMortal
+                    ? selectedCompanionMortal.realmTone
+                    : getRealmColor(selectedCompanion.等级),
+                }"
+              >
+                {{
+                  selectedCompanionMortal?.isMortal
+                    ? selectedCompanionMortal.companionRealmLabel
+                    : selectedCompanion.境界描述
+                }}
               </span>
             </div>
           <p class="current-mood">{{ selectedCompanion.关系上下文.当前情绪 || '心湖未起波澜' }}</p>
@@ -119,7 +130,14 @@
                 type="button"
                 class="talk-btn"
                 :disabled="interactionDisabled"
-                :title="interactionStatus || (target.channel === 'present' ? '开始当面交谈' : '向她传讯')"
+                :title="
+                  interactionStatus ||
+                  (target.channel === 'present'
+                    ? '开始当面交谈'
+                    : usesMortalCorrespondence
+                      ? '向她传书'
+                      : '向她传讯')
+                "
                 @click="startDialogue(target)"
               >
                 <span>{{ getDialogueButtonLabel(target) }}</span>
@@ -209,13 +227,13 @@
             <p v-if="selectedCompanion.修炼状态.瓶颈原因">{{ selectedCompanion.修炼状态.瓶颈原因 }}</p>
             <p v-if="selectedCompanion.修炼状态.根基描述">{{ selectedCompanion.修炼状态.根基描述 }}</p>
               <p v-if="selectedCompanion.积累已足">
-                积累已足，可择机破境<span v-if="selectedCompanion.盈余修为 > 0"
-                  >；盈余 {{ selectedCompanion.盈余修为 }}</span
+                {{ selectedCompanionMortal?.isMortal ? '火候已足，可择机冲关' : '积累已足，可择机破境'
+                }}<span v-if="selectedCompanion.盈余修为 > 0">；盈余 {{ selectedCompanion.盈余修为 }}</span
                 >。
               </p>
             </div>
             <dl class="cultivation-grid">
-              <div v-for="stat in companionStats" :key="stat.label" class="cultivation-stat">
+              <div v-for="stat in companionStats" :key="stat.field" class="cultivation-stat">
                 <dt>{{ stat.label }}</dt>
                 <dd>
                   <strong>{{ stat.title }}</strong>
@@ -224,11 +242,11 @@
               </div>
             </dl>
             <div class="skill-record">
-              <h3>神通</h3>
+              <h3>{{ selectedCompanionMortal?.isMortal ? '武学绝技' : '神通' }}</h3>
               <div v-if="skillNames.length" class="skill-tags">
                 <span v-for="skill in skillNames" :key="skill">{{ skill }}</span>
               </div>
-              <p v-else>尚无已记录神通</p>
+              <p v-else>{{ selectedCompanionMortal?.isMortal ? '尚无已记录武学' : '尚无已记录神通' }}</p>
             </div>
           </section>
 
@@ -341,6 +359,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { splitParenText } from '../action-text';
 import { focusStageElement } from '../affairs';
 import { canonicalizeCompanionName, resolveCompanionPortrait } from '../character-assets';
+import { resolveMortalMartialProfile } from '../mortal-profile';
 import { describeRealmByLevel, getRealmColor, type SchemaType } from '../schema';
 import { useDataStore, usePseudoLayerStore } from '../store';
 import type { DialogueTarget } from '../store';
@@ -355,11 +374,6 @@ const selectedName = ref('');
 const activeLedger = ref<'companions' | 'npcs'>('companions');
 const activeSubTab = ref<'heart' | 'cultivation' | 'chronicle'>('heart');
 const portraitDialog = ref<HTMLDialogElement | null>(null);
-const subTabs = [
-  { id: 'heart', label: '心迹' },
-  { id: 'cultivation', label: '道基' },
-  { id: 'chronicle', label: '纪事' },
-] as const;
 const uploadStates = ref<Record<string, { 正面: boolean; 背面: boolean }>>({});
 
 const portraitSides = [
@@ -393,11 +407,37 @@ const npcEntries = computed(() =>
   Object.entries(store.NPC图鉴).map(([name, npc]) => ({
     name,
     level: npc.等级,
-    sect: npc.所在宗门.trim() || '散修',
+    sect: npc.所在宗门.trim() || (npc.等级 <= 0 ? '江湖散人' : '散修'),
     note: npc.备注.trim(),
   })),
 );
 const selectedCompanion = computed<SchemaType['红颜'][string] | null>(() => getCompanion(selectedName.value));
+const selectedCompanionMortal = computed(() =>
+  selectedCompanion.value
+    ? resolveMortalMartialProfile({
+        ...selectedCompanion.value,
+        根基描述: selectedCompanion.value.修炼状态.根基描述,
+      })
+    : null,
+);
+const usesMortalCorrespondence = computed(
+  () => store.本尊.等级 <= 0 || Boolean(selectedCompanionMortal.value?.isMortal),
+);
+const subTabs = computed(
+  () =>
+    [
+      { id: 'heart', label: '心迹' },
+      {
+        id: 'cultivation',
+        label: selectedCompanionMortal.value?.isMortal
+          ? selectedCompanionMortal.value.isMartial
+            ? '武道'
+            : '根骨'
+          : '道基',
+      },
+      { id: 'chronicle', label: '纪事' },
+    ] as const,
+);
 const selectedPortrait = computed(() => getPortrait(selectedName.value));
 const selectedFavor = computed(() => Math.max(0, selectedCompanion.value?.好感度 ?? 0));
 const selectedFavorStage = computed(
@@ -429,16 +469,23 @@ const skillNames = computed(() => {
   return Object.entries(skills).map(([name, skill]) => skill.名称 || name);
 });
 
-const companionStats = computed(() =>
-  (
+const companionStats = computed(() => {
+  const mortal = selectedCompanionMortal.value;
+  const isMortal = Boolean(mortal?.isMortal);
+  const isMartial = Boolean(mortal?.isMartial);
+  return (
     [
-    ['灵根', '未知'],
-    ['体质', '未知'],
-    ['功法', '无'],
-    ['本命兵器', '无'],
+      ['灵根', isMortal ? '先天禀赋' : '灵根', '未知'],
+      ['体质', isMortal ? (isMartial ? '武骨体魄' : '体魄') : '体质', '未知'],
+      ['功法', isMortal ? (isMartial ? '主修武学' : '习练法门') : '功法', '无'],
+      ['本命兵器', isMortal ? '随身兵刃' : '本命兵器', '无'],
     ] as const
-  ).map(([label, fallback]) => ({ label, ...splitParenText(selectedCompanion.value?.[label] ?? '', fallback) })),
-);
+  ).map(([field, label, fallback]) => ({
+    field,
+    label,
+    ...splitParenText(selectedCompanion.value?.[field] ?? '', fallback),
+  }));
+});
 
 const interactionDisabled = computed(
   () => pseudo.isGenerating || (!pseudo.isDetachedMode && !pseudo.isStoryHistoryLatest),
@@ -500,14 +547,15 @@ watch(
 );
 
 function onSubTabKeydown(event: KeyboardEvent, index: number): void {
+  const tabs = subTabs.value;
   let next: number;
-  if (event.key === 'ArrowRight') next = (index + 1) % subTabs.length;
-  else if (event.key === 'ArrowLeft') next = (index + subTabs.length - 1) % subTabs.length;
+  if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+  else if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
   else if (event.key === 'Home') next = 0;
-  else if (event.key === 'End') next = subTabs.length - 1;
+  else if (event.key === 'End') next = tabs.length - 1;
   else return;
   event.preventDefault();
-  activeSubTab.value = subTabs[next].id;
+  activeSubTab.value = tabs[next].id;
   const buttons = (event.currentTarget as HTMLElement).parentElement?.querySelectorAll<HTMLButtonElement>(
     '[role="tab"]',
   );
@@ -549,10 +597,15 @@ function startDialogue(target: DialogueTarget): void {
 }
 
 function getDialogueButtonLabel(target: DialogueTarget): string {
+  const mortalMail = usesMortalCorrespondence.value;
   if (dialogueTargets.value.length > 1) {
-    return target.channel === 'present' ? `与${target.targetName}交谈` : `传讯给${target.targetName}`;
+    return target.channel === 'present'
+      ? `与${target.targetName}交谈`
+      : mortalMail
+        ? `寄信给${target.targetName}`
+        : `传讯给${target.targetName}`;
   }
-  return target.channel === 'present' ? '此刻在场 · 与她交谈' : '传讯联络';
+  return target.channel === 'present' ? '此刻在场 · 与她交谈' : mortalMail ? '传书联络' : '传讯联络';
 }
 
 function isCustomCompanion(name: string): boolean {
@@ -1111,9 +1164,12 @@ button:focus-visible,
 }
 .skill-record {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
+  grid-template-columns: minmax(36px, auto) minmax(0, 1fr);
   align-items: baseline;
   gap: 8px;
+}
+.skill-record h3 {
+  white-space: nowrap;
 }
 .skill-tags {
   display: flex;

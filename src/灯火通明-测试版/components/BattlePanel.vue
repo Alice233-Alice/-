@@ -3,9 +3,9 @@
     <header class="battle-header trib-surface">
       <div class="phase-mark"><i class="fa-solid fa-khanda"></i></div>
       <div class="phase-copy">
-        <span class="eyebrow">道争进行中</span>
+        <span class="eyebrow">{{ isMortal ? '交锋进行中' : '道争进行中' }}</span>
         <strong>{{ combatState.阶段 }}</strong>
-        <span>{{ combatState.战局.最近转折 || '气机交锁，胜负仍悬。' }}</span>
+        <span>{{ combatState.战局.最近转折 || (isMortal ? '兵刃相向，胜负仍悬。' : '气机交锁，胜负仍悬。') }}</span>
         <div class="battle-quick-actions">
           <button type="button" class="tactical-btn is-primary" :disabled="!canAct" @click="draftPressAdvantage">
             <i class="fa-solid fa-khanda"></i> 抢攻破绽
@@ -26,7 +26,7 @@
 
     <section class="momentum-card trib-surface">
       <div class="section-heading">
-        <span><i class="fa-solid fa-scale-balanced"></i> 道势</span>
+        <span><i class="fa-solid fa-scale-balanced"></i> {{ isMortal ? '战势' : '道势' }}</span>
         <b :class="`momentum-${momentumIndex}`">{{ combatState.战局.态势 }}</b>
       </div>
       <div class="momentum-track" role="img" :aria-label="`当前战局态势：${combatState.战局.态势}`">
@@ -160,6 +160,7 @@ const pseudo = usePseudoLayerStore();
 const combatState = computed(() => store.本尊.战斗状态);
 const currentEnemies = computed(() => store.本尊.当前敌人);
 const playerLevel = computed(() => store.本尊.等级);
+const isMortal = computed(() => playerLevel.value <= 0);
 const canAct = computed(() => !pseudo.isGenerating && (pseudo.isDetachedMode || pseudo.isStoryHistoryLatest));
 
 const momentumSteps = ['敌方压制', '敌方占先', '相持', '我方占先', '我方压制'] as const;
@@ -168,19 +169,19 @@ const enemyEntries = computed(() => Object.entries(currentEnemies.value));
 const activeEnemyCount = computed(() => enemyEntries.value.filter(([, enemy]) => isEnemyActive(enemy)).length);
 const burdenItems = computed(() => [
   {
-    label: '真元',
+    label: isMortal.value ? '内息' : '真元',
     value: combatState.value.负荷.真元,
     icon: 'fa-solid fa-fire-flame-curved',
     tone: getBurdenTone(combatState.value.负荷.真元),
   },
   {
-    label: '神识',
+    label: isMortal.value ? '心神' : '神识',
     value: combatState.value.负荷.神识,
     icon: 'fa-solid fa-eye',
     tone: getBurdenTone(combatState.value.负荷.神识),
   },
   {
-    label: '肉身',
+    label: isMortal.value ? '体魄' : '肉身',
     value: combatState.value.负荷.肉身,
     icon: 'fa-solid fa-heart-pulse',
     tone: getBurdenTone(combatState.value.负荷.肉身),
@@ -193,6 +194,15 @@ const revealedMethods = computed(() => [
 
 function draftPressAdvantage() {
   const opening = combatState.value.战局.战机[0];
+  if (isMortal.value) {
+    pseudo.performAction(
+      '抢攻破绽',
+      opening
+        ? `抓住「${opening}」的契机果断抢身出招，力求一举压制敌方守势。`
+        : '提聚内息劲力寻隙骤然出手，逼出对手底牌并抢占场上先机。',
+    );
+    return;
+  }
   pseudo.performAction(
     '抢攻破绽',
     opening
@@ -203,6 +213,15 @@ function draftPressAdvantage() {
 
 function draftSteadyDefense() {
   const crisis = combatState.value.战局.危机[0];
+  if (isMortal.value) {
+    pseudo.performAction(
+      '稳守寻机',
+      crisis
+        ? `针对「${crisis}」先行稳住步法架势与呼吸，步步为营观察敌方破绽。`
+        : '收束攻势稳住步法架势与呼吸，暗蓄劲力细察对手招式虚实。',
+    );
+    return;
+  }
   pseudo.performAction(
     '稳守寻机',
     crisis
@@ -212,7 +231,12 @@ function draftSteadyDefense() {
 }
 
 function draftRetreat() {
-  pseudo.performAction('借势脱身', '卖个虚招震开气机纠缠，借周遭地势掩护果断抽身远遁，不作无谓缠斗。');
+  pseudo.performAction(
+    '借势脱身',
+    isMortal.value
+      ? '卖个虚招格开兵刃纠缠，借周遭地势掩护果断抽身退走，不作无谓缠斗。'
+      : '卖个虚招震开气机纠缠，借周遭地势掩护果断抽身远遁，不作无谓缠斗。',
+  );
 }
 </script>
 

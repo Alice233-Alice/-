@@ -1,8 +1,12 @@
 <template>
-  <div class="panel cultivation-panel" :class="{ 'archive-visible': archiveOpen }" :style="panelStyle">
+  <div
+    class="panel cultivation-panel"
+    :class="{ 'archive-visible': archiveOpen, 'is-mortal': mortalProfile.isMortal }"
+    :style="panelStyle"
+  >
     <div class="cultivation-shell">
       <header class="identity-masthead">
-        <div class="identity-eyebrow"><span></span>本尊道基<span></span></div>
+        <div class="identity-eyebrow"><span></span>{{ mortalProfile.eyebrow }}<span></span></div>
         <div class="identity-name-row">
           <span aria-hidden="true"></span>
           <h2>{{ store.本尊.身份.姓名 }}</h2>
@@ -12,7 +16,7 @@
             :class="{ 'has-entry': hasArchive }"
             aria-haspopup="dialog"
             :aria-expanded="archiveOpen"
-            title="查看并编辑本尊档案"
+            :title="archiveTriggerTitle"
             @click="openArchive"
           >
             <i class="fa-solid fa-book-open"></i>
@@ -27,7 +31,7 @@
         </p>
       </header>
 
-      <section class="sanctum-grid" aria-label="修炼根基总览">
+      <section class="sanctum-grid" :aria-label="isMortal ? '凡躯根基总览' : '修炼根基总览'">
         <div class="foundation-column foundation-left">
           <div v-for="item in leftFoundation" :key="item.label" class="foundation-item">
             <div class="foundation-icon"><i :class="item.icon"></i></div>
@@ -45,24 +49,24 @@
           <div
             class="realm-orbit"
             role="progressbar"
-            aria-label="当前修为进度"
+            :aria-label="isMortal ? '当前气血火候进度' : '当前修为进度'"
             aria-valuemin="0"
             :aria-valuemax="store.本尊.突破阈值"
             :aria-valuenow="Math.min(store.本尊.修为, store.本尊.突破阈值)"
-            :aria-valuetext="`修为 ${store.本尊.修为}，所需积累 ${store.本尊.突破阈值}，盈余 ${store.本尊.盈余修为}`"
+            :aria-valuetext="`积累 ${store.本尊.修为}，所需 ${store.本尊.突破阈值}，盈余 ${store.本尊.盈余修为}`"
           >
             <div class="orbit-mark orbit-mark-top"></div>
             <div class="orbit-mark orbit-mark-bottom"></div>
             <div class="realm-disc">
-              <i class="fa-solid fa-yin-yang realm-emblem"></i>
-              <span class="realm-caption">当前境界</span>
-              <strong>{{ store.本尊.境界描述 }}</strong>
-              <span class="realm-percent">{{ displayProgress }}</span>
+              <i class="realm-emblem" :class="realmEmblemIcon"></i>
+              <span class="realm-caption">{{ mortalProfile.discCaption }}</span>
+              <strong>{{ discTitle }}</strong>
+              <span class="realm-percent">{{ discPercentText }}</span>
             </div>
           </div>
           <div class="status-seal">
             <span class="status-dot"></span>
-            {{ store.本尊.状态 }}
+            {{ statusSealLabel }}
           </div>
         </div>
 
@@ -80,11 +84,11 @@
         </div>
       </section>
 
-      <section class="progress-belt" aria-label="周天积累">
+      <section class="progress-belt" :aria-label="progressHeadingLabel">
         <div class="progress-heading">
           <div class="progress-title-group">
-            <i class="fa-solid fa-wind"></i>
-            <span>周天积累</span>
+            <i :class="isMortal ? 'fa-solid fa-fire-flame-curved' : 'fa-solid fa-wind'"></i>
+            <span>{{ progressHeadingLabel }}</span>
             <strong>
               {{ formatZhNumber(store.本尊.修为) }} <small>/ {{ formatZhNumber(store.本尊.突破阈值) }}</small>
             </strong>
@@ -108,7 +112,7 @@
               :title="meditateActionTitle"
               @click="draftMeditate"
             >
-              <i class="fa-solid fa-yin-yang"></i>
+              <i :class="isMortal ? 'fa-solid fa-fire-flame-curved' : 'fa-solid fa-yin-yang'"></i>
               <span>{{ meditateActionLabel }}</span>
             </button>
           </div>
@@ -118,18 +122,20 @@
           <span v-for="marker in 4" :key="marker" :style="{ left: `${marker * 20}%` }"></span>
         </div>
         <div class="progress-foot">
-          <span>灵机循行，周天不息</span>
+          <span>{{ progressFootMotto }}</span>
           <span v-if="remainingCultivation > 0">距圆满尚需 {{ formatZhNumber(remainingCultivation) }}</span>
-          <span v-else-if="store.本尊.盈余修为 > 0">积累已足 · 盈余 {{ formatZhNumber(store.本尊.盈余修为) }}</span>
-          <span v-else-if="store.本尊.积累已足">积累已足，可择机破境</span>
-          <span v-else>气机已臻圆满</span>
+          <span v-else-if="store.本尊.盈余修为 > 0">
+            {{ isMortal ? '火候已足' : '积累已足' }} · 盈余 {{ formatZhNumber(store.本尊.盈余修为) }}
+          </span>
+          <span v-else-if="store.本尊.积累已足">{{ isMortal ? '火候已足，可择机冲关' : '积累已足，可择机破境' }}</span>
+          <span v-else>{{ isMortal ? '气血已臻圆满' : '气机已臻圆满' }}</span>
         </div>
       </section>
 
-      <section v-if="pathNotes.length" class="path-notes" aria-label="当前修炼要点">
+      <section v-if="pathNotes.length" class="path-notes" :aria-label="pathNotesHeading">
         <div class="path-heading">
           <i class="fa-solid fa-compass"></i>
-          <span>道途记</span>
+          <span>{{ pathNotesHeading }}</span>
         </div>
         <div class="path-note-list">
           <div v-for="note in pathNotes" :key="note.label" class="path-note">
@@ -151,7 +157,7 @@
         <section class="archive-dialog" role="dialog" aria-modal="true" aria-labelledby="protagonist-archive-title">
           <header class="archive-header">
             <div class="archive-heading">
-              <span><i class="fa-solid fa-feather-pointed"></i> 本尊命籍</span>
+              <span><i class="fa-solid fa-feather-pointed"></i> {{ archiveBadgeLabel }}</span>
               <h3 id="protagonist-archive-title">{{ store.本尊.身份.姓名 }} · 个人档案</h3>
             </div>
             <button
@@ -198,6 +204,7 @@ import type { CSSProperties } from 'vue';
 import { computed, nextTick, ref } from 'vue';
 
 import { formatZhNumber, splitParenText } from '../action-text';
+import { resolveMortalMartialProfile } from '../mortal-profile';
 import { getRealmColor, getRootColor, getSpiritStoneTotal } from '../schema';
 import { useDataStore, usePseudoLayerStore } from '../store';
 
@@ -225,13 +232,64 @@ const archiveContent = computed(() => store.本尊._档案);
 const hasArchive = computed(() => archiveContent.value.trim().length > 0);
 const archiveDirty = computed(() => archiveDraft.value.replace(/\r\n?/g, '\n').trim() !== archiveContent.value);
 
-const realmColor = computed(() => getRealmColor(store.本尊.等级));
-const rootColor = computed(() => getRootColor(store.本尊.灵根));
+const mortalProfile = computed(() =>
+  resolveMortalMartialProfile({
+    ...store.本尊,
+    根基描述: store.本尊.修炼状态.根基描述,
+  }),
+);
+const isMortal = computed(() => mortalProfile.value.isMortal);
+const isMartial = computed(() => mortalProfile.value.isMartial);
+
+const archiveBadgeLabel = computed(() => {
+  if (!isMortal.value) return '本尊命籍';
+  return isMartial.value ? '江湖命籍' : '生平命籍';
+});
+const archiveTriggerTitle = computed(() => `查看并编辑${archiveBadgeLabel.value}`);
+
+const realmColor = computed(() =>
+  mortalProfile.value.isMortal && mortalProfile.value.realmTone
+    ? mortalProfile.value.realmTone
+    : getRealmColor(store.本尊.等级),
+);
+const rootColor = computed(() =>
+  mortalProfile.value.isMortal && mortalProfile.value.mortalRootTone
+    ? mortalProfile.value.mortalRootTone
+    : getRootColor(store.本尊.灵根),
+);
 const progressValue = computed(() => {
   const parsed = Number.parseFloat(store.本尊.进度);
   return Number.isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : 0;
 });
 const displayProgress = computed(() => `${progressValue.value.toFixed(1)}%`);
+const discTitle = computed(() =>
+  mortalProfile.value.isMortal ? mortalProfile.value.discTitle : store.本尊.境界描述,
+);
+const discPercentText = computed(() =>
+  mortalProfile.value.discSubTag
+    ? `${mortalProfile.value.discSubTag} · ${displayProgress.value}`
+    : displayProgress.value,
+);
+const realmEmblemIcon = computed(() => {
+  if (!isMortal.value) return 'fa-solid fa-yin-yang';
+  return isMartial.value ? 'fa-solid fa-khanda' : 'fa-solid fa-feather-pointed';
+});
+const statusSealLabel = computed(() => {
+  const raw = store.本尊.状态;
+  if (!isMortal.value) return raw;
+  if (raw === '修炼中') return isMartial.value ? '习武中' : '修身中';
+  if (raw === '突破中') return '冲关中';
+  return raw;
+});
+const progressHeadingLabel = computed(() => {
+  if (!isMortal.value) return '周天积累';
+  return isMartial.value ? '气血火候' : '体魄磨砺';
+});
+const progressFootMotto = computed(() => (isMortal.value ? '筋骨百炼，气血如炉' : '灵机循行，周天不息'));
+const pathNotesHeading = computed(() => {
+  if (!isMortal.value) return '道途记';
+  return isMartial.value ? '武道记' : '行止记';
+});
 const remainingCultivation = computed(() => Math.max(0, store.本尊.突破阈值 - store.本尊.修为));
 const canBreakthrough = computed(() => Boolean(store.本尊.积累已足 || remainingCultivation.value <= 0));
 
@@ -249,6 +307,31 @@ const leftFoundation = computed<FoundationItem[]>(() => {
   const root = splitParenText(store.本尊.灵根);
   const body = splitParenText(store.本尊.体质);
   const art = splitParenText(store.本尊.功法);
+  if (isMortal.value) {
+    return [
+      {
+        label: '先天禀赋',
+        title: root.title,
+        detail: root.detail,
+        icon: mortalProfile.value.hasLatentSpiritRoot
+          ? 'fa-solid fa-seedling'
+          : 'fa-solid fa-fire-flame-simple',
+        toneClass: 'root-tone',
+      },
+      {
+        label: isMartial.value ? '武骨体魄' : '体魄',
+        title: body.title,
+        detail: body.detail,
+        icon: 'fa-solid fa-person-rays',
+      },
+      {
+        label: isMartial.value ? '主修武学' : '习练法门',
+        title: art.title,
+        detail: art.detail,
+        icon: 'fa-solid fa-scroll',
+      },
+    ];
+  }
   return [
     {
       label: '灵根',
@@ -277,7 +360,7 @@ const rightFoundation = computed<FoundationItem[]>(() => {
   const lifespan = splitParenText(store.本尊.寿元状态);
   return [
     {
-      label: '本命兵器',
+      label: isMortal.value ? '随身兵刃' : '本命兵器',
       title: weapon.title,
       detail: weapon.detail,
       icon: 'fa-solid fa-khanda',
@@ -290,7 +373,7 @@ const rightFoundation = computed<FoundationItem[]>(() => {
       toneClass: 'gold-tone',
     },
     {
-      label: '寿元',
+      label: isMortal.value ? '年岁寿数' : '寿元',
       title: lifespan.title,
       detail: lifespan.detail,
       icon: 'fa-solid fa-hourglass-half',
@@ -298,16 +381,21 @@ const rightFoundation = computed<FoundationItem[]>(() => {
   ];
 });
 
-const isMortal = computed(() => store.本尊.等级 === 0);
 const meditateActionLabel = computed(() => (isMortal.value ? '锤炼气血' : '吐纳修持'));
-const breakthroughActionLabel = computed(() => (isMortal.value ? '叩问仙门' : '尝试破境'));
+const breakthroughActionLabel = computed(() => {
+  if (!isMortal.value) return '尝试破境';
+  return mortalProfile.value.hasLatentSpiritRoot ? '叩问仙门' : '勘破武关';
+});
 const meditateActionTitle = computed(() => {
   const target = pseudo.isDetachedMode ? '酒馆输入框' : '底部行动栏';
   return isMortal.value ? `将锤炼气血意图填入${target}` : `将吐纳修持意图填入${target}`;
 });
 const breakthroughActionTitle = computed(() => {
   const target = pseudo.isDetachedMode ? '酒馆输入框' : '底部行动栏';
-  return isMortal.value ? `将叩问仙门意图填入${target}` : `将破境意图填入${target}`;
+  if (!isMortal.value) return `将破境意图填入${target}`;
+  return mortalProfile.value.hasLatentSpiritRoot
+    ? `将叩问仙门意图填入${target}`
+    : `将勘破武关意图填入${target}`;
 });
 
 function draftMeditate(): void {
@@ -327,6 +415,14 @@ function draftMeditate(): void {
 }
 
 function draftBreakthrough(): void {
+  if (isMortal.value && !mortalProfile.value.hasLatentSpiritRoot) {
+    const target = mortalProfile.value.nextMartialGate || '下一重武道关隘';
+    pseudo.performAction(
+      '勘破武关',
+      `眼下气血充盈、筋骨已臻圆满，收敛心神、沉腰敛息，催动周身劲力一鼓作气冲击「${target}」武道关隘。`,
+    );
+    return;
+  }
   if (isMortal.value) {
     const target = store.本尊.修炼状态.突破目标 || '练气初期';
     pseudo.performAction(
@@ -345,20 +441,27 @@ function draftBreakthrough(): void {
 const pathNotes = computed<PathNote[]>(() => {
   const cultivation = store.本尊.修炼状态;
   const notes: PathNote[] = [];
+  const mortal = isMortal.value;
 
-  if (cultivation.突破目标) notes.push({ label: '破境所向', value: cultivation.突破目标 });
-  if (cultivation.方式) notes.push({ label: '行功之法', value: cultivation.方式 });
-  if (cultivation.地点) notes.push({ label: '修行所在', value: cultivation.地点 });
+  if (cultivation.突破目标) {
+    const targetValue =
+      mortal && !mortalProfile.value.hasLatentSpiritRoot && cultivation.突破目标 === '练气初期'
+        ? mortalProfile.value.nextMartialGate
+        : cultivation.突破目标;
+    notes.push({ label: mortal ? '冲关所向' : '破境所向', value: targetValue });
+  }
+  if (cultivation.方式) notes.push({ label: mortal ? '调息路数' : '行功之法', value: cultivation.方式 });
+  if (cultivation.地点) notes.push({ label: mortal ? '落脚所在' : '修行所在', value: cultivation.地点 });
   if (cultivation.计划年数 > 0 || cultivation.已修炼年数 > 0) {
     notes.push({
-      label: '修行岁月',
-      value: `已修 ${formatZhNumber(cultivation.已修炼年数)} 年${cultivation.计划年数 > 0 ? `，计划 ${formatZhNumber(cultivation.计划年数)} 年` : ''}`,
+      label: mortal ? '习练岁月' : '修行岁月',
+      value: `${mortal ? '已练' : '已修'} ${formatZhNumber(cultivation.已修炼年数)} 年${cultivation.计划年数 > 0 ? `，计划 ${formatZhNumber(cultivation.计划年数)} 年` : ''}`,
     });
   }
-  if (cultivation.瓶颈原因) notes.push({ label: '瓶颈所在', value: cultivation.瓶颈原因 });
-  if (cultivation.根基描述) notes.push({ label: '根基调养', value: cultivation.根基描述 });
-  if (cultivation.上次结果 !== '无') notes.push({ label: '上次问道', value: cultivation.上次结果 });
-  if (cultivation.最近突破.依据) notes.push({ label: '破境纪要', value: cultivation.最近突破.依据 });
+  if (cultivation.瓶颈原因) notes.push({ label: mortal ? '关隘掣肘' : '瓶颈所在', value: cultivation.瓶颈原因 });
+  if (cultivation.根基描述) notes.push({ label: mortal ? '筋骨调养' : '根基调养', value: cultivation.根基描述 });
+  if (cultivation.上次结果 !== '无') notes.push({ label: mortal ? '上次冲关' : '上次问道', value: cultivation.上次结果 });
+  if (cultivation.最近突破.依据) notes.push({ label: mortal ? '破关纪要' : '破境纪要', value: cultivation.最近突破.依据 });
 
   return notes;
 });
@@ -421,6 +524,59 @@ async function saveArchive(): Promise<void> {
   border-top: 1px solid color-mix(in srgb, var(--line-strong) 34%, transparent);
   border-bottom: 1px solid color-mix(in srgb, var(--line-strong) 24%, transparent);
   opacity: 0.42;
+}
+
+.cultivation-panel.is-mortal::before {
+  border-color: color-mix(in srgb, var(--realm-tone) 22%, transparent);
+  box-shadow:
+    0 0 0 70px color-mix(in srgb, var(--line-subtle) 16%, transparent),
+    0 0 0 150px color-mix(in srgb, var(--gold) 6%, transparent);
+}
+
+.cultivation-panel.is-mortal::after {
+  border-top-color: color-mix(in srgb, var(--gold) 28%, var(--line-strong));
+  border-bottom-color: color-mix(in srgb, var(--realm-tone) 22%, var(--line-strong));
+}
+
+.cultivation-panel.is-mortal .archive-trigger.has-entry b {
+  background: var(--gold);
+  box-shadow: 0 0 7px var(--gold);
+}
+
+.cultivation-panel.is-mortal .foundation-icon {
+  color: color-mix(in srgb, var(--realm-tone) 68%, var(--gold));
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--realm-tone) 15%, transparent), transparent 68%),
+    color-mix(in srgb, var(--surface-raised) 78%, transparent);
+  box-shadow: inset 0 0 12px color-mix(in srgb, var(--realm-tone) 10%, transparent);
+}
+
+.cultivation-panel.is-mortal .realm-orbit::after {
+  border-color: color-mix(in srgb, var(--gold) 22%, transparent);
+}
+
+.cultivation-panel.is-mortal .status-dot {
+  background: var(--realm-tone);
+  box-shadow: 0 0 8px var(--realm-tone);
+}
+
+.cultivation-panel.is-mortal .progress-title-group i {
+  color: var(--gold);
+}
+
+.cultivation-panel.is-mortal .cultivation-action-btn:not(.is-breakthrough) {
+  border-color: color-mix(in srgb, var(--realm-tone) 46%, var(--line-subtle));
+  color: color-mix(in srgb, var(--realm-tone) 64%, var(--gold));
+  background: color-mix(in srgb, var(--realm-tone) 12%, var(--surface-inset));
+}
+
+.cultivation-panel.is-mortal .progress-fill {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--realm-tone) 78%, #7a5233),
+    var(--realm-tone),
+    var(--gold)
+  );
 }
 
 .cultivation-shell {

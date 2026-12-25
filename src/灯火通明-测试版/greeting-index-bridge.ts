@@ -9,6 +9,13 @@ import {
   type GreetingIndexOpenOptions,
 } from '../开场白索引/protocol';
 
+const LOCAL_GREETING_SCRIPT_NAME = `${GREETING_INDEX_SCRIPT_NAME}-实时更新`;
+const LOCAL_GREETING_SCRIPT_NAMES = new Set([GREETING_INDEX_SCRIPT_NAME, LOCAL_GREETING_SCRIPT_NAME]);
+const LOCAL_GREETING_SCRIPT_CONTENT_PATTERN =
+  /dist\/(?:开场白索引|%E5%BC%80%E5%9C%BA%E7%99%BD%E7%B4%A2%E5%BC%95)\/index\.js/i;
+const LOCAL_READY_TIMEOUT_MS = 4500;
+const LOCAL_READY_POLL_MS = 50;
+
 function getReadyGlobalApi(): GreetingIndexGlobalApi | null {
   try {
     const candidate = (window.parent as unknown as Record<string, unknown>)?.[GREETING_INDEX_GLOBAL_KEY] as
@@ -34,16 +41,17 @@ async function isLocalPreviewAvailable(): Promise<boolean> {
   }
 }
 
-function enableMatchingScriptInTree(
-  scope: 'global' | 'character',
-  preferLocalDev: boolean,
-): boolean {
+function isLocalGreetingIndexScriptNode(node: Script): boolean {
+  if (LOCAL_GREETING_SCRIPT_NAMES.has(node.name)) return true;
+  return LOCAL_GREETING_SCRIPT_CONTENT_PATTERN.test(node.content ?? '');
+}
+
+function enableOrCreateLocalScriptInGlobalTree(): void {
   let activated = false;
-  updateScriptTreesWith(trees => {
-    return trees.map(node => {
-      if (node.type === 'script' && node.name === GREETING_INDEX_SCRIPT_NAME) {
-        const isLocalContent = /127\.0\.0\.1|localhost/i.test(node.content ?? '');
-        if (preferLocalDev && scope === 'global' && isLocalContent && !activated) {
+  updateScriptTreesWith(
+    trees => {
+      const updated = trees.map(node => {
+        if (!activated && node.type === 'script' && isLocalGreetingIndexScriptNode(node)) {
           activated = true;
           return {
             ...node,
@@ -51,31 +59,96 @@ function enableMatchingScriptInTree(
             content: GREETING_INDEX_DEV_IMPORT,
           };
         }
-        if (!preferLocalDev && scope === 'character' && !activated) {
+        if (!activated && node.type === 'folder' && node.enabled && Array.isArray(node.scripts)) {
+          const nextScripts = node.scripts.map(child => {
+            if (!activated && isLocalGreetingIndexScriptNode(child)) {
+              activated = true;
+              return {
+                ...child,
+                enabled: true,
+                content: GREETING_INDEX_DEV_IMPORT,
+              };
+            }
+            return child;
+          });
+          if (activated) {
+            return {
+              ...node,
+              scripts: nextScripts,
+            };
+          }
+        }
+        return node;
+      });
+
+      if (activated) {
+        return updated;
+      }
+
+      return [
+        ...updated,
+        {
+          type: 'script',
+          enabled: true,
+          name: LOCAL_GREETING_SCRIPT_NAME,
+          id: crypto.randomUUID(),
+          content: GREETING_INDEX_DEV_IMPORT,
+          info: '本地实时预览：独立红颜画卷与开场白选定脚本',
+          button: { enabled: true, buttons: [{ name: GREETING_INDEX_SCRIPT_NAME, visible: true }] },
+          data: {},
+          export_with: { data: true, button: true },
+        },
+      ];
+    },
+    { type: 'global' },
+  );
+}
+
+function enableMatchingCharacterScript(): boolean {
+  let activated = false;
+  updateScriptTreesWith(
+    trees => {
+      return trees.map(node => {
+        if (!activated && node.type === 'script' && node.name === GREETING_INDEX_SCRIPT_NAME) {
           activated = true;
           return { ...node, enabled: true };
         }
-      }
-      return node;
-    });
-  }, { type: scope });
+        return node;
+      });
+    },
+    { type: 'character' },
+  );
   return activated;
 }
 
-async function ensureGreetingIndexScriptRunning(): Promise<boolean> {
-  if (getReadyGlobalApi()) return true;
-
-  const localDev = await isLocalPreviewAvailable();
-  let enabled = false;
-
-  if (localDev) {
-    enabled = enableMatchingScriptInTree('global', true);
+async function waitForLocalGreetingApi(timeoutMs = LOCAL_READY_TIMEOUT_MS): Promise<GreetingIndexGlobalApi | null> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() <= deadline) {
+    const api = getReadyGlobalApi();
+    if (api?.source === 'local') {
+      return api;
+    }
+    await new Promise(resolve => window.setTimeout(resolve, LOCAL_READY_POLL_MS));
   }
+  const finalApi = getReadyGlobalApi();
+  return finalApi?.source === 'local' ? finalApi : null;
+}
+
+async function ensureLocalGreetingIndexScriptRunning(): Promise<GreetingIndexGlobalApi | null> {
+  const existing = getReadyGlobalApi();
+  if (existing?.source === 'local') return existing;
+
+  enableOrCreateLocalScriptInGlobalTree();
+  return waitForLocalGreetingApi();
+}
+
+async function ensureRemoteGreetingIndexScriptRunning(): Promise<GreetingIndexGlobalApi | null> {
+  const existing = getReadyGlobalApi();
+  if (existing) return existing;
+
+  const enabled = enableMatchingCharacterScript();
   if (!enabled) {
-    enabled = enableMatchingScriptInTree('character', false);
-  }
-  if (!enabled) {
-    // 若角色卡与全局均无此脚本条目，则在角色卡脚本中自动补充
+    // 若角色卡中无此脚本条目，则在角色卡脚本中自动补充线上入口
     updateScriptTreesWith(
       trees => [
         ...trees,
@@ -84,7 +157,7 @@ async function ensureGreetingIndexScriptRunning(): Promise<boolean> {
           enabled: true,
           name: GREETING_INDEX_SCRIPT_NAME,
           id: crypto.randomUUID(),
-          content: localDev ? GREETING_INDEX_DEV_IMPORT : GREETING_INDEX_CDN_IMPORT,
+          content: GREETING_INDEX_CDN_IMPORT,
           info: '独立红颜画卷与开场白选定脚本',
           button: { enabled: true, buttons: [{ name: GREETING_INDEX_SCRIPT_NAME, visible: true }] },
           data: {},
@@ -98,24 +171,39 @@ async function ensureGreetingIndexScriptRunning(): Promise<boolean> {
   try {
     await Promise.race([
       waitGlobalInitialized(GREETING_INDEX_GLOBAL_KEY),
-      new Promise((_, reject) => window.setTimeout(() => reject(new Error('timeout')), 4500)),
+      new Promise((_, reject) => window.setTimeout(() => reject(new Error('timeout')), LOCAL_READY_TIMEOUT_MS)),
     ]);
   } catch {
     // 继续检查全局对象是否已挂载
   }
-  return getReadyGlobalApi() !== null;
+  return getReadyGlobalApi();
 }
 
 export async function openStandaloneGreetingIndex(options?: GreetingIndexOpenOptions): Promise<void> {
   const existing = getReadyGlobalApi();
+  if (existing?.source === 'local') {
+    await existing.open(options);
+    return;
+  }
+
+  const localDev = await isLocalPreviewAvailable();
+  if (localDev) {
+    const localApi = await ensureLocalGreetingIndexScriptRunning();
+    if (localApi) {
+      await localApi.open(options);
+      return;
+    }
+    toastr.warning('正在加载本地预览「开场白索引」脚本，请稍候再试或检查全局脚本启用状态。');
+    return;
+  }
+
   if (existing) {
     await existing.open(options);
     return;
   }
 
-  const ready = await ensureGreetingIndexScriptRunning();
-  const api = getReadyGlobalApi();
-  if (ready && api) {
+  const api = await ensureRemoteGreetingIndexScriptRunning();
+  if (api) {
     await api.open(options);
     return;
   }

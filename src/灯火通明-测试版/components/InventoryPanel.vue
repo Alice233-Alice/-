@@ -115,13 +115,14 @@ const store = useDataStore();
 const themeStore = useThemeStore();
 const affairs = useAffairsStore();
 const themeStyle = computed(() => resolveThemeRarityStyle(themeStore.currentThemeId));
+const isMortal = computed(() => store.本尊.等级 <= 0);
 const stoneRates = [...SPIRIT_STONE_GRADES].reverse().map(grade => ({
   grade,
   count: SPIRIT_STONE_WEIGHTS.极品灵石 / SPIRIT_STONE_WEIGHTS[grade],
 }));
 const stoneRateText = stoneRates.map(rate => `${formatZhNumber(rate.count)} ${rate.grade}`).join(' = ');
 
-function resolveItemIcon(name: string, category: 'treasure' | 'ring' | 'misc'): string {
+function resolveItemIcon(name: string, category: 'treasure' | 'ring' | 'misc', mortal: boolean): string {
   if (/符|箓|咒/u.test(name)) return 'fa-solid fa-scroll';
   if (/丹|药|液|露|散|膏|酒|茶|果|髓/u.test(name)) return 'fa-solid fa-flask';
   if (/图|卷|简|册|书|经|谱|诀|贴/u.test(name)) return 'fa-solid fa-map';
@@ -130,7 +131,7 @@ function resolveItemIcon(name: string, category: 'treasure' | 'ring' | 'misc'): 
   if (/杖|木|竹|枝|藤|叶|花|莲|松|草/u.test(name)) return 'fa-solid fa-seedling';
   if (/镜|珠|玉|石|晶|佩|环|镯|簪/u.test(name)) return 'fa-solid fa-gem';
   if (/钟|鼎|炉|塔|瓶|壶|钵|匣|盒/u.test(name)) return 'fa-solid fa-gopuram';
-  if (category === 'treasure') return 'fa-solid fa-wand-sparkles';
+  if (category === 'treasure') return mortal ? 'fa-solid fa-shield-halved' : 'fa-solid fa-wand-sparkles';
   if (category === 'misc') return 'fa-solid fa-feather-pointed';
   return 'fa-solid fa-dice-d6';
 }
@@ -138,6 +139,7 @@ function resolveItemIcon(name: string, category: 'treasure' | 'ring' | 'misc'): 
 function extractSectionItems(
   record: SchemaType['本尊']['背包'],
   category: 'treasure' | 'ring' | 'misc',
+  mortal: boolean,
 ): ParsedInventoryItem[] {
   return Object.entries(record)
     .filter(([key]) => Boolean(key.trim()))
@@ -152,22 +154,35 @@ function extractSectionItems(
         description,
         rankLabel: rankRaw || '凡',
         count,
-        tier: resolveRarityTier(rankRaw, { fallbackTier: category === 'treasure' ? 'mystic' : 'mortal' }),
-        icon: resolveItemIcon(name, category),
+        tier: resolveRarityTier(rankRaw, { fallbackTier: !mortal && category === 'treasure' ? 'mystic' : 'mortal' }),
+        icon: resolveItemIcon(name, category, mortal),
       };
     });
 }
 
-const sections = computed(() => [
-  { key: 'treasure', title: '法宝', icon: 'fa-solid fa-gem', items: extractSectionItems(store.本尊.法宝, 'treasure') },
-  { key: 'ring', title: '储物戒', icon: 'fa-solid fa-ring', items: extractSectionItems(store.本尊.背包, 'ring') },
-  {
-    key: 'misc',
-    title: '杂物袋',
-    icon: 'fa-solid fa-bag-shopping',
-    items: extractSectionItems(store.本尊.杂物袋, 'misc'),
-  },
-]);
+const sections = computed(() => {
+  const mortal = isMortal.value;
+  return [
+    {
+      key: 'treasure',
+      title: mortal ? '随身兵甲' : '法宝',
+      icon: mortal ? 'fa-solid fa-khanda' : 'fa-solid fa-gem',
+      items: extractSectionItems(store.本尊.法宝, 'treasure', mortal),
+    },
+    {
+      key: 'ring',
+      title: mortal ? '贴身行囊' : '储物戒',
+      icon: mortal ? 'fa-solid fa-box-open' : 'fa-solid fa-ring',
+      items: extractSectionItems(store.本尊.背包, 'ring', mortal),
+    },
+    {
+      key: 'misc',
+      title: '杂物袋',
+      icon: 'fa-solid fa-bag-shopping',
+      items: extractSectionItems(store.本尊.杂物袋, 'misc', mortal),
+    },
+  ];
+});
 watch(
   () => affairs.navigation,
   async target => {

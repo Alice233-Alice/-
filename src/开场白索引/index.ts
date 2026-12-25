@@ -6,6 +6,7 @@ import {
   GREETING_INDEX_SCRIPT_NAME,
   isGreetingIndexMessage,
   type GreetingIndexGlobalApi,
+  type GreetingIndexSource,
 } from './protocol';
 import { useGreetingIndexStore } from './store';
 
@@ -13,6 +14,68 @@ const HOST_IFRAME_ID = 'dhl-greeting-index-host';
 const NATIVE_FLOOR0_TRIGGER_ID = 'dhl-native-floor0-greeting-btn';
 const BUTTON_RETRY_INTERVAL_MS = 1500;
 const BUTTON_RETRY_MAX_ATTEMPTS = 12;
+const LOCAL_HOST_PATTERN = /https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\//i;
+const GREETING_INDEX_PATH_PATTERN = /(?:开场白索引|%E5%BC%80%E5%9C%BA%E7%99%BD%E7%B4%A2%E5%BC%95)/i;
+const LOCAL_GREETING_IMPORT_PATTERN =
+  /import\s*(?:\(\s*|(?:[^'"]+\s+from\s+)?)['"]https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/[^'"]*(?:开场白索引|%E5%BC%80%E5%9C%BA%E7%99%BD%E7%B4%A2%E5%BC%95)[^'"]*['"]/i;
+
+function isLocalGreetingScriptUrl(raw: string | null | undefined): boolean {
+  if (!raw) return false;
+  let text = raw;
+  try {
+    text = `${raw}\n${decodeURIComponent(raw)}`;
+  } catch {
+    // ignore malformed URI sequences
+  }
+  return LOCAL_HOST_PATTERN.test(text) && GREETING_INDEX_PATH_PATTERN.test(text);
+}
+
+function detectGreetingIndexSource(): GreetingIndexSource {
+  try {
+    const currentScript = document.currentScript as HTMLScriptElement | null;
+    if (currentScript && (isLocalGreetingScriptUrl(currentScript.src) || LOCAL_GREETING_IMPORT_PATTERN.test(currentScript.textContent ?? ''))) {
+      return 'local';
+    }
+  } catch {
+    // ignore document.currentScript read failure
+  }
+
+  try {
+    const scripts = Array.from(document.scripts ?? []);
+    for (const script of scripts) {
+      if (isLocalGreetingScriptUrl(script.src)) {
+        return 'local';
+      }
+      if (LOCAL_GREETING_IMPORT_PATTERN.test(script.textContent ?? '')) {
+        return 'local';
+      }
+    }
+  } catch {
+    // ignore document.scripts read failure
+  }
+
+  try {
+    const resources = performance.getEntriesByType?.('resource') ?? [];
+    for (const entry of resources) {
+      if (isLocalGreetingScriptUrl(entry.name)) {
+        return 'local';
+      }
+    }
+  } catch {
+    // ignore performance API read failure
+  }
+
+  try {
+    const stack = new Error().stack ?? '';
+    if (isLocalGreetingScriptUrl(stack)) {
+      return 'local';
+    }
+  } catch {
+    // ignore stack inspection failure
+  }
+
+  return 'cdn';
+}
 
 function resolveFontAwesomeHrefs(): string[] {
   const urls = new Set<string>();
@@ -107,6 +170,22 @@ $(() => {
   errorCatched(() => {
     const parentWin = window.parent;
     const parentDoc = parentWin.document;
+    const parentRecord = parentWin as unknown as Record<string, unknown>;
+    const source = detectGreetingIndexSource();
+    const isLocal = source === 'local';
+    const existingApi = parentRecord[GREETING_INDEX_GLOBAL_KEY] as Partial<GreetingIndexGlobalApi> | undefined;
+
+    if (!isLocal && existingApi?.source === 'local') {
+      console.info('[开场白索引] 检测到本地预览实例已就绪，线上实例让位退出');
+      return;
+    }
+
+    try {
+      existingApi?.dispose?.();
+    } catch (error) {
+      console.warn('[开场白索引] 释放旧实例失败', error);
+    }
+
     const originalRequestAnimationFrame = window.requestAnimationFrame;
     const originalCancelAnimationFrame = window.cancelAnimationFrame;
 
@@ -116,6 +195,7 @@ $(() => {
     window.cancelAnimationFrame = parentWin.cancelAnimationFrame.bind(parentWin);
 
     parentDoc.getElementById(HOST_IFRAME_ID)?.remove();
+    parentDoc.getElementById(NATIVE_FLOOR0_TRIGGER_ID)?.remove();
 
     const pinia = createPinia();
     const app = createApp(App).use(pinia);
@@ -144,10 +224,12 @@ $(() => {
 
     let stopStyleSync: (() => void) | null = null;
     let mounted = false;
+    let disposed = false;
     let hideTimer: number | null = null;
+    let nativeTriggerBtn: HTMLButtonElement | null = null;
 
     hostIframe.addEventListener('load', () => {
-      if (mounted || !hostIframe.contentDocument) return;
+      if (disposed || mounted || !hostIframe.contentDocument) return;
       mounted = true;
       stopStyleSync = syncStylesToTargetHead(hostIframe.contentDocument.head);
       const mountRoot = hostIframe.contentDocument.getElementById('app') ?? hostIframe.contentDocument.body;
@@ -159,6 +241,7 @@ $(() => {
     const stopVisibilityWatch = watch(
       () => store.visible,
       visible => {
+        if (disposed) return;
         if (hideTimer !== null) {
           window.clearTimeout(hideTimer);
           hideTimer = null;
@@ -166,11 +249,13 @@ $(() => {
         if (visible) {
           hostIframe.style.display = 'block';
           hostIframe.style.pointerEvents = 'auto';
-          window.setTimeout(() => hostIframe.contentWindow?.focus(), 20);
+          window.setTimeout(() => {
+            if (!disposed) hostIframe.contentWindow?.focus();
+          }, 20);
         } else {
           hostIframe.style.pointerEvents = 'none';
           hideTimer = window.setTimeout(() => {
-            if (!store.visible) {
+            if (!disposed && !store.visible) {
               hostIframe.style.display = 'none';
             }
           }, 200);
@@ -179,19 +264,8 @@ $(() => {
       { immediate: true },
     );
 
-    const api: GreetingIndexGlobalApi = {
-      version: 2,
-      open: options => store.open(options),
-      close: () => store.close(),
-      toggle: options => store.toggle(options),
-      isOpen: () => store.visible,
-    };
-
-    initializeGlobal(GREETING_INDEX_GLOBAL_KEY, api);
-    (parentWin as unknown as Record<string, unknown>)[GREETING_INDEX_GLOBAL_KEY] = api;
-
     const onParentMessage = (event: MessageEvent<unknown>) => {
-      if (!isGreetingIndexMessage(event.data)) return;
+      if (disposed || !isGreetingIndexMessage(event.data)) return;
       if (event.data.type === 'open') {
         void store.open(event.data.options);
       } else if (event.data.type === 'close') {
@@ -202,6 +276,7 @@ $(() => {
     };
 
     const onParentStorage = (event: StorageEvent) => {
+      if (disposed) return;
       if (!event.key || event.key.includes('theme') || event.key.includes('preferences')) {
         store.syncTheme();
       }
@@ -215,6 +290,7 @@ $(() => {
 
     // 当第 0 层为纯文本引导页（尚未挂载伪同层舞台）时，在原生第 0 层顶部嵌入快捷展卷按钮
     const syncNativeFloorZeroTrigger = () => {
+      if (disposed) return;
       try {
         const existing = parentDoc.getElementById(NATIVE_FLOOR0_TRIGGER_ID);
         const isPseudoActive = parentDoc.body.classList.contains('dhl-pseudo-stage-root-active');
@@ -227,6 +303,7 @@ $(() => {
 
         if (isPseudoActive || lastId !== 0 || !mes0Text || !hasGreetings) {
           existing?.remove();
+          nativeTriggerBtn = null;
           return;
         }
         if (existing && mes0Text.parentElement?.contains(existing)) return;
@@ -256,6 +333,7 @@ $(() => {
           void store.open();
         });
         mes0Text.parentElement?.insertBefore(btn, mes0Text);
+        nativeTriggerBtn = btn;
       } catch {
         // ignore DOM sync errors
       }
@@ -267,11 +345,12 @@ $(() => {
     const eventStops: Array<() => void> = [];
     eventStops.push(
       eventOn(getButtonEvent(GREETING_INDEX_SCRIPT_NAME), () => {
-        void store.open();
+        if (!disposed) void store.open();
       }).stop,
     );
     eventStops.push(
       eventOn(tavern_events.CHAT_CHANGED, () => {
+        if (disposed) return;
         ensureButtonVisible();
         void store.refreshCatalog(true);
         window.setTimeout(syncNativeFloorZeroTrigger, 120);
@@ -279,45 +358,86 @@ $(() => {
     );
     eventStops.push(
       eventOn(tavern_events.MESSAGE_SWIPED, () => {
+        if (disposed) return;
         store.refreshRuntime();
         window.setTimeout(syncNativeFloorZeroTrigger, 80);
       }).stop,
     );
     eventStops.push(
       eventOn(tavern_events.MESSAGE_DELETED, () => {
+        if (disposed) return;
         store.refreshRuntime();
         window.setTimeout(syncNativeFloorZeroTrigger, 80);
       }).stop,
     );
     eventStops.push(
       eventOn(tavern_events.MESSAGE_RECEIVED, () => {
+        if (disposed) return;
         store.refreshRuntime();
         window.setTimeout(syncNativeFloorZeroTrigger, 80);
       }).stop,
     );
 
-    $(window).on('pagehide', () => {
+    const dispose = () => {
+      if (disposed) return;
+      disposed = true;
       window.clearInterval(retryTimer);
       window.clearInterval(nativeTriggerTimer);
-      if (hideTimer !== null) window.clearTimeout(hideTimer);
+      if (hideTimer !== null) {
+        window.clearTimeout(hideTimer);
+        hideTimer = null;
+      }
       stopVisibilityWatch();
       stopStyleSync?.();
-      eventStops.forEach(stop => stop());
+      stopStyleSync = null;
+      eventStops.forEach(stop => {
+        try {
+          stop();
+        } catch {
+          // ignore event stop failure
+        }
+      });
+      eventStops.length = 0;
       parentWin.removeEventListener('message', onParentMessage);
       parentWin.removeEventListener('storage', onParentStorage);
-      if ((parentWin as unknown as Record<string, unknown>)[GREETING_INDEX_GLOBAL_KEY] === api) {
-        delete (parentWin as unknown as Record<string, unknown>)[GREETING_INDEX_GLOBAL_KEY];
+      if (parentRecord[GREETING_INDEX_GLOBAL_KEY] === api) {
+        delete parentRecord[GREETING_INDEX_GLOBAL_KEY];
       }
       if (mounted) {
+        mounted = false;
         app.unmount();
       }
-      parentDoc.getElementById(NATIVE_FLOOR0_TRIGGER_ID)?.remove();
+      if (nativeTriggerBtn) {
+        nativeTriggerBtn.remove();
+        nativeTriggerBtn = null;
+      } else {
+        parentDoc.getElementById(NATIVE_FLOOR0_TRIGGER_ID)?.remove();
+      }
       hostIframe.remove();
       URL.revokeObjectURL(hostBlobUrl);
       window.requestAnimationFrame = originalRequestAnimationFrame;
       window.cancelAnimationFrame = originalCancelAnimationFrame;
-    });
+    };
 
-    console.info('[开场白索引] 独立红颜画卷选定器已就绪');
+    const api: GreetingIndexGlobalApi = {
+      version: 3,
+      source,
+      open: options => store.open(options),
+      close: () => store.close(),
+      toggle: options => store.toggle(options),
+      isOpen: () => store.visible,
+      dispose,
+    };
+
+    try {
+      initializeGlobal(GREETING_INDEX_GLOBAL_KEY, api);
+    } catch {
+      // ignore re-initialization errors when replacing an existing global instance
+    }
+    parentRecord[GREETING_INDEX_GLOBAL_KEY] = api;
+
+    $(window).on('pagehide', dispose);
+
+    console.info(`[开场白索引] 独立红颜画卷选定器已就绪 (${source})`);
   })();
 });

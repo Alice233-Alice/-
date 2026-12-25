@@ -3,7 +3,7 @@
     <div class="peace-shell">
       <header class="peace-masthead">
         <div class="masthead-eyebrow">
-          <span></span>{{ isInRecovery ? '劫后观身 · 调理余波' : '灵台观照 · 气机命盘' }}<span></span>
+          <span></span>{{ mastheadEyebrow }}<span></span>
         </div>
       </header>
 
@@ -37,8 +37,8 @@
                 :title="pseudo.isDetachedMode ? '将调息意图填入酒馆输入框' : '将调息意图填入底部行动栏'"
                 @click="draftRecoveryOrMeditate"
               >
-                <i :class="isInRecovery ? 'fa-solid fa-hand-holding-medical' : 'fa-solid fa-yin-yang'"></i>
-                <span>{{ isInRecovery ? '疗伤调息' : '静坐调息' }}</span>
+                <i :class="recoveryActionIcon"></i>
+                <span>{{ recoveryActionLabel }}</span>
               </button>
               <button
                 type="button"
@@ -48,7 +48,7 @@
                 @click="draftSenseOmen"
               >
                 <i class="fa-solid fa-compass"></i>
-                <span>{{ activeEnemies.length ? '戒备暗敌' : '探查气机' }}</span>
+                <span>{{ senseActionLabel }}</span>
               </button>
               <button
                 v-if="canSenseBreakthrough"
@@ -57,14 +57,14 @@
                 :disabled="!canAct"
                 @click="draftSenseTribulation"
               >
-                <i class="fa-solid fa-bolt"></i>
-                <span>感应劫契</span>
+                <i :class="breakthroughActionIcon"></i>
+                <span>{{ breakthroughActionLabel }}</span>
               </button>
             </div>
           </div>
         </div>
 
-        <aside class="omen-telemetry" aria-label="天地气数与险情">
+        <aside class="omen-telemetry" :aria-label="isMortal ? '周遭险情与武道进境' : '天地气数与险情'">
           <div class="telemetry-row">
             <span class="telemetry-label"><i class="fa-solid fa-location-dot"></i> 此刻地界</span>
             <div class="telemetry-val">
@@ -73,13 +73,19 @@
             </div>
           </div>
           <div class="telemetry-row">
-            <span class="telemetry-label"><i class="fa-solid fa-bolt-lightning"></i> 劫数感应</span>
+            <span class="telemetry-label">
+              <i :class="showMortalSituation ? 'fa-solid fa-wind' : 'fa-solid fa-bolt-lightning'"></i>
+              {{ showMortalSituation ? '处境风声' : '劫数感应' }}
+            </span>
             <div class="telemetry-val">
               <strong>{{ tribulationOmenText }}</strong>
             </div>
           </div>
           <div class="telemetry-row">
-            <span class="telemetry-label"><i class="fa-solid fa-circle-nodes"></i> 道基进境</span>
+            <span class="telemetry-label">
+              <i :class="isMortal ? 'fa-solid fa-fire-flame-curved' : 'fa-solid fa-circle-nodes'"></i>
+              {{ progressionLabel }}
+            </span>
             <div class="telemetry-val">
               <strong>{{ realmLabel }}</strong>
               <small>{{ progressLabel }}</small>
@@ -91,7 +97,7 @@
       <!-- 三元气机印鉴 -->
       <section class="burden-section">
         <div class="section-heading">
-          <span class="heading-title"><i class="fa-solid fa-wave-square"></i> 三元观照</span>
+          <span class="heading-title"><i class="fa-solid fa-wave-square"></i> {{ isMortal ? '体魄观照' : '三元观照' }}</span>
           <span class="heading-rule" aria-hidden="true"></span>
           <small class="heading-summary">{{ vitalsSummaryText }}</small>
         </div>
@@ -184,15 +190,30 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { resolveMortalMartialProfile } from '../mortal-profile';
 import { useDataStore, usePseudoLayerStore } from '../store';
 import { getBurdenSegments, getBurdenStatusLabel, getBurdenTone, isEnemyActive, resolveCombatStageMode } from './combat-utils';
 
 const store = useDataStore();
 const pseudo = usePseudoLayerStore();
+const mortalProfile = computed(() =>
+  resolveMortalMartialProfile({
+    ...store.本尊,
+    根基描述: store.本尊.修炼状态.根基描述,
+  }),
+);
+const isMortal = computed(() => mortalProfile.value.isMortal);
 const combatState = computed(() => store.本尊.战斗状态);
 const currentEnemies = computed(() => store.本尊.当前敌人);
 const tribulationState = computed(() => store.本尊.渡劫状态);
 const isInRecovery = computed(() => resolveCombatStageMode(store.本尊).isInRecovery);
+
+const mastheadEyebrow = computed(() => {
+  if (isMortal.value) {
+    return isInRecovery.value ? '战后调息 · 检视伤情' : '气血观照 · 身手状态';
+  }
+  return isInRecovery.value ? '劫后观身 · 调理余波' : '灵台观照 · 气机命盘';
+});
 
 const canAct = computed(() => !pseudo.isGenerating && (pseudo.isDetachedMode || pseudo.isStoryHistoryLatest));
 const currentRegion = computed(() => (store.本尊.行踪.当前区域 || '未知地界').trim());
@@ -206,18 +227,21 @@ const dangerTierText = computed(() => {
   if (dangerScore.value >= 75) return '凶险绝地';
   if (dangerScore.value >= 50) return '暗藏杀机';
   if (dangerScore.value >= 28) return '偶有风波';
-  return '气机安稳';
+  return isMortal.value ? '四下安稳' : '气机安稳';
 });
-const realmLabel = computed(() => (store.本尊.境界描述 || '凡胎').trim());
-const progressLabel = computed(() => `周天 ${store.本尊.进度 || '0%'}`);
+const progressionLabel = computed(() => {
+  if (!isMortal.value) return '道基进境';
+  return mortalProfile.value.isMartial ? '武道进境' : '身手状态';
+});
+const realmLabel = computed(() => {
+  if (isMortal.value) return mortalProfile.value.discTitle || '凡人';
+  return (store.本尊.境界描述 || '凡胎').trim();
+});
+const progressLabel = computed(() =>
+  isMortal.value ? `火候 ${store.本尊.进度 || '0%'}` : `周天 ${store.本尊.进度 || '0%'}`,
+);
 const tribulationCooldown = computed(() => Math.max(0, tribulationState.value.渡劫冷却));
 const canSenseBreakthrough = computed(() => Boolean(store.本尊.积累已足));
-const tribulationOmenText = computed(() => {
-  if (tribulationState.value.上次渡劫结果 === '失败') return '劫伤未愈 · 宜固本培元';
-  if (tribulationCooldown.value > 0) return '余威未散 · 尚需静养';
-  if (canSenseBreakthrough.value) return '修为臻满 · 破境劫契将动';
-  return '天机清朗 · 劫云未聚';
-});
 
 const battleResult = computed(() => combatState.value.最近战果);
 const showBattleResult = computed(
@@ -229,38 +253,99 @@ const showBattleResult = computed(
       Boolean(battleResult.value.达成.trim())),
 );
 const showTribulationResult = computed(() => tribulationState.value.上次渡劫结果 !== '无');
+const showMortalSituation = computed(
+  () => isMortal.value && !showTribulationResult.value && tribulationCooldown.value === 0,
+);
 const activeEnemies = computed(() =>
   Object.entries(currentEnemies.value).filter(([, enemy]) => isEnemyActive(enemy)),
 );
+const tribulationOmenText = computed(() => {
+  if (showMortalSituation.value) {
+    if (activeEnemies.value.length > 0) return '暗敌环伺 · 宜敛迹戒备';
+    if (dangerScore.value >= 50) return '风声吃紧 · 留心追索';
+    if (isInRecovery.value) return '伤损未平 · 宜觅地休整';
+    return '风声暂缓 · 可养精蓄锐';
+  }
+  if (tribulationState.value.上次渡劫结果 === '失败') return '劫伤未愈 · 宜固本培元';
+  if (tribulationCooldown.value > 0) return '余威未散 · 尚需静养';
+  if (canSenseBreakthrough.value) return '修为臻满 · 破境劫契将动';
+  return '天机清朗 · 劫云未聚';
+});
+
+const recoveryActionLabel = computed(() => {
+  if (isInRecovery.value) return '疗伤调息';
+  return isMortal.value ? '调息养气' : '静坐调息';
+});
+const recoveryActionIcon = computed(() => {
+  if (isInRecovery.value) return 'fa-solid fa-hand-holding-medical';
+  return isMortal.value ? 'fa-solid fa-fire-flame-curved' : 'fa-solid fa-yin-yang';
+});
+const senseActionLabel = computed(() => {
+  if (activeEnemies.value.length > 0) return '戒备暗敌';
+  return isMortal.value ? '察看四下' : '探查气机';
+});
+const breakthroughActionLabel = computed(() => {
+  if (!isMortal.value) return '感应劫契';
+  return mortalProfile.value.hasLatentSpiritRoot ? '感应仙缘' : '揣摩武关';
+});
+const breakthroughActionIcon = computed(() => {
+  if (!isMortal.value) return 'fa-solid fa-bolt';
+  return mortalProfile.value.hasLatentSpiritRoot ? 'fa-solid fa-star' : 'fa-solid fa-fire-flame-curved';
+});
+
 const burdenTones = computed(() => ({
   真元: getBurdenTone(combatState.value.负荷.真元),
   神识: getBurdenTone(combatState.value.负荷.神识),
   肉身: getBurdenTone(combatState.value.负荷.肉身),
 }));
 const burdenItems = computed(() => {
-  const specs = [
-    {
-      label: '真元',
-      domain: '气海周天',
-      value: combatState.value.负荷.真元 || '充盈',
-      icon: 'fa-solid fa-fire-flame-curved',
-      tone: burdenTones.value.真元,
-    },
-    {
-      label: '神识',
-      domain: '灵台紫府',
-      value: combatState.value.负荷.神识 || '澄明',
-      icon: 'fa-solid fa-eye',
-      tone: burdenTones.value.神识,
-    },
-    {
-      label: '肉身',
-      domain: '道躯百骸',
-      value: combatState.value.负荷.肉身 || '无恙',
-      icon: 'fa-solid fa-heart-pulse',
-      tone: burdenTones.value.肉身,
-    },
-  ];
+  const specs = isMortal.value
+    ? [
+        {
+          label: '内息',
+          domain: '气血经脉',
+          value: combatState.value.负荷.真元 || '充盈',
+          icon: 'fa-solid fa-fire-flame-curved',
+          tone: burdenTones.value.真元,
+        },
+        {
+          label: '心神',
+          domain: '耳目心力',
+          value: combatState.value.负荷.神识 || '澄明',
+          icon: 'fa-solid fa-eye',
+          tone: burdenTones.value.神识,
+        },
+        {
+          label: '体魄',
+          domain: '筋骨皮肉',
+          value: combatState.value.负荷.肉身 || '无恙',
+          icon: 'fa-solid fa-heart-pulse',
+          tone: burdenTones.value.肉身,
+        },
+      ]
+    : [
+        {
+          label: '真元',
+          domain: '气海周天',
+          value: combatState.value.负荷.真元 || '充盈',
+          icon: 'fa-solid fa-fire-flame-curved',
+          tone: burdenTones.value.真元,
+        },
+        {
+          label: '神识',
+          domain: '灵台紫府',
+          value: combatState.value.负荷.神识 || '澄明',
+          icon: 'fa-solid fa-eye',
+          tone: burdenTones.value.神识,
+        },
+        {
+          label: '肉身',
+          domain: '道躯百骸',
+          value: combatState.value.负荷.肉身 || '无恙',
+          icon: 'fa-solid fa-heart-pulse',
+          tone: burdenTones.value.肉身,
+        },
+      ];
   return specs.map(item => ({
     ...item,
     segments: getBurdenSegments(item.tone),
@@ -270,6 +355,12 @@ const burdenItems = computed(() => {
 
 const vitalsSummaryText = computed(() => {
   const tones = Object.values(burdenTones.value);
+  if (isMortal.value) {
+    if (tones.includes('critical')) return '伤势沉重 · 亟需护住生机';
+    if (tones.includes('strained')) return '气血震荡 · 宜静心调养筋骨';
+    if (tones.includes('steady')) return '略有耗损 · 歇息调息可复';
+    return '气血充沛 · 筋骨心神无碍';
+  }
   if (tones.includes('critical')) return '本源受损 · 亟需护持命脉';
   if (tones.includes('strained')) return '气机震荡 · 宜静心调养';
   if (tones.includes('steady')) return '略有损耗 · 吐纳可复';
@@ -280,15 +371,15 @@ const title = computed(() => {
   const burden = combatState.value.负荷;
   if (burdenTones.value.肉身 === 'critical') return '命悬一线';
   if (burdenTones.value.肉身 === 'strained') return burden.肉身 === '重创' ? '肉身重创' : '肉身受损';
-  if (burdenTones.value.神识 === 'critical') return '识海受创';
-  if (burdenTones.value.真元 === 'critical') return '真元枯竭';
+  if (burdenTones.value.神识 === 'critical') return isMortal.value ? '心神俱疲' : '识海受创';
+  if (burdenTones.value.真元 === 'critical') return isMortal.value ? '内息枯竭' : '真元枯竭';
   if (showBattleResult.value) {
     const titles = {
       胜: '此战已定',
       负: '败而得生',
       脱身: '已脱杀局',
       议和: '干戈暂止',
-      中止: '道争中止',
+      中止: isMortal.value ? '交锋中止' : '道争中止',
       无: '天下太平',
     } as const;
     return titles[battleResult.value.结果];
@@ -300,9 +391,13 @@ const title = computed(() => {
 const subtitle = computed(() => {
   if (showBattleResult.value && battleResult.value.达成) return battleResult.value.达成;
   if (burdenTones.value.肉身 !== 'clear') return '伤势未复，不宜再争一时锋芒。';
-  if (burdenTones.value.神识 !== 'clear') return '识海尚有余震，宜静守灵台。';
-  if (burdenTones.value.真元 !== 'clear') return '气海未满，先行吐纳调息。';
-  return '此刻无风无浪，正是修行良机。';
+  if (burdenTones.value.神识 !== 'clear') {
+    return isMortal.value ? '心神尚有余疲，宜闭目定神休养。' : '识海尚有余震，宜静守灵台。';
+  }
+  if (burdenTones.value.真元 !== 'clear') {
+    return isMortal.value ? '内息尚有亏耗，先行吐纳调匀呼吸。' : '气海未满，先行吐纳调息。';
+  }
+  return isMortal.value ? '此刻风平浪静，正好调养气血、揣摩身手。' : '此刻无风无浪，正是修行良机。';
 });
 
 const stateTone = computed(() => {
@@ -311,18 +406,37 @@ const stateTone = computed(() => {
   if (isInRecovery.value) return 'recovery';
   return 'peace';
 });
-const stateIcon = computed(() =>
-  stateTone.value === 'critical'
-    ? 'fa-solid fa-heart-crack'
-    : stateTone.value === 'recovery'
-      ? 'fa-solid fa-hand-holding-medical'
-      : 'fa-solid fa-yin-yang',
-);
-const stateBannerTag = computed(() =>
-  stateTone.value === 'critical' ? '命脉示警' : isInRecovery.value ? '余波调养' : '道心澄明',
-);
+const stateIcon = computed(() => {
+  if (stateTone.value === 'critical') return 'fa-solid fa-heart-crack';
+  if (stateTone.value === 'recovery') return 'fa-solid fa-hand-holding-medical';
+  if (isMortal.value) {
+    return mortalProfile.value.isMartial ? 'fa-solid fa-khanda' : 'fa-solid fa-fire-flame-curved';
+  }
+  return 'fa-solid fa-yin-yang';
+});
+const stateBannerTag = computed(() => {
+  if (isMortal.value) {
+    return stateTone.value === 'critical' ? '伤重示警' : isInRecovery.value ? '伤后调养' : '气血充沛';
+  }
+  return stateTone.value === 'critical' ? '命脉示警' : isInRecovery.value ? '余波调养' : '道心澄明';
+});
 
 const advice = computed(() => {
+  if (isMortal.value) {
+    if (burdenTones.value.肉身 === 'critical')
+      return '先保住性命，再论得失；止血敷药、寻人照应或暂避风头皆优先于继续动武。';
+    if (burdenTones.value.肉身 === 'strained')
+      return '静养筋骨并细查暗伤，强行运劲发力只会令旧伤崩裂、后患更深。';
+    if (burdenTones.value.肉身 === 'steady') return '辅以金疮汤药活血化瘀，待气血平复后再继续涉险。';
+    if (burdenTones.value.神识 === 'critical' || burdenTones.value.神识 === 'strained')
+      return '收敛心神、闭目歇息，眼下精力透支，切忌硬闯险地或与人周旋斗狠。';
+    if (burdenTones.value.真元 === 'critical' || burdenTones.value.真元 === 'strained')
+      return '先调匀内息、进食补气再行赶路；汤药补品只能助益回气，不能抹去强撑留下的暗损。';
+    if (battleResult.value.后患.length) return `此战未尽之事：${battleResult.value.后患[0]}`;
+    return mortalProfile.value.isMartial
+      ? '可站桩吐纳温养气血、复盘招式得失，或为接下来的行程早作打算。'
+      : '可稍作歇息养足精神、打听周遭消息，为接下来的行程早作打算。';
+  }
   if (burdenTones.value.肉身 === 'critical')
     return '先保命脉，再论得失；疗伤、求援或寻找安全之地皆优先于继续斗法。';
   if (burdenTones.value.肉身 === 'strained')
@@ -337,11 +451,29 @@ const advice = computed(() => {
 });
 
 function draftRecoveryOrMeditate() {
-  const art =
-    store.本尊.功法
-      .split(/[（(]/)[0]
-      ?.replace(/^[《「\s]+|[》」\s]+$/gu, '')
-      ?.trim() || '本门心法';
+  const rawArt = store.本尊.功法
+    .split(/[（(]/)[0]
+    ?.replace(/^[《「\s]+|[》」\s]+$/gu, '')
+    ?.trim();
+  const validArt = rawArt && rawArt !== '无' && rawArt !== '未知' ? rawArt : '';
+
+  if (isMortal.value) {
+    if (isInRecovery.value) {
+      const recoveryMethod = validArt ? `依《${validArt}》调匀呼吸、活血化瘀` : '缓缓吐纳调息、活血化瘀';
+      pseudo.performAction(
+        '疗伤调息',
+        `在${currentRegion.value}寻一处僻静稳妥之地收敛心神，${recoveryMethod}，缓缓平复内息与伤势损耗。`,
+      );
+      return;
+    }
+    pseudo.performAction(
+      '调息养气',
+      `趁眼下风平浪静，于${currentRegion.value}扎稳架势调匀呼吸，温养气血与筋骨精力。`,
+    );
+    return;
+  }
+
+  const art = validArt || '本门心法';
   if (isInRecovery.value) {
     pseudo.performAction(
       '疗伤调息',
@@ -360,7 +492,16 @@ function draftSenseOmen() {
     const names = activeEnemies.value.map(([n]) => n).join('、');
     pseudo.performAction(
       '戒备暗敌',
-      `暗自收敛自身气息，将神识悄然铺开，留心提防${names}的动向与周遭可能潜藏的杀机。`,
+      isMortal.value
+        ? `屏息敛声隐住身形，借耳目听风辨位，留心提防${names}的动向与周遭可能潜藏的暗袭。`
+        : `暗自收敛自身气息，将神识悄然铺开，留心提防${names}的动向与周遭可能潜藏的杀机。`,
+    );
+    return;
+  }
+  if (isMortal.value) {
+    pseudo.performAction(
+      '察看四下',
+      `放缓脚步凝神观察，借目力耳力细察${currentRegion.value}周遭的地形退路、行人踪迹与暗藏动静。`,
     );
     return;
   }
@@ -371,6 +512,21 @@ function draftSenseOmen() {
 }
 
 function draftSenseTribulation() {
+  if (isMortal.value) {
+    if (mortalProfile.value.hasLatentSpiritRoot) {
+      pseudo.performAction(
+        '感应仙缘',
+        '体内气机已近饱满，静心体察先天灵根与周遭天地微息，留心推演踏入仙途的契机与所需准备。',
+      );
+      return;
+    }
+    const gate = mortalProfile.value.nextMartialGate || '下一武道关隘';
+    pseudo.performAction(
+      '揣摩武关',
+      `气血火候已近圆满，静心体察筋骨经脉与呼吸节奏，细细推演冲击「${gate}」的发力关窍与稳妥准备。`,
+    );
+    return;
+  }
   const target = store.本尊.修炼状态.突破目标 || '下一境界';
   pseudo.performAction(
     '感应劫契',

@@ -137,6 +137,7 @@ import starrailGlassArt from './assets/starrail-glass-aurora.svg?url';
 import velvetOperaArt from './assets/velvet-opera-rose.svg?url';
 import { resolveMapAnchor } from '../灯火阑珊/map-system';
 import { openStandaloneGreetingIndex } from './greeting-index-bridge';
+import { resolveMortalMartialProfile } from './mortal-profile';
 import { createMovingPanelFit } from './moving-panel-fit';
 import { loadReadingPosition, saveReadingPosition } from './reading-position';
 import { inferLayerFromTrack } from './region-utils';
@@ -257,22 +258,52 @@ let parentPanelFitRequested = true;
 
 type StageTab = { id: StageView; label: string; icon: string; badge?: number };
 
-const utilityTabs: Array<StageTab> = [
-  { id: 'gallery', label: '图鉴', icon: 'fa-solid fa-images' },
-  { id: 'affairs', label: '行事', icon: 'fa-solid fa-compass' },
-  { id: 'cultivation', label: '修炼', icon: 'fa-solid fa-yin-yang' },
-  { id: 'skills', label: '神通', icon: 'fa-solid fa-hand-sparkles' },
-  { id: 'companions', label: '红尘', icon: 'fa-solid fa-feather-pointed' },
-  { id: 'inventory', label: '储物', icon: 'fa-solid fa-box-open' },
-  { id: 'tribulation', label: '历劫', icon: 'fa-solid fa-bolt' },
-];
+const mortalProfile = computed(() =>
+  resolveMortalMartialProfile({
+    ...store.本尊,
+    根基描述: store.本尊.修炼状态.根基描述,
+  }),
+);
+
+const utilityTabs = computed<Array<StageTab>>(() => {
+  if (!mortalProfile.value.isMortal) {
+    return [
+      { id: 'gallery', label: '图鉴', icon: 'fa-solid fa-images' },
+      { id: 'affairs', label: '行事', icon: 'fa-solid fa-compass' },
+      { id: 'cultivation', label: '修炼', icon: 'fa-solid fa-yin-yang' },
+      { id: 'skills', label: '神通', icon: 'fa-solid fa-hand-sparkles' },
+      { id: 'companions', label: '红尘', icon: 'fa-solid fa-feather-pointed' },
+      { id: 'inventory', label: '储物', icon: 'fa-solid fa-box-open' },
+      { id: 'tribulation', label: '历劫', icon: 'fa-solid fa-bolt' },
+    ];
+  }
+
+  const inBattle = combatStageMode.value === 'battle';
+  return [
+    { id: 'gallery', label: '图鉴', icon: 'fa-solid fa-images' },
+    { id: 'affairs', label: '行事', icon: 'fa-solid fa-compass' },
+    {
+      id: 'cultivation',
+      label: mortalProfile.value.isMartial ? '武道' : '修身',
+      icon: 'fa-solid fa-fire-flame-curved',
+    },
+    { id: 'skills', label: '武学', icon: 'fa-solid fa-khanda' },
+    { id: 'companions', label: '红尘', icon: 'fa-solid fa-feather-pointed' },
+    { id: 'inventory', label: '行囊', icon: 'fa-solid fa-box-open' },
+    {
+      id: 'tribulation',
+      label: inBattle ? '交锋' : '安危',
+      icon: inBattle ? 'fa-solid fa-khanda' : 'fa-solid fa-heart-pulse',
+    },
+  ];
+});
 const tabs = computed<Array<StageTab>>(() => [
   ...(isDetachedMode.value
     ? []
     : readingMode.value === 'scroll'
       ? [{ id: 'timeline' as const, label: '历程', icon: 'fa-solid fa-scroll' }]
       : [{ id: 'story' as const, label: '正文', icon: 'fa-solid fa-book-open' }]),
-  ...utilityTabs,
+  ...utilityTabs.value,
 ]);
 
 const themeArtMap: Record<ThemeId, string> = {

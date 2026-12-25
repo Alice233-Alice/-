@@ -2,8 +2,15 @@
   <div class="panel skills-panel">
     <header class="skills-masthead">
       <div class="masthead-title">
-        <h2><i class="fa-solid fa-hand-sparkles"></i>道法神通</h2>
-        <span v-if="mainCultivationArt" class="main-art-chip" :title="`主修功法：${mainCultivationArt}`">
+        <h2>
+          <i :class="isMortal ? 'fa-solid fa-khanda' : 'fa-solid fa-hand-sparkles'"></i>
+          {{ isMortal ? '武学技艺' : '道法神通' }}
+        </h2>
+        <span
+          v-if="mainCultivationArt"
+          class="main-art-chip"
+          :title="`${isMortal ? '主修武学' : '主修功法'}：${mainCultivationArt}`"
+        >
           <i class="fa-solid fa-scroll"></i>主修 · {{ mainCultivationArt }}
         </span>
       </div>
@@ -37,7 +44,7 @@
         :icon="getSkillIcon(item.typeLabel, item.name)"
       >
         <template #title-badge>
-          <span class="skill-type">{{ item.typeLabel }}</span>
+          <span class="skill-type">{{ formatSkillTypeLabel(item.typeLabel) }}</span>
         </template>
         <template #footer>
           <div
@@ -66,7 +73,7 @@
 
     <div v-else class="empty-hint">
       <i class="fa-solid fa-wind"></i>
-      <span>尚未领悟任何神通术法</span>
+      <span>{{ isMortal ? '尚未习得任何武学招式' : '尚未领悟任何神通术法' }}</span>
     </div>
   </div>
 </template>
@@ -92,6 +99,14 @@ interface ParsedSkillItem {
 
 const store = useDataStore();
 const activeFilter = ref<SkillCategory>('all');
+const isMortal = computed(() => store.本尊.等级 <= 0);
+
+function formatSkillTypeLabel(typeLabel: '功法' | '神通' | '秘术'): string {
+  if (!isMortal.value) return typeLabel;
+  if (typeLabel === '神通') return '绝学';
+  if (typeLabel === '功法') return '心法';
+  return '武技';
+}
 
 const PROFICIENCY_LEVELS: Record<string, number> = {
   入门: 1,
@@ -128,15 +143,17 @@ function resolveProficiencyLevel(raw: string): number {
 
 function getSkillIcon(typeLabel: '功法' | '神通' | '秘术', name: string): string {
   if (typeLabel === '功法') return 'fa-solid fa-book-journal-whills';
-  if (typeLabel === '秘术') return 'fa-solid fa-dharmachakra';
-  if (/剑|斩|锋/u.test(name)) return 'fa-solid fa-khanda';
+  if (/刀|剑|斩|锋|刃|刺|枪|戟/u.test(name)) return 'fa-solid fa-khanda';
+  if (/步|身|踏|轻|纵|跃|影/u.test(name)) return 'fa-solid fa-wind';
+  if (/拳|掌|指|爪|劲|骨/u.test(name)) return 'fa-solid fa-hand-fist';
+  if (typeLabel === '秘术') return isMortal.value ? 'fa-solid fa-scroll' : 'fa-solid fa-dharmachakra';
   if (/木|春|生|叶|青|林|藤/u.test(name)) return 'fa-solid fa-seedling';
   if (/雷|霆|电|劫/u.test(name)) return 'fa-solid fa-bolt';
   if (/火|炎|焚|阳|日/u.test(name)) return 'fa-solid fa-fire-flame-curved';
   if (/水|冰|霜|雪|海|潮|雨/u.test(name)) return 'fa-solid fa-snowflake';
   if (/盾|障|守|御|钟|甲/u.test(name)) return 'fa-solid fa-shield-halved';
   if (/瞳|目|神|魂|识|幻/u.test(name)) return 'fa-solid fa-eye';
-  return 'fa-solid fa-hand-sparkles';
+  return isMortal.value ? 'fa-solid fa-khanda' : 'fa-solid fa-hand-sparkles';
 }
 
 const mainCultivationArt = computed(() => {
@@ -174,7 +191,7 @@ const filterTabs = computed(() => {
     { value: 'all', label: '全部', count: allSkills.value.length },
   ];
   for (const key of ['神通', '功法', '秘术'] as const) {
-    if (counts[key] > 0) tabs.push({ value: key, label: key, count: counts[key] });
+    if (counts[key] > 0) tabs.push({ value: key, label: formatSkillTypeLabel(key), count: counts[key] });
   }
   return tabs;
 });
