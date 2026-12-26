@@ -832,6 +832,7 @@ export const useDataStore = defineStore(
     const NPC图鉴 = computed(() => rawData.value?.NPC图鉴 ?? {});
     const 任务列表 = computed(() => rawData.value?.任务列表 ?? {});
     const 声望系统 = computed(() => rawData.value?.声望系统 ?? {});
+    const 宗门势力库 = computed(() => rawData.value?.宗门势力库 ?? {});
     const 地点库 = computed(() => rawData.value?.地点库 ?? {});
     // 行动提示系统
     const 可参与机遇 = computed(() => rawData.value?.$可参与机遇 ?? []);
@@ -1022,6 +1023,7 @@ export const useDataStore = defineStore(
       世界事件,
       活跃世界事件,
       $地图锚点,
+      宗门势力库,
       地点库,
       本尊,
       红颜角色库,
