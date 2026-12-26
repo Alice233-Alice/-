@@ -27,7 +27,7 @@
       :detached="isDetachedMode"
       :status-collapsed="isStatusCollapsed"
       @toggle-status="toggleStatusCollapsed"
-      @open-map="openLocationBrief"
+      @open-map="openMapFromHeader"
       @open-greeting-index="openGreetingIndex"
       @open-preset="openView('preset')"
       @open-settings="openReadingSettings"
@@ -66,7 +66,16 @@
         <SkillsPanel v-else-if="activeView === 'skills'" />
         <InventoryPanel v-else-if="activeView === 'inventory'" />
         <CompanionsPanel v-else-if="activeView === 'companions'" />
-        <AffairsPanel v-else-if="activeView === 'affairs'" />
+        <AffairsPanel v-else-if="activeView === 'affairs'" @open-map="openMapView" />
+        <MapPanel
+          v-else-if="activeView === 'map'"
+          :focus-request="mapFocusRequest"
+          :detached="isDetachedMode"
+          :reading-mode="readingMode"
+          @back-affairs="openView('affairs')"
+          @back-reading="returnFromMapToReading"
+          @open-journey-section="openView('affairs')"
+        />
         <div v-else-if="activeView === 'tribulation'" class="panel tribulation-panel">
           <TribulationPanel v-if="combatStageMode === 'tribulation'" />
           <BattlePanel v-else-if="combatStageMode === 'battle'" />
@@ -118,6 +127,8 @@ import DialogueDrawer from './components/DialogueDrawer.vue';
 import GalleryPanel from './components/GalleryPanel.vue';
 import GalleryPreviewDialog from './components/GalleryPreviewDialog.vue';
 import InventoryPanel from './components/InventoryPanel.vue';
+import MapPanel, { type MapFocusRequest } from './components/MapPanel.vue';
+import type { OpenMapPayload } from './components/LocalMapCard.vue';
 import PeacePanel from './components/PeacePanel.vue';
 import PresetPanel from './components/PresetPanel.vue';
 import PseudoCommandDock from './components/PseudoCommandDock.vue';
@@ -145,7 +156,7 @@ import { getDangerColor } from './schema';
 import { useDataStore, usePseudoLayerStore, useThemeStore } from './store';
 import type { ReadingMode } from './stores/theme-store';
 import type { ThemeId } from './themes';
-import { focusStageElement, readingViewForMode } from './affairs';
+import { readingViewForMode } from './affairs';
 import { useAffairsStore } from './stores/affairs-store';
 
 export type StageView =
@@ -158,7 +169,8 @@ export type StageView =
   | 'companions'
   | 'tribulation'
   | 'gallery'
-  | 'affairs';
+  | 'affairs'
+  | 'map';
 
 const store = useDataStore();
 const pseudoLayerStore = usePseudoLayerStore();
@@ -190,14 +202,13 @@ const VALID_STAGE_VIEWS = new Set<StageView>([
   'tribulation',
   'gallery',
   'affairs',
+  'map',
 ]);
 const rawReloadedView = window.frameElement?.getAttribute('data-dhl-reload-view');
 const reloadedView: StageView | null =
-  rawReloadedView === 'map'
-    ? 'affairs'
-    : rawReloadedView && VALID_STAGE_VIEWS.has(rawReloadedView as StageView)
-      ? (rawReloadedView as StageView)
-      : null;
+  rawReloadedView && VALID_STAGE_VIEWS.has(rawReloadedView as StageView)
+    ? (rawReloadedView as StageView)
+    : null;
 const reloadedReading = shallowRef(
   loadReadingPosition(window.frameElement as HTMLIFrameElement | null, String(SillyTavern.getCurrentChatId() ?? '')),
 );
@@ -507,20 +518,45 @@ const openView = (view: StageView) => {
   else isImmersive.value = false;
   activeView.value = target;
 };
-const openLocationBrief = async () => {
+const mapFocusRequest = shallowRef<MapFocusRequest | null>(null);
+const previousNonMapView = ref<StageView>('affairs');
+let mapFocusNonce = 0;
+
+const openMapView = (payload?: OpenMapPayload) => {
   if (isDetachedMode.value && isStatusCollapsed.value) toggleStatusCollapsed();
-  openView('affairs');
-  await nextTick();
-  await nextTick();
-  focusStageElement(modeViewport.value?.querySelector<HTMLElement>('[data-affairs-section="location"]'));
+  if (activeView.value !== 'map') {
+    previousNonMapView.value = activeView.value;
+  }
+  mapFocusRequest.value = {
+    ...(payload?.targetId ? { targetId: payload.targetId } : {}),
+    ...(payload?.preferScale ? { preferScale: payload.preferScale } : {}),
+    nonce: ++mapFocusNonce,
+  };
+  openView('map');
 };
+
+const openMapFromHeader = () => {
+  openMapView({ preferScale: 'local' });
+};
+
+const returnFromMapToReading = () => {
+  if (isDetachedMode.value) {
+    openView('affairs');
+    return;
+  }
+  const target = isReadingView(previousNonMapView.value)
+    ? previousNonMapView.value
+    : readingViewForMode(readingMode.value);
+  openView(target);
+};
+
 watch(
   () => affairs.navigation,
   target => {
     if (!target) return;
     if (target.kind === 'person') openView('companions');
     else if (target.kind === 'item') openView('inventory');
-    else if (target.kind === 'place') void openLocationBrief();
+    else if (target.kind === 'place') openMapView({ targetId: target.id });
     else openView('affairs');
   },
 );
@@ -821,6 +857,10 @@ onBeforeUnmount(() => {
   max-width: none !important;
   height: 100%;
 }
+.stage-viewport > :deep(.map-panel) {
+  max-width: 1320px;
+  padding: 16px 20px;
+}
 .tribulation-panel {
   max-width: 1180px;
   margin: 0 auto;
@@ -881,6 +921,9 @@ onBeforeUnmount(() => {
 }
 .cultivation-status[data-view='affairs'] {
   --view-accent: var(--semantic-info);
+}
+.cultivation-status[data-view='map'] {
+  --view-accent: var(--jade);
 }
 
 .cultivation-status:not([data-view='story']):not([data-view='timeline'])

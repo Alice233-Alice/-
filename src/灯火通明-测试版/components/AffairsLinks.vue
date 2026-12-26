@@ -10,6 +10,8 @@
 </template>
 <script setup lang="ts">
 import { computed } from 'vue';
+import { isSpecificMapDomain } from '../../灯火阑珊/map-system';
+import { findWorldPoiByName } from '../map/world-geography';
 import { useDataStore } from '../store';
 import { useAffairsStore } from '../stores/affairs-store';
 const props = defineProps<{ people?: string[]; places?: string[]; items?: string[] }>();
@@ -32,7 +34,9 @@ const links = computed(() => [
       name === data.本尊.行踪.当前区域 ||
       !!data.地点库[name] ||
       !!data.世界地图[name] ||
-      data.本尊.行踪.可用通道.includes(name),
+      data.本尊.行踪.可用通道.includes(name) ||
+      isSpecificMapDomain(name) ||
+      Boolean(findWorldPoiByName(name)),
   })),
   ...(props.items ?? []).map(name => {
     const found = [data.本尊.法宝, data.本尊.背包, data.本尊.杂物袋]

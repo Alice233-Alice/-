@@ -1,36 +1,6 @@
 <template>
   <div ref="root" class="panel affairs-panel">
-    <div class="location-brief" data-affairs-section="location" tabindex="-1">
-      <div class="brief-header">
-        <div class="brief-label">当前落点</div>
-        <div class="brief-title">{{ data.本尊.行踪.当前区域 }}</div>
-        <div class="brief-domain">{{ displayLayer }}</div>
-      </div>
-      <div class="brief-desc">
-        <i class="fa-solid fa-quote-left"></i>{{ data.本尊.行踪.环境描述 || '此地情形，还待细看。'
-        }}<i class="fa-solid fa-quote-right"></i>
-      </div>
-      <div class="brief-routes">
-        <div class="routes-title"><i class="fa-solid fa-compass"></i>{{ isMortal ? '可达去处' : '灵脉通路' }}</div>
-        <div class="connections-list">
-          <button
-            v-for="connection in connections"
-            :key="connection"
-            type="button"
-            :disabled="affairs.interactionDisabled"
-            :title="
-              submitMode === 'direct'
-                ? `直接动身前往「${connection}」`
-                : `将前往「${connection}」的行动填入行动栏`
-            "
-            @click="travelToConnection(connection)"
-          >
-            <i class="fa-solid fa-location-dot"></i>{{ connection }}
-          </button>
-          <span v-if="!connections.length" class="empty-hint">去路尚待探明</span>
-        </div>
-      </div>
-    </div>
+    <LocalMapCard @open-map="emit('open-map', $event)" />
     <JourneyPanel />
     <div data-affairs-section="actions" tabindex="-1"><AffairsActions /></div>
     <section data-affairs-section="tasks" tabindex="-1" class="ledger-section">
@@ -177,22 +147,23 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { buildQuestAction } from '../action-feed';
-import { useActionPreferences } from '../action-preferences';
 import { ensureSentence } from '../action-text';
 import { focusStageElement, inferTaskReferences } from '../affairs';
-import { inferLayerFromTrack, normalizeRegionName } from '../region-utils';
-import { useDataStore, usePseudoLayerStore } from '../store';
+import { useDataStore } from '../store';
 import { useAffairsStore } from '../stores/affairs-store';
 import { eventParticipationLabelMap, selectWorldEventsForDisplay, type WorldEventView } from '../world-events';
 import AffairsActions from './AffairsActions.vue';
 import JourneyPanel from './JourneyPanel.vue';
 import AffairsLinks from './AffairsLinks.vue';
+import LocalMapCard, { type OpenMapPayload } from './LocalMapCard.vue';
+
+const emit = defineEmits<{
+  (event: 'open-map', payload?: OpenMapPayload): void;
+}>();
+
 const root = ref<HTMLElement>();
 const data = useDataStore();
-const pseudo = usePseudoLayerStore();
 const affairs = useAffairsStore();
-const { submitMode } = useActionPreferences();
-const isMortal = computed(() => data.本尊.等级 <= 0);
 const focusTarget = computed(() => {
   const nav = affairs.navigation;
   if (!nav || (nav.kind !== 'journey' && nav.kind !== 'task' && nav.kind !== 'event')) return null;
@@ -209,20 +180,6 @@ const knownReferences = computed(() => ({
     Object.entries(record).flatMap(([id, item]) => [id, item.名称]),
   ),
 }));
-const displayLayer = computed(() =>
-  inferLayerFromTrack(
-    data.本尊.行踪.当前区域,
-    data.本尊.行踪.所属层级,
-    data.本尊.行踪.环境描述,
-    data.地点库,
-    data.世界地图,
-  ),
-);
-const connections = computed(() =>
-  data.本尊.行踪.可用通道?.length
-    ? data.本尊.行踪.可用通道
-    : (data.世界地图[normalizeRegionName(data.本尊.行踪.当前区域)]?.connections ?? []),
-);
 const tasks = computed(() =>
   Object.entries(data.任务列表).sort(
     ([a], [b]) => Number(b === affairs.trackedTaskId) - Number(a === affairs.trackedTaskId),
@@ -252,19 +209,6 @@ const inquireEvent = (event: WorldEventView) => {
       ? ensureSentence(event.下一步)
       : `留心打探「${event.名称}」${event.地点 ? `在${event.地点}一带` : ''}的近况，看看眼下成了什么局面。`,
   );
-};
-const travelToConnection = (destination: string) => {
-  const target = destination.trim();
-  if (!target || affairs.interactionDisabled) return;
-  const current = data.本尊.行踪.当前区域.trim();
-  const prompt = isMortal.value
-    ? current && current !== target
-      ? `离开${current}，动身前往${target}。`
-      : `整理行装，动身前往${target}。`
-    : current && current !== target
-      ? `离开${current}，沿灵脉通路动身前往${target}。`
-      : `整理行装，沿灵脉通路动身前往${target}。`;
-  pseudo.performAction(`前往·${target}`, prompt, submitMode.value === 'direct');
 };
 const askForNews = () =>
   affairs.perform('打听近闻', `在${data.本尊.行踪.当前区域}四下转转，寻个顺嘴的由头向旁人打听几句近日的新鲜消息。`);

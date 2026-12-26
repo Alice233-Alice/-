@@ -80,8 +80,13 @@
     <div v-if="!isStatusSummary" class="scene-hud">
       <button
         class="scene-location"
+        :class="{ 'is-map-open': activeView === 'map' }"
         type="button"
-        :title="`当前位置：${currentLocation}（点击查看当前落点）`"
+        :title="
+          activeView === 'map'
+            ? `当前位置：${currentLocation}（点击回中定位此刻所在）`
+            : `当前位置：${currentLocation}（点击展开山海堪舆卷）`
+        "
         @click="$emit('open-map')"
       >
         <span class="scene-kicker">此刻所在</span>
@@ -624,9 +629,10 @@ onUnmounted(() => {
   cursor: pointer;
   transition: all 0.18s ease;
 
-  &:hover {
-    border-color: var(--line-subtle);
-    background: color-mix(in srgb, var(--surface-inset) 62%, transparent);
+  &:hover,
+  &.is-map-open {
+    border-color: color-mix(in srgb, var(--jade) 46%, var(--line-subtle));
+    background: color-mix(in srgb, var(--jade) 10%, var(--surface-inset));
 
     .location-jump-hint {
       opacity: 0.9;
