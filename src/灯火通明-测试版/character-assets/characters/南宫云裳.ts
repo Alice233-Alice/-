@@ -1,16 +1,37 @@
 import type { CharacterAssetConfig, CharacterImagePool } from '../types';
 import { buildCharacterImageUrls } from '../image-url';
 
+// prettier-ignore
 const FRONT_IMAGE_IDS = [
   1, 3, 4, 8, 9, 10, 11, 18, 19, 20, 49, 37, 35, 34, 59, 54, 53, 52, 51, 50, 48, 42, 43, 38, 36, 67, 68, 69, 70, 66, 78,
   76, 74, 75, 73, 72, 71, 87, 86, 85, 90, 91, 92, 93, 94, 95, 96, 88, 89, 114, 113, 111, 110, 112, 118, 99, 98, 103,
   104, 105, 109, 108, 107, 106, 134, 135, 121, 122, 133, 132, 131, 130, 129, 128, 127, 126, 124, 125, 123, 147, 136,
   137, 138, 140, 139, 141, 142, 143, 144, 145,
+  { source: 'mingli', file: 159 },
+  { source: 'mingli', file: 162 },
+  { source: 'mingli', file: 163 },
+  { source: 'mingli', file: 168 },
+  { source: 'mingli', file: 149 },
+  { source: 'mingli', file: 153 },
+  { source: 'mingli', file: 152 },
+  { source: 'mingli', file: 154 },
+  { source: 'mingli', file: 155 },
+  { source: 'mingli', file: 156 },
+  { source: 'mingli', file: 157 },
+  { source: 'mingli', file: 158 },
 ] as const;
 
+// prettier-ignore
 const BACK_IMAGE_IDS = [
   5, 6, 61, 33, 32, 31, 30, 29, 28, 27, 26, 60, 57, 56, 55, 58, 47, 46, 45, 44, 41, 40, 39, 62, 65, 64, 63, 81, 79, 77,
   83, 84, 82, 97, 102, 100, 101, 120, 119, 115, 116, 146, 148,
+  { source: 'mingli', file: 165 },
+  { source: 'mingli', file: 150 },
+  { source: 'mingli', file: 167 },
+  { source: 'mingli', file: 166 },
+  { source: 'mingli', file: 164 },
+  { source: 'mingli', file: 161 },
+  { source: 'mingli', file: 160 },
 ] as const;
 
 export const assets = {

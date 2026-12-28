@@ -23,6 +23,21 @@ const FRONT_IMAGE_IDS = [
   { source: 'mingli', file: '羽岚 (16).png' },
   { source: 'mingli', file: '羽岚 (17).png' },
   { source: 'mingli', file: '羽岚 (18).png' },
+  { source: 'mingli', file: '羽岚 (55).png' },
+  { source: 'mingli', file: '羽岚 (51).png' },
+  { source: 'mingli', file: '羽岚 (50).png' },
+  { source: 'mingli', file: '羽岚 (47).png' },
+  { source: 'mingli', file: '羽岚 (46).png' },
+  { source: 'mingli', file: '羽岚 (41).png' },
+  { source: 'mingli', file: '羽岚 (40).png' },
+  { source: 'mingli', file: '羽岚 (42).png' },
+  { source: 'mingli', file: '羽岚 (43).png' },
+  { source: 'mingli', file: '羽岚 (39).png' },
+  { source: 'mingli', file: '羽岚 (33).png' },
+  { source: 'mingli', file: '羽岚 (32).png' },
+  { source: 'mingli', file: '羽岚 (30).png' },
+  { source: 'mingli', file: '羽岚 (29).png' },
+  { source: 'mingli', file: '羽岚 (28).png' },
 ] as const;
 
 // prettier-ignore
@@ -31,6 +46,18 @@ const BACK_IMAGE_IDS = [
   67, 71, 72, 73, 74, 76, 85, 83, 92, 91, 97, 101,
   '羽岚 (15).png', '羽岚 (14).png', '羽岚 (8).png', '羽岚 (5).png', '羽岚 (4).png',
   { source: 'mingli', file: '羽岚 (21).png' },
+  { source: 'mingli', file: '羽岚 (31).png' },
+  { source: 'mingli', file: '羽岚 (34).png' },
+  { source: 'mingli', file: '羽岚 (35).png' },
+  { source: 'mingli', file: '羽岚 (38).png' },
+  { source: 'mingli', file: '羽岚 (37).png' },
+  { source: 'mingli', file: '羽岚 (45).png' },
+  { source: 'mingli', file: '羽岚 (44).png' },
+  { source: 'mingli', file: '羽岚 (49).png' },
+  { source: 'mingli', file: '羽岚 (48).png' },
+  { source: 'mingli', file: '羽岚 (52).png' },
+  { source: 'mingli', file: '羽岚 (53).png' },
+  { source: 'mingli', file: '羽岚 (54).png' },
 ] as const;
 
 export const assets = {

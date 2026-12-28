@@ -362,8 +362,10 @@ const handleJourneyPreset = (preset: MapJourneyPresetPayload) => {
 
 .diorama-stage {
   width: 100%;
-  aspect-ratio: 16 / 7;
-  min-height: 196px;
+  max-width: 680px;
+  margin-inline: auto;
+  aspect-ratio: 4 / 3;
+  min-height: 210px;
   border: 1px solid var(--line-subtle);
   border-radius: var(--radius-sm, 8px);
   overflow: hidden;
@@ -466,8 +468,9 @@ const handleJourneyPreset = (preset: MapJourneyPresetPayload) => {
   }
 
   .diorama-stage {
-    aspect-ratio: 16 / 10;
-    min-height: 210px;
+    max-width: 100%;
+    aspect-ratio: 4 / 3;
+    min-height: 204px;
   }
 
   .location-title {
@@ -477,8 +480,9 @@ const handleJourneyPreset = (preset: MapJourneyPresetPayload) => {
 
 @container bright-stage (max-width: 640px) {
   .diorama-stage {
-    aspect-ratio: 16 / 10;
-    min-height: 204px;
+    max-width: 100%;
+    aspect-ratio: 4 / 3;
+    min-height: 200px;
   }
 }
 </style>

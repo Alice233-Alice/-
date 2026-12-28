@@ -15,6 +15,9 @@ const FRONT_IMAGE_IDS = [
   { source: 'mingli', file: 171 },
   { source: 'mingli', file: 167 },
   { source: 'mingli', file: 173 },
+  { source: 'mingli', file: 175 },
+  { source: 'mingli', file: 174 },
+  { source: 'mingli', file: 178 },
 ] as const;
 
 // prettier-ignore
@@ -28,6 +31,8 @@ const BACK_IMAGE_IDS = [
   154, 155, 164, 144, 166, 165, 146, 147,
   { source: 'mingli', file: 170 },
   { source: 'mingli', file: 169 },
+  { source: 'mingli', file: 177 },
+  { source: 'mingli', file: 176 },
 ] as const;
 
 export const assets = {

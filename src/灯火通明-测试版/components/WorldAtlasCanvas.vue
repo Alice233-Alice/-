@@ -57,16 +57,25 @@
           type="button"
           class="layer-toggle"
           :class="{ 'is-on': showFactionTerritories }"
-          title="显隐宗门与敌对势域晕染"
+          title="显隐宗门与敌对古卷点划封疆线"
           @click.stop="emit('update:showFactionTerritories', !showFactionTerritories)"
         >
-          宗门势域
+          宗门封疆
+        </button>
+        <button
+          type="button"
+          class="layer-toggle"
+          :class="{ 'is-on': showLights }"
+          title="显隐皇都灯火、雪线蓝焰灯塔与火山熔口微光"
+          @click.stop="emit('update:showLights', !showLights)"
+        >
+          灯火点睛
         </button>
         <span class="lod-pill">{{ lodBadgeText }}</span>
       </div>
     </div>
 
-    <!-- 顶层 Semantic Zoom LOD 1 -> 2 -> 3 宋版篆印题签层 -->
+    <!-- 顶层 Semantic Zoom LOD 1 -> 2 -> 3 八角切边宋版小书签层（严格裁切在双线古卷内框内） -->
     <div class="pin-layer">
       <button
         v-for="pin in expandedPins"
@@ -80,8 +89,8 @@
           [`lod-${pin.poi.lod}`]: true,
         }"
         :style="{
-          left: `${pin.sx}px`,
-          top: `${pin.sy + 14}px`,
+          left: `${pin.pinX}px`,
+          top: `${pin.pinY}px`,
           zIndex: pin.zIndex,
         }"
         :title="pin.tooltip"
@@ -96,7 +105,7 @@
       </button>
     </div>
 
-    <!-- 左下角动态千里比例尺与界域准入提示 -->
+    <!-- 左下角动态千里比例尺（右移避让左下朱砂方印与内外双线画框，绝不叠字） -->
     <div class="atlas-scale-dock">
       <div class="scale-ruler">
         <span class="scale-label">{{ scaleRuler.label }}</span>
@@ -107,7 +116,7 @@
       </span>
     </div>
 
-    <!-- 右下角快捷定位与缩放控件组 -->
+    <!-- 右下角快捷定位与无拘缩放控件组 -->
     <div class="atlas-controls">
       <div class="action-pill-group">
         <button type="button" class="atlas-action-btn" title="定位此刻所在界域与落点" @click.stop="flyToCurrent()">
@@ -117,10 +126,10 @@
           下钻局域
         </button>
       </div>
-      <div class="zoom-stack" role="group" aria-label="山海缩放控制">
-        <button type="button" class="zoom-btn" title="放大展开宗门与关津细部" @click.stop="zoomBy(1.34)">+</button>
-        <button type="button" class="zoom-btn zoom-reset" title="回到界域全景" @click.stop="resetOverview()">全景</button>
-        <button type="button" class="zoom-btn" title="缩小" @click.stop="zoomBy(1 / 1.34)">−</button>
+      <div class="zoom-stack" role="group" aria-label="山海无拘缩放控制">
+        <button type="button" class="zoom-btn" title="放大展开宗门与关津细部" @click.stop="zoomBy(1.32)">+</button>
+        <button type="button" class="zoom-btn zoom-reset" title="四海环抱全景复位 (0.88x)" @click.stop="resetFourSeasOverview()">全景</button>
+        <button type="button" class="zoom-btn" title="缩小查看四海全览" @click.stop="zoomBy(1 / 1.32)">−</button>
       </div>
     </div>
   </div>
@@ -129,27 +138,61 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue';
 import {
-  dampedInvScale,
+  drawBranchingRiver,
+  drawCartographicScrollFrame,
+  drawCompassRose,
+  drawDomainBorders,
+  drawInkForestClusters,
+  drawInkRidgePeak,
+  drawOceanWaveMotifs,
   drawRouteTrack,
-  drawSongMountainCluster,
-  drawTaperedRiverRibbon,
   drawTerritoryAura,
   hash2d,
   resolveMapPalette,
   type CosmosPlane,
   type MapPalette,
+  type ScrollStylePreset,
 } from '../map/cartography-brushes';
 import { drawLandmarkGlyph } from '../map/landmark-glyphs';
 import type { MapNodeIntelligence } from '../map/map-intelligence';
-import { disposeTerrainCache, ensureBakedTerrain, type TerrainBakePlate } from '../map/terrain-baker';
-import { getPlaneAtlas, type WorldPoi, type WorldSpecialFeature } from '../map/world-geography';
+import { disposeTerrainCache, ensureBakedTerrain } from '../map/terrain-baker';
+import {
+  evalPlaneHeight,
+  getPlaneAtlas,
+  type WorldPoi,
+  type WorldSpecialFeature,
+} from '../map/world-geography';
 import { useThemeStore } from '../store';
+
+const MIN_WORLD_ZOOM = 0.72;
+const MAX_WORLD_ZOOM = 3.6;
+const V4_WORLD_SCALE_K = 3200 / 1920; // 5 / 3
 
 const PLANE_TABS: ReadonlyArray<{ id: CosmosPlane; label: string }> = [
   { id: 'sky', label: '苍穹九霄' },
   { id: 'surface', label: '山海表界' },
   { id: 'subterranean', label: '九渊地脉' },
   { id: 'underworld', label: '九泉幽界' },
+];
+
+const PLANE_SEAL_TEXT: Record<CosmosPlane, readonly [string, string]> = {
+  sky: ['九霄', '星图'],
+  surface: ['四海', '坤舆'],
+  subterranean: ['九渊', '地脉'],
+  underworld: ['九泉', '幽志'],
+};
+
+const SNOWLINE_BEACONS: ReadonlyArray<readonly [number, number]> = [
+  [Math.round(932 * V4_WORLD_SCALE_K), Math.round(514 * V4_WORLD_SCALE_K)],
+  [Math.round(964 * V4_WORLD_SCALE_K), Math.round(496 * V4_WORLD_SCALE_K)],
+  [Math.round(998 * V4_WORLD_SCALE_K), Math.round(478 * V4_WORLD_SCALE_K)],
+  [Math.round(1032 * V4_WORLD_SCALE_K), Math.round(462 * V4_WORLD_SCALE_K)],
+  [Math.round(1066 * V4_WORLD_SCALE_K), Math.round(448 * V4_WORLD_SCALE_K)],
+];
+
+const ZHURI_CALDERA_POS: readonly [number, number] = [
+  Math.round(1098 * V4_WORLD_SCALE_K),
+  Math.round(1164 * V4_WORLD_SCALE_K),
 ];
 
 const props = withDefaults(
@@ -160,12 +203,16 @@ const props = withDefaults(
     pois: WorldPoi[];
     intelligenceMap: Record<string, MapNodeIntelligence>;
     selectedPoiId: string;
+    scrollPreset?: ScrollStylePreset;
+    showLights?: boolean;
     showWaterCycle?: boolean;
     showTransitArrays?: boolean;
     showFactionTerritories?: boolean;
   }>(),
   {
     currentPoiId: '',
+    scrollPreset: 'auto',
+    showLights: true,
     showWaterCycle: true,
     showTransitArrays: true,
     showFactionTerritories: false,
@@ -177,6 +224,7 @@ const emit = defineEmits<{
   (event: 'update:showWaterCycle', value: boolean): void;
   (event: 'update:showTransitArrays', value: boolean): void;
   (event: 'update:showFactionTerritories', value: boolean): void;
+  (event: 'update:showLights', value: boolean): void;
   (event: 'select-poi', poiId: string): void;
   (event: 'drill-local'): void;
 }>();
@@ -187,15 +235,10 @@ const canvasRef = ref<HTMLCanvasElement | null>(null);
 
 const atlas = computed(() => getPlaneAtlas(props.plane));
 const palette = computed<MapPalette>(() =>
-  resolveMapPalette(themeStore.currentTheme, { plane: props.plane }),
-);
-
-const bakePlates = computed<TerrainBakePlate[]>(() =>
-  atlas.value.plates.map(p => ({
-    id: p.id,
-    biome: p.biome,
-    poly: p.polygon,
-  })),
+  resolveMapPalette(themeStore.currentTheme, {
+    plane: props.plane,
+    scrollPreset: props.scrollPreset,
+  }),
 );
 
 const viewport = reactive({ width: 0, height: 0 });
@@ -222,6 +265,7 @@ const stageVars = computed(() => {
     '--atlas-plaque-bg': pal.plaqueBg,
     '--atlas-plaque-border': pal.plaqueBorder,
     '--atlas-plaque-active': pal.plaqueActive,
+    '--atlas-plaque-active-fg': pal.isDark ? '#18120a' : '#fff9ef',
     '--atlas-text-primary': pal.textPrimary,
     '--atlas-text-secondary': pal.textSecondary,
     '--atlas-gold': pal.iconGold,
@@ -234,7 +278,8 @@ const stageVars = computed(() => {
 const transformState = computed(() => {
   const w = Math.max(1, viewport.width);
   const h = Math.max(1, viewport.height);
-  const fitScale = Math.min(w / Math.max(1, atlas.value.width - 150), h / Math.max(1, atlas.value.height - 160));
+  // 严格使用 Math.min(w / width, h / height)：1.0x / 默认 0.96x 时 3200×2400 四海大洋边缘 100% 完整落入画框
+  const fitScale = Math.min(w / Math.max(1, atlas.value.width), h / Math.max(1, atlas.value.height));
   const s = fitScale * cam.zoom;
   const ox = w * 0.5 - cam.cx * s;
   const oy = h * 0.5 - cam.cy * s;
@@ -243,13 +288,13 @@ const transformState = computed(() => {
 
 const lodBadgeText = computed(() => {
   const z = cam.zoom;
-  const tier = z < 1.5 ? 'LOD1 · 寰宇大势' : z < 2.6 ? 'LOD2 · 诸洲宗门' : 'LOD3 · 关津古驿';
-  return `${z.toFixed(1)}x · ${tier}`;
+  const tier = z < 1.38 ? 'LOD1 · 四海大势' : z < 2.25 ? 'LOD2 · 诸洲宗门' : 'LOD3 · 关津古驿';
+  return `${z.toFixed(2)}x · ${tier}`;
 });
 
 const scaleRuler = computed(() => {
   const { s } = transformState.value;
-  const barPx = Math.round(Math.max(52, Math.min(108, 280 * s)));
+  const barPx = Math.round(Math.max(48, Math.min(102, 260 * s)));
   const rawLi = (barPx / Math.max(0.05, s)) * 18;
   const li = Math.max(500, Math.round(rawLi / 500) * 500);
   const label = li >= 10000 ? `约 ${(li / 10000).toFixed(1)} 万里` : li >= 5000 ? `约 ${Math.round(li / 1000)} 千里` : `约 ${li} 里`;
@@ -261,8 +306,8 @@ function shouldExpandPoi(poi: WorldPoi, intel: MapNodeIntelligence | undefined):
   if (props.currentPoiId && poi.id === props.currentPoiId) return true;
   if (poi.lod === 1) return true;
   if (intel?.hasTrackedTask) return true;
-  if (poi.lod === 2 && cam.zoom >= 1.5) return true;
-  if (poi.lod === 3 && cam.zoom >= 2.6) return true;
+  if (poi.lod === 2 && cam.zoom >= 1.38) return true;
+  if (poi.lod === 3 && cam.zoom >= 2.25) return true;
   return false;
 }
 
@@ -270,6 +315,8 @@ interface ExpandedPin {
   poi: WorldPoi;
   sx: number;
   sy: number;
+  pinX: number;
+  pinY: number;
   isSelected: boolean;
   isCurrent: boolean;
   isHostile: boolean;
@@ -282,10 +329,13 @@ interface ExpandedPin {
   tooltip: string;
 }
 
+const PIN_LAYER_INSET = 13;
+
 const expandedPins = computed<ExpandedPin[]>(() => {
   if (viewport.width <= 0 || viewport.height <= 0) return [];
   const { w, h, s, ox, oy } = transformState.value;
-  const candidates: Array<ExpandedPin & { priority: number; estW: number }> = [];
+  const isNarrow = w < 520;
+  const candidates: Array<ExpandedPin & { priority: number; estW: number; estH: number }> = [];
 
   for (const poi of props.pois) {
     if (poi.plane !== props.plane) continue;
@@ -299,6 +349,10 @@ const expandedPins = computed<ExpandedPin[]>(() => {
     const isSelected = poi.id === props.selectedPoiId;
     const isCurrent = Boolean(props.currentPoiId && poi.id === props.currentPoiId);
     const isHostile = Boolean(intel?.hostileAlert);
+
+    // 窄屏下避开顶部悬浮工具栏区与底部比例尺/缩放按钮区（仅允许选中书签突破）
+    if (isNarrow && !isSelected && (sy < 66 || sy > h - 56)) continue;
+
     const sealChar = isCurrent ? '在' : isHostile ? '缉' : poi.seal;
     const sealTone = isCurrent ? 'jade' : isHostile ? 'crimson' : poi.tone;
     const companionName =
@@ -314,15 +368,22 @@ const expandedPins = computed<ExpandedPin[]>(() => {
       (hasTrackedTask ? 600 : 0) +
       (poi.lod === 1 ? 400 : poi.lod === 2 ? 200 : 100) +
       (isHostile ? 40 : 0);
+    const charW = isNarrow ? 10 : 11;
     const estW = Math.min(
-      146,
-      30 + poi.shortName.length * 11 + (companionName ? companionName.length * 10 + 12 : 0) + (badgeCount > 0 ? 18 : 0),
+      154,
+      30 + poi.shortName.length * charW + (companionName ? companionName.length * 10 + 12 : 0) + (badgeCount > 0 ? 18 : 0),
+    );
+    const estH = isNarrow ? 21 : 23;
+    const clampedSx = Math.round(
+      Math.max(16 + estW * 0.5, Math.min(w - 16 - estW * 0.5, sx)),
     );
 
     candidates.push({
       poi,
-      sx,
+      sx: clampedSx,
       sy,
+      pinX: clampedSx - PIN_LAYER_INSET,
+      pinY: sy + 14 - PIN_LAYER_INSET,
       isSelected,
       isCurrent,
       isHostile,
@@ -335,176 +396,279 @@ const expandedPins = computed<ExpandedPin[]>(() => {
       tooltip: `${poi.name}（${poi.rankLabel} · ${poi.domain} · 险 ${poi.danger}）`,
       priority,
       estW,
+      estH,
     });
   }
 
-  // Narrow-viewport (e.g. 390px mobile) screen-space plaque de-overlap filter
-  if (w < 460 && candidates.length > 1) {
-    candidates.sort((a, b) => b.priority - a.priority);
-    const accepted: ExpandedPin[] = [];
-    const boxes: Array<{ x0: number; y0: number; x1: number; y1: number }> = [];
-    for (const item of candidates) {
-      const topY = item.sy + 12;
-      const box = {
-        x0: item.sx - item.estW * 0.5 - 4,
-        y0: topY - 2,
-        x1: item.sx + item.estW * 0.5 + 4,
-        y1: topY + 24,
-      };
-      const overlaps = boxes.some(b => !(box.x1 < b.x0 || box.x0 > b.x1 || box.y1 < b.y0 || box.y0 > b.y1));
-      if (!overlaps || item.isSelected) {
-        boxes.push(box);
-        accepted.push(item);
+  // 全视口宽度屏幕包围盒防重叠过滤：按 priority 排序，冲突时轻推 ±18px，仍冲突且非选中/当前则暂缓展开保留星针
+  if (candidates.length <= 1) return candidates;
+  candidates.sort((a, b) => b.priority - a.priority);
+  const accepted: ExpandedPin[] = [];
+  const boxes: Array<{ x0: number; y0: number; x1: number; y1: number }> = [];
+  const innerW = Math.max(1, w - PIN_LAYER_INSET * 2);
+  const innerH = Math.max(1, h - PIN_LAYER_INSET * 2);
+  const nudgeOffsets = [0, 18, -18];
+
+  const makeBox = (cx: number, topY: number, estW: number, estH: number) => ({
+    x0: cx - estW * 0.5 - 4,
+    y0: topY - 2,
+    x1: cx + estW * 0.5 + 4,
+    y1: topY + estH + 2,
+  });
+
+  const hasOverlap = (box: { x0: number; y0: number; x1: number; y1: number }) =>
+    boxes.some(b => !(box.x1 < b.x0 || box.x0 > b.x1 || box.y1 < b.y0 || box.y0 > b.y1));
+
+  for (const item of candidates) {
+    const baseTop = item.sy + 14 - PIN_LAYER_INSET;
+    const baseX = Math.max(item.estW * 0.5 + 4, Math.min(innerW - item.estW * 0.5 - 4, item.sx - PIN_LAYER_INSET));
+    let placedBox: { x0: number; y0: number; x1: number; y1: number } | null = null;
+    let placedTop = baseTop;
+
+    for (const dy of nudgeOffsets) {
+      const tryTop = baseTop + dy;
+      if (tryTop < 2 || tryTop + item.estH > innerH - 2) continue;
+      if (isNarrow && !item.isSelected && (tryTop + PIN_LAYER_INSET < 66 || tryTop + item.estH + PIN_LAYER_INSET > h - 54)) {
+        continue;
+      }
+      const tryBox = makeBox(baseX, tryTop, item.estW, item.estH);
+      if (!hasOverlap(tryBox)) {
+        placedBox = tryBox;
+        placedTop = tryTop;
+        break;
       }
     }
-    return accepted;
+
+    if (placedBox) {
+      item.pinX = Math.round(baseX);
+      item.pinY = Math.round(placedTop);
+      boxes.push(placedBox);
+      accepted.push(item);
+    } else if (item.isSelected || item.isCurrent) {
+      const clampedTop = Math.max(2, Math.min(innerH - item.estH - 2, baseTop));
+      item.pinX = Math.round(baseX);
+      item.pinY = Math.round(clampedTop);
+      boxes.push(makeBox(item.pinX, item.pinY, item.estW, item.estH));
+      accepted.push(item);
+    }
   }
 
-  return candidates;
+  return accepted;
 });
+
+const expandedPinIdSet = computed<Set<string>>(() => new Set(expandedPins.value.map(p => p.poi.id)));
 
 function drawSpecialFeature(
   ctx: CanvasRenderingContext2D,
   feat: WorldSpecialFeature,
   pal: MapPalette,
-  s: number,
+  v4InvS: number,
 ): void {
-  const isLight = pal.mode === 'light';
-  const r = feat.radius ?? 80;
+  const isDark = pal.isDark;
+  const r = feat.radius ?? 110;
 
   if (feat.kind === 'vortex') {
+    // 归墟大涡旋：温和墨蓝浅晕 + 4 臂旋涡水纹（绝不用荧光红青圆球）
     ctx.save();
     ctx.translate(feat.x, feat.y);
-    const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, r);
-    grad.addColorStop(0, isLight ? 'rgba(42, 134, 152, 0.34)' : 'rgba(92, 206, 224, 0.36)');
-    grad.addColorStop(0.55, pal.auraDanger);
-    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = grad;
+    const gxGrad = ctx.createRadialGradient(0, 0, 6, 0, 0, r);
+    gxGrad.addColorStop(0, isDark ? 'rgba(64, 156, 178, 0.30)' : 'rgba(56, 112, 126, 0.22)');
+    gxGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = gxGrad;
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = pal.waterCycle;
-    ctx.lineWidth = 1.25 / s;
-    for (let arm = 0; arm < 3; arm++) {
+    ctx.strokeStyle = pal.waterTrack;
+    ctx.lineWidth = 1.15 * v4InvS;
+    for (let arm = 0; arm < 4; arm++) {
       ctx.beginPath();
-      for (let k = 0; k < 22; k++) {
-        const ang = arm * 2.094 + k * 0.28;
-        const rad = 5 + k * (r / 26);
+      for (let k = 0; k < 24; k++) {
+        const ang = arm * 1.57 + k * 0.24;
+        const rad = 8 + k * (r / 25);
         const px = Math.cos(ang) * rad;
-        const py = Math.sin(ang) * rad * 0.62;
+        const py = Math.sin(ang) * rad * 0.56;
         if (k === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       }
       ctx.stroke();
     }
     ctx.restore();
-  } else if (feat.kind === 'rift') {
-    const pts = feat.points && feat.points.length >= 2 ? feat.points : [[feat.x - 16, feat.y - 54], [feat.x + 6, feat.y], [feat.x - 10, feat.y + 58]];
-    ctx.save();
-    ctx.strokeStyle = pal.auraDanger;
-    ctx.lineWidth = 9 / s;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1])));
-    ctx.stroke();
-
-    ctx.strokeStyle = pal.iconCrimson;
-    ctx.lineWidth = 2.1 / s;
-    ctx.stroke();
-    ctx.restore();
-  } else if (feat.kind === 'storm') {
-    drawTerritoryAura(ctx, feat.x, feat.y, r, 'storm', pal);
-  } else if (feat.kind === 'miasma') {
-    drawTerritoryAura(ctx, feat.x, feat.y, r, 'miasma', pal);
-  } else if (feat.kind === 'starfield') {
-    drawTerritoryAura(ctx, feat.x, feat.y, r, 'sky', pal);
-  } else if (feat.kind === 'floes') {
-    ctx.save();
-    ctx.fillStyle = isLight ? 'rgba(255, 255, 255, 0.72)' : 'rgba(210, 238, 246, 0.34)';
-    const spanX = r * 1.9;
-    const spanY = r * 0.42;
-    for (let i = 0; i < 40; i++) {
-      const fx = feat.x - spanX * 0.5 + hash2d(i, feat.x, 88) * spanX;
-      const fy = feat.y - spanY * 0.5 + hash2d(i, feat.y, 99) * spanY;
-      const fw = 6 + hash2d(i, 3, 77) * 12;
-      ctx.beginPath();
-      ctx.moveTo(fx, fy);
-      ctx.lineTo(fx + fw, fy - 2);
-      ctx.lineTo(fx + fw * 0.72, fy + 5.5);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.restore();
   } else if (feat.kind === 'water_tracks') {
+    // 永夜海底水蓝仙轨
     ctx.save();
-    ctx.strokeStyle = pal.waterCycle;
-    ctx.globalAlpha = 0.52;
-    ctx.lineWidth = 1.05 / s;
-    ctx.setLineDash([8 / s, 6 / s]);
-    if (feat.points && feat.points.length >= 2) {
-      const start = feat.points[0];
-      const end = feat.points[feat.points.length - 1];
-      for (const dx of [-52, 0, 52]) {
-        ctx.beginPath();
-        ctx.moveTo(start[0] + dx * 1.3, start[1]);
-        ctx.quadraticCurveTo((start[0] + end[0]) * 0.5 + dx * 0.55, (start[1] + end[1]) * 0.5, end[0], end[1]);
-        ctx.stroke();
-      }
+    ctx.strokeStyle = pal.waterTrack;
+    ctx.lineWidth = 1.1 * v4InvS;
+    ctx.setLineDash([6 * v4InvS, 4 * v4InvS]);
+    const topX = feat.x;
+    const topY = props.plane === 'surface' ? 160 : feat.y - 75;
+    const botY = props.plane === 'surface' ? Math.round(198 * V4_WORLD_SCALE_K) : feat.y + 85;
+    for (const dx of [-108, -40, 40, 108]) {
+      ctx.beginPath();
+      ctx.moveTo(topX + dx * 1.25, botY);
+      ctx.quadraticCurveTo(topX + dx * 0.5, (topY + botY) * 0.5, topX + dx * 0.2, topY);
+      ctx.stroke();
     }
     ctx.setLineDash([]);
     ctx.restore();
+  } else if (feat.kind === 'floes') {
+    // 北冥冰海万载浮冰群（严格落于水域）
+    ctx.save();
+    ctx.strokeStyle = pal.iceStroke;
+    ctx.fillStyle = isDark ? 'rgba(182, 212, 226, 0.16)' : 'rgba(250, 250, 246, 0.58)';
+    ctx.lineWidth = 0.8 * v4InvS;
+    const spanX = r * 2.1;
+    const spanY = r * 0.36;
+    for (let i = 0; i < 36; i++) {
+      const fx = feat.x - spanX * 0.5 + hash2d(i, 3, 77) * spanX;
+      const fy = feat.y - spanY * 0.5 + hash2d(i, 9, 89) * spanY;
+      if (evalPlaneHeight(props.plane, fx, fy) > -0.02) continue;
+      const fw = (7 + (i % 4) * 3.5) * V4_WORLD_SCALE_K;
+      ctx.beginPath();
+      ctx.moveTo(fx, fy);
+      ctx.lineTo(fx + fw, fy - 2.2 * V4_WORLD_SCALE_K);
+      ctx.lineTo(fx + fw * 0.72, fy + 4.5 * V4_WORLD_SCALE_K);
+      ctx.lineTo(fx - 2 * V4_WORLD_SCALE_K, fy + 3 * V4_WORLD_SCALE_K);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  } else if (feat.kind === 'rift') {
+    // 碎金渊海底剑峡（克制朱砂折裂，无荧光圆斑）
+    const pts =
+      feat.points && feat.points.length >= 2
+        ? feat.points
+        : [
+            [feat.x - 14, feat.y - 82],
+            [feat.x + 8, feat.y],
+            [feat.x - 10, feat.y + 84],
+          ];
+    ctx.save();
+    ctx.strokeStyle = pal.sealRed;
+    ctx.globalAlpha = 0.6;
+    ctx.lineWidth = 2.0 * v4InvS;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1])));
+    ctx.stroke();
+    ctx.restore();
+  } else if (feat.kind === 'storm') {
+    // 雷暴海紫电折线（严禁大面积荧光球）
+    ctx.save();
+    ctx.strokeStyle = isDark ? 'rgba(196, 156, 246, 0.48)' : 'rgba(112, 76, 148, 0.40)';
+    ctx.lineWidth = 1.05 * v4InvS;
+    ctx.lineCap = 'round';
+    const bolts: ReadonlyArray<readonly [number, number]> = [
+      [feat.x - 62, feat.y - 44],
+      [feat.x + 48, feat.y - 22],
+      [feat.x - 24, feat.y + 52],
+    ];
+    for (const [rx, ry] of bolts) {
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx + 20, ry + 15);
+      ctx.lineTo(rx + 7, ry + 25);
+      ctx.lineTo(rx + 30, ry + 43);
+      ctx.stroke();
+    }
+    ctx.restore();
+  } else if (feat.kind === 'miasma') {
+    drawTerritoryAura(ctx, feat.x, feat.y, r, 'miasma', pal, v4InvS);
+  } else if (feat.kind === 'starfield') {
+    drawTerritoryAura(ctx, feat.x, feat.y, r, 'sky', pal, v4InvS);
   } else if (feat.kind === 'void_hole') {
     ctx.save();
-    const g = ctx.createRadialGradient(feat.x, feat.y, r * 0.16, feat.x, feat.y, r);
-    g.addColorStop(0, '#04050a');
-    g.addColorStop(0.55, isLight ? 'rgba(42, 34, 62, 0.55)' : 'rgba(12, 10, 24, 0.85)');
-    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = g;
+    ctx.fillStyle = isDark ? 'rgba(6, 5, 14, 0.72)' : 'rgba(42, 34, 54, 0.24)';
     ctx.beginPath();
-    ctx.arc(feat.x, feat.y, r, 0, Math.PI * 2);
+    ctx.arc(feat.x, feat.y, r * 0.45, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.strokeStyle = pal.iconGold;
-    ctx.globalAlpha = 0.45;
-    ctx.lineWidth = 1.2 / s;
-    ctx.setLineDash([5 / s, 4 / s]);
+    ctx.globalAlpha = 0.5;
+    ctx.lineWidth = 1.2 * v4InvS;
+    ctx.setLineDash([5 * v4InvS, 4 * v4InvS]);
     ctx.beginPath();
-    ctx.arc(feat.x, feat.y, r * 0.52, 0, Math.PI * 2);
+    ctx.arc(feat.x, feat.y, r * 0.62, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(feat.x, feat.y, r * 0.88, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
   } else if (feat.kind === 'lava_sea') {
     ctx.save();
-    const g = ctx.createRadialGradient(feat.x, feat.y, r * 0.1, feat.x, feat.y, r);
-    g.addColorStop(0, pal.fireLight);
-    g.addColorStop(0.65, pal.auraDanger);
-    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(feat.x, feat.y, r, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = pal.fireLight;
-    ctx.lineWidth = 1.15 / s;
-    for (const frac of [0.32, 0.58, 0.84]) {
+    ctx.strokeStyle = pal.sealRed;
+    ctx.globalAlpha = 0.52;
+    ctx.lineWidth = 1.15 * v4InvS;
+    ctx.setLineDash([6 * v4InvS, 4 * v4InvS]);
+    for (const frac of [0.35, 0.64, 0.92]) {
       ctx.beginPath();
       ctx.arc(feat.x, feat.y, r * frac, 0, Math.PI * 2);
       ctx.stroke();
     }
+    ctx.setLineDash([]);
+    if (props.showLights) {
+      const fg = ctx.createRadialGradient(feat.x, feat.y, 4, feat.x, feat.y, r * 0.55);
+      fg.addColorStop(0, 'rgba(255, 186, 92, 0.32)');
+      fg.addColorStop(1, 'rgba(224, 76, 44, 0)');
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.arc(feat.x, feat.y, r * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   } else if (feat.kind === 'barrier' && feat.points && feat.points.length >= 2) {
     ctx.save();
-    ctx.strokeStyle = pal.waterCycle;
-    ctx.globalAlpha = 0.42;
-    ctx.lineWidth = 2.4 / s;
-    ctx.setLineDash([12 / s, 7 / s]);
+    ctx.strokeStyle = pal.waterTrack;
+    ctx.globalAlpha = 0.46;
+    ctx.lineWidth = 1.8 * v4InvS;
+    ctx.setLineDash([10 * v4InvS, 6 * v4InvS]);
     ctx.beginPath();
     feat.points.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1])));
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
   }
+}
+
+function drawSurfaceMicroWonders(ctx: CanvasRenderingContext2D, pal: MapPalette, v4InvS: number): void {
+  if (props.plane !== 'surface') return;
+
+  // 雪线暖湾六座蓝焰灯塔克制微光
+  if (props.showLights) {
+    ctx.save();
+    for (const [lx, ly] of SNOWLINE_BEACONS) {
+      const g = ctx.createRadialGradient(lx, ly, 0.8, lx, ly, 13);
+      g.addColorStop(0, 'rgba(156, 236, 255, 0.88)');
+      g.addColorStop(1, 'rgba(84, 186, 228, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(lx, ly, 13, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // 铸日崖半沉海环形火山锻炉口
+  const [cx, cy] = ZHURI_CALDERA_POS;
+  ctx.save();
+  ctx.strokeStyle = pal.sealRed;
+  ctx.lineWidth = 1.3 * v4InvS;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 12.5, 0.4, Math.PI * 1.9);
+  ctx.stroke();
+  if (props.showLights) {
+    const fg = ctx.createRadialGradient(cx, cy, 1, cx, cy, 20);
+    fg.addColorStop(0, 'rgba(255, 196, 98, 0.82)');
+    fg.addColorStop(1, 'rgba(224, 76, 44, 0)');
+    ctx.fillStyle = fg;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 20, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 function renderAtlas(): void {
@@ -532,9 +696,10 @@ function renderAtlas(): void {
   const pal = palette.value;
   const curAtlas = atlas.value;
   const { s, ox, oy } = transformState.value;
-  const invS = dampedInvScale(s);
+  const zoomInv = 1 / Math.pow(Math.max(MIN_WORLD_ZOOM, cam.zoom), 0.62);
+  const v4InvS = V4_WORLD_SCALE_K * zoomInv;
 
-  // Outer ocean/void backdrop
+  // 缩小至 < 1.0x 时无缝衔接四海深渊底色
   ctx.fillStyle = `rgb(${pal.seaOuter[0]}, ${pal.seaOuter[1]}, ${pal.seaOuter[2]})`;
   ctx.fillRect(0, 0, w, h);
 
@@ -542,107 +707,91 @@ function renderAtlas(): void {
   ctx.translate(ox, oy);
   ctx.scale(s, s);
 
-  // 1. Offscreen SDF terrain elevation & 4-ring dry-brush coastline ripple layer (640x400)
-  const cacheKey = `${themeStore.currentThemeId}:${themeStore.currentTheme.mode}:${props.plane}`;
+  // Layer 1: V4 连续分形熟绢/玄漆高程与 4 道飞白水口排线离屏烘焙 (640×480 4:3 + 独立高程场缓存)
+  // 废除旧版板块多边形 ctx.stroke() 鹅卵石硬框，海岸墨线由高程梯度自然烘焙
+  const cacheKey = `world:${themeStore.currentThemeId}:${themeStore.currentTheme.mode}:${props.scrollPreset}:${props.plane}`;
+  const fieldCacheKey = `world-field:${props.plane}:640x480`;
   const baked = ensureBakedTerrain({
     cacheKey,
+    fieldCacheKey,
     plane: props.plane,
-    plates: bakePlates.value,
+    sceneKind: 'world',
+    evalHeight: (wx, wy) => evalPlaneHeight(props.plane, wx, wy),
     palette: pal,
     worldWidth: curAtlas.width,
     worldHeight: curAtlas.height,
     bakeWidth: 640,
-    bakeHeight: 400,
-    aabbPadding: 120,
+    bakeHeight: 480,
   });
   if (baked) {
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(baked, 0, 0, curAtlas.width, curAtlas.height);
   }
 
-  // 2. Ten-thousand-li latitude/longitude grid
+  // Layer 2: 计里画方古经纬细格线
   ctx.strokeStyle = pal.grid;
-  ctx.lineWidth = 0.9 / s;
-  for (let gx = 400; gx <= curAtlas.width - 400; gx += 300) {
+  ctx.lineWidth = 0.85 * v4InvS;
+  for (let gx = 266; gx < curAtlas.width; gx += 266) {
     ctx.beginPath();
-    ctx.moveTo(gx, 80);
-    ctx.lineTo(gx, curAtlas.height - 80);
+    ctx.moveTo(gx, 0);
+    ctx.lineTo(gx, curAtlas.height);
     ctx.stroke();
   }
-  for (let gy = 200; gy <= curAtlas.height - 200; gy += 300) {
+  for (let gy = 266; gy < curAtlas.height; gy += 266) {
     ctx.beginPath();
-    ctx.moveTo(120, gy);
-    ctx.lineTo(curAtlas.width - 120, gy);
-    ctx.stroke();
-  }
-
-  // 3. Razor-sharp vector coastlines / stratum borders
-  ctx.strokeStyle = pal.coastInk;
-  ctx.lineWidth = (pal.mode === 'light' ? 1.38 : 1.15) / s;
-  ctx.lineJoin = 'round';
-  for (const plate of curAtlas.plates) {
-    if (plate.polygon.length < 3) continue;
-    ctx.beginPath();
-    for (let i = 0; i < plate.polygon.length; i++) {
-      const [px, py] = plate.polygon[i];
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
+    ctx.moveTo(0, gy);
+    ctx.lineTo(curAtlas.width, gy);
     ctx.stroke();
   }
 
-  // 4. Special plane & forbidden-land wonders
+  // Layer 3: 四海双罗经风花盘与远洋海涛双弧纹
+  for (const compass of curAtlas.compassSpots) {
+    drawCompassRose(ctx, compass.x, compass.y, compass.r, pal, v4InvS);
+  }
+  if (curAtlas.waveSpots.length > 0) {
+    drawOceanWaveMotifs(ctx, curAtlas.waveSpots, pal, v4InvS);
+  }
+
+  // Layer 4: 四海与界域奇观（归墟大涡旋、水蓝仙轨、浮冰、蓝焰灯塔、碎金剑峡、雷暴电弧、铸日火口）
   for (const feat of curAtlas.features) {
-    drawSpecialFeature(ctx, feat, pal, s);
+    drawSpecialFeature(ctx, feat, pal, v4InvS);
+  }
+  drawSurfaceMicroWonders(ctx, pal, v4InvS);
+
+  // Layer 5: 树状渐变干支流水系
+  for (const riv of curAtlas.rivers) {
+    const customWater =
+      riv.style === 'lava'
+        ? pal.fireLight
+        : riv.style === 'underworld'
+          ? pal.isDark
+            ? 'rgba(130, 106, 174, 0.56)'
+            : 'rgba(98, 86, 124, 0.52)'
+          : undefined;
+    drawBranchingRiver(ctx, riv.waypoints, riv.startWidth, riv.endWidth, pal, zoomInv, customWater);
   }
 
-  // 5. Optional faction & hostility territory auras
+  // Layer 6: 宗门与敌对古卷细点划封疆线（零荧光圆斑）
   if (props.showFactionTerritories) {
+    drawDomainBorders(ctx, curAtlas.domainBorders, pal, v4InvS);
     for (const poi of props.pois) {
       if (poi.plane !== props.plane) continue;
       const intel = props.intelligenceMap[poi.id];
-      const hasFaction = Boolean((poi.factionNames && poi.factionNames.length > 0) || (intel && intel.factions.length > 0));
-      if (!hasFaction && !intel?.hostileAlert) continue;
-
       if (intel?.hostileAlert) {
-        drawTerritoryAura(ctx, poi.x, poi.y, 128, 'hostile', pal);
-      } else if (intel?.factions.some(f => f.alignment === '魔') || poi.tone === 'crimson') {
-        drawTerritoryAura(ctx, poi.x, poi.y, 108, 'danger', pal);
-      } else {
-        drawTerritoryAura(ctx, poi.x, poi.y, 102, 'safe', pal);
+        drawTerritoryAura(ctx, poi.x, poi.y, 92, 'hostile', pal, v4InvS);
       }
     }
   }
 
-  // 6. Tapered calligraphic river network
-  for (const riv of curAtlas.rivers) {
-    const customFill =
-      riv.style === 'lava'
-        ? pal.fireLight
-        : riv.style === 'underworld'
-          ? pal.mode === 'light'
-            ? 'rgba(98, 86, 124, 0.52)'
-            : 'rgba(130, 106, 174, 0.54)'
-          : undefined;
-    drawTaperedRiverRibbon(ctx, riv.waypoints, riv.startWidth * 1.6, riv.endWidth * 1.6, pal, {
-      segmentsPerSpan: 7,
-      invScale: invS * 0.35,
-      fillStyle: customFill,
-    });
-  }
-
-  // 7. Optional Taisu Water Cycle layer
+  // Layer 7: 太素水环与九野阵枢航线层
   if (props.showWaterCycle) {
     for (const seg of curAtlas.waterCycleLayer) {
-      drawRouteTrack(ctx, seg.waypoints, 'water_cycle', pal, 1 / s, {
-        alpha: seg.kind === 'water_drain' ? 0.5 : 0.72,
+      drawRouteTrack(ctx, seg.waypoints, 'water_cycle', pal, v4InvS, {
+        alpha: seg.kind === 'water_drain' ? 0.54 : 0.76,
         showMilestones: seg.kind === 'water_return',
       });
     }
   }
-
-  // 8. Optional Nine-Wilds 3-tier Transit Array layer
   if (props.showTransitArrays) {
     for (const seg of curAtlas.transitArrayLayer) {
       const style =
@@ -651,54 +800,64 @@ function renderAtlas(): void {
           : seg.kind === 'array_black'
             ? 'shadow_array'
             : 'official_array';
-      drawRouteTrack(ctx, seg.waypoints, style, pal, 1 / s, {
+      drawRouteTrack(ctx, seg.waypoints, style, pal, v4InvS, {
         showMilestones: seg.kind === 'array_star',
       });
     }
   }
 
-  // 9. Viewport-culled Song-dynasty hundred-peak mountain chains
-  const viewX0 = (0 - ox) / s - 70;
-  const viewX1 = (w - ox) / s + 70;
-  const viewY0 = (0 - oy) / s - 70;
-  const viewY1 = (h - oy) / s + 70;
-  const peakInvS = invS * 0.3;
-
-  for (const pk of curAtlas.peaks) {
-    if (pk.x < viewX0 || pk.x > viewX1 || pk.y < viewY0 || pk.y > viewY1) continue;
-    drawSongMountainCluster(
+  // Layer 8: 水墨攒点林海与南炎百蛮热带雨林
+  if (curAtlas.forests.length > 0) {
+    drawInkForestClusters(
       ctx,
-      pk.x,
-      pk.y,
-      pk.scale,
-      {
-        snow: pk.variant === 'snow' || pk.variant === 'crystal',
-        fire: pk.variant === 'fire',
-        singlePeak: true,
-        mist: false,
-      },
+      curAtlas.forests,
       pal,
-      peakInvS,
+      v4InvS,
+      (wx, wy) => evalPlaneHeight(props.plane, wx, wy) > 0.02,
     );
+  }
+
+  // Layer 9: 视口裁剪的 Y 序连绵不透明遮挡水墨群峰
+  const viewX0 = (0 - ox) / s - 90;
+  const viewX1 = (w - ox) / s + 90;
+  const viewY0 = (0 - oy) / s - 90;
+  const viewY1 = (h - oy) / s + 90;
+
+  for (const pk of curAtlas.ridgePeaks) {
+    if (pk.x < viewX0 || pk.x > viewX1 || pk.y < viewY0 || pk.y > viewY1) continue;
+    drawInkRidgePeak(ctx, pk, pal, v4InvS);
   }
 
   ctx.restore();
 
-  // 10. Screen-space calligraphic region & sea inscriptions (>= 12px, graceful fade on deep zoom)
+  // Layer 10: 五域大陆与四海大洋书法大字注记（双线内框裁剪 + 窄屏自适应字号 + 避让左下朱砂印）
+  const viewScale = Math.min(1, Math.max(0.52, w / 820));
+  const hideMinorOuterOnNarrow = w < 500 && cam.zoom < 1.35;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(14, 14, Math.max(1, w - 28), Math.max(1, h - 28));
+  ctx.clip();
+
   for (const ins of curAtlas.inscriptions) {
     if (ins.minZoom && cam.zoom < ins.minZoom) continue;
+    if (hideMinorOuterOnNarrow && (ins.id === 'ins_outer_w' || ins.id === 'ins_outer_e' || ins.kind === 'subregion' || ins.kind === 'corridor' || ins.kind === 'hazard')) {
+      continue;
+    }
     const sx = ins.x * s + ox;
     const sy = ins.y * s + oy;
-    if (sx < -140 || sx > w + 140 || sy < -50 || sy > h + 50) continue;
+    if (sx < -160 || sx > w + 160 || sy < -50 || sy > h + 50) continue;
+    // 避让左下角朱砂方印与比例尺区域
+    if (sx < 64 && sy > h - 64) continue;
 
     let alpha = 1;
-    if ((ins.kind === 'continent' || ins.kind === 'stratum') && cam.zoom > 2.6) {
-      alpha = Math.max(0.22, 1 - (cam.zoom - 2.6) * 0.42);
+    if ((ins.kind === 'continent' || ins.kind === 'stratum') && cam.zoom > 2.35) {
+      alpha = Math.max(0.2, 1 - (cam.zoom - 2.35) * 0.48);
     }
-    const fontPx = Math.max(12, Math.min(34, Math.round(ins.size * Math.pow(cam.zoom, 0.34))));
+    const minFontPx = w < 500 ? 10 : 11;
+    const fontPx = Math.max(minFontPx, Math.min(34, Math.round(ins.size * viewScale * Math.pow(cam.zoom, 0.32))));
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.font = `${ins.kind === 'continent' || ins.kind === 'stratum' ? '700' : '500'} ${fontPx}px "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif`;
+    ctx.font = `${ins.kind === 'continent' || ins.kind === 'stratum' ? '700' : '600'} ${fontPx}px "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif`;
     ctx.fillStyle =
       ins.kind === 'continent' || ins.kind === 'stratum'
         ? pal.wmContinent
@@ -710,8 +869,10 @@ function renderAtlas(): void {
     ctx.fillText(ins.text, sx, sy);
     ctx.restore();
   }
+  ctx.restore();
 
-  // 11. Screen-space POI glyphs (for expanded LOD POIs) & star-pin dots (for unexpanded distant POIs)
+  // Layer 11: 去圆币立体微缩地标 + 未展开远景古卷白底墨圈星针
+  const visiblePinIds = expandedPinIdSet.value;
   for (const poi of props.pois) {
     if (poi.plane !== props.plane) continue;
     const sx = poi.x * s + ox;
@@ -719,9 +880,9 @@ function renderAtlas(): void {
     if (sx < -60 || sx > w + 60 || sy < -60 || sy > h + 60) continue;
 
     const intel = props.intelligenceMap[poi.id];
-    const expanded = shouldExpandPoi(poi, intel);
     const isSelected = poi.id === props.selectedPoiId;
     const isCurrent = Boolean(props.currentPoiId && poi.id === props.currentPoiId);
+    const expanded = visiblePinIds.has(poi.id) || isSelected || isCurrent;
 
     if (expanded) {
       drawLandmarkGlyph(
@@ -730,43 +891,60 @@ function renderAtlas(): void {
         sx,
         sy,
         {
-          scale: poi.lod === 1 || isSelected || isCurrent ? 0.94 : 0.82,
+          scale: poi.lod === 1 || isSelected || isCurrent ? 1.02 : 0.88,
           selected: isSelected,
           current: isCurrent,
           hostile: Boolean(intel?.hostileAlert),
           hasTask: Boolean(intel && (intel.tasks.length > 0 || intel.domainTaskCount > 0)),
           hasCompanion: Boolean(intel && intel.companions.length > 0),
+          showLights: props.showLights,
         },
         pal,
       );
     } else {
-      // Unexpanded distant star-pin needle dot (clickable to fly in and expand)
-      const dotR = poi.lod === 2 ? 3.1 : 2.1;
-      const dotColor =
+      // 未展开远景古卷圆点星针：白底墨圈细点，点击可平滑飞行放大展开
+      const outerR = poi.lod === 2 ? 3.2 : 2.3;
+      const ringCol =
         intel?.hostileAlert || poi.tone === 'crimson'
-          ? pal.iconCrimson
-          : poi.tone === 'jade'
-            ? pal.iconJade
-            : poi.tone === 'rose'
-              ? pal.iconRose
-              : pal.iconGold;
+          ? pal.sealRed
+          : pal.dotTown;
 
       ctx.save();
       if (intel && (intel.tasks.length > 0 || intel.companions.length > 0)) {
-        ctx.fillStyle = dotColor;
-        ctx.globalAlpha = 0.28;
+        ctx.strokeStyle = intel.hostileAlert ? pal.sealRed : pal.iconGold;
+        ctx.globalAlpha = 0.45;
+        ctx.lineWidth = 1.0;
         ctx.beginPath();
-        ctx.arc(sx, sy, dotR + 3.2, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.arc(sx, sy, outerR + 3.0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
       }
-      ctx.globalAlpha = poi.lod === 2 ? 0.88 : 0.56;
-      ctx.fillStyle = dotColor;
+
+      ctx.fillStyle = pal.plaqueBg;
+      ctx.strokeStyle = ringCol;
+      ctx.lineWidth = 1.15;
       ctx.beginPath();
-      ctx.arc(sx, sy, dotR, 0, Math.PI * 2);
+      ctx.arc(sx, sy, outerR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = ringCol;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 1.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
   }
+
+  // Layer 12: 内外双线刻度皇舆画框与左下角朱砂方印（与比例尺左右错位排布，绝不叠字）
+  drawCartographicScrollFrame(ctx, w, h, pal, {
+    showHeaderPills: false,
+    showSeal: true,
+    sealLines: PLANE_SEAL_TEXT[props.plane],
+    sealOffsetX: 18,
+    sealOffsetY: h - 46,
+    margin: 8,
+  });
 }
 
 function scheduleRender(): void {
@@ -809,10 +987,33 @@ function releaseAllMemory(): void {
 
 function clampWorldCamera(cx: number, cy: number, zoom: number): { cx: number; cy: number; zoom: number } {
   const cur = atlas.value;
+  const z = Math.max(MIN_WORLD_ZOOM, Math.min(MAX_WORLD_ZOOM, zoom));
+
+  if (viewport.width <= 0 || viewport.height <= 0) {
+    return {
+      cx: Math.max(80, Math.min(cur.width - 80, cx)),
+      cy: Math.max(60, Math.min(cur.height - 60, cy)),
+      zoom: z,
+    };
+  }
+
+  const w = viewport.width;
+  const h = viewport.height;
+  const fitScale = Math.min(w / Math.max(1, cur.width), h / Math.max(1, cur.height));
+  const s = fitScale * z;
+  const overflowX = Math.max(0, (cur.width * s - w) * 0.5) / s;
+  const overflowY = Math.max(0, (cur.height * s - h) * 0.5) / s;
+  const slackX = Math.min(cur.width * 0.16, 90 / Math.max(0.05, s));
+  const slackY = Math.min(cur.height * 0.16, 70 / Math.max(0.05, s));
+  const maxOffsetX = Math.min(cur.width * 0.48, overflowX + slackX);
+  const maxOffsetY = Math.min(cur.height * 0.48, overflowY + slackY);
+  const midX = cur.width * 0.5;
+  const midY = cur.height * 0.5;
+
   return {
-    cx: Math.max(80, Math.min(cur.width - 80, cx)),
-    cy: Math.max(60, Math.min(cur.height - 60, cy)),
-    zoom: Math.max(0.85, Math.min(5.5, zoom)),
+    cx: Math.max(midX - maxOffsetX, Math.min(midX + maxOffsetX, cx)),
+    cy: Math.max(midY - maxOffsetY, Math.min(midY + maxOffsetY, cy)),
+    zoom: z,
   };
 }
 
@@ -857,8 +1058,8 @@ function flyTo(tx: number, ty: number, tz: number): void {
 function flyToPoi(poiId: string, minZoom?: number): void {
   const poi = props.pois.find(p => p.id === poiId);
   if (!poi) return;
-  const desiredZoom = minZoom ?? (poi.lod === 3 ? 3.2 : poi.lod === 2 ? 2.2 : Math.max(1.45, cam.zoom));
-  const targetZoom = Math.max(cam.zoom, desiredZoom);
+  const desiredZoom = minZoom ?? (poi.lod === 3 ? 2.6 : poi.lod === 2 ? 1.95 : Math.max(1.45, cam.zoom));
+  const targetZoom = Math.min(MAX_WORLD_ZOOM, Math.max(cam.zoom, desiredZoom));
   if (poi.plane !== props.plane) {
     pendingFlyTarget = { cx: poi.x, cy: poi.y, zoom: targetZoom };
     emit('update:plane', poi.plane);
@@ -873,7 +1074,7 @@ function flyToCurrent(): void {
   const targetPlane = curPoi?.plane ?? props.currentPlane;
   if (curPoi) {
     emit('select-poi', curPoi.id);
-    const targetZoom = Math.max(2.1, curPoi.lod === 3 ? 3.1 : 2.1);
+    const targetZoom = Math.min(MAX_WORLD_ZOOM, curPoi.lod === 3 ? 2.6 : 1.95);
     if (targetPlane !== props.plane) {
       pendingFlyTarget = { cx: curPoi.x, cy: curPoi.y, zoom: targetZoom };
       emit('update:plane', targetPlane);
@@ -895,6 +1096,11 @@ function flyToCurrent(): void {
 function resetOverview(): void {
   const def = atlas.value.defaultCamera;
   flyTo(def.cx, def.cy, def.zoom);
+}
+
+function resetFourSeasOverview(): void {
+  const cur = atlas.value;
+  flyTo(cur.width * 0.5, cur.height * 0.5, 0.88);
 }
 
 function zoomBy(factor: number): void {
@@ -965,14 +1171,13 @@ function handlePointerUp(e: PointerEvent): void {
   }
   if (!best) return;
 
-  const intel = props.intelligenceMap[best.id];
-  const wasExpanded = shouldExpandPoi(best, intel);
+  const wasExpanded = expandedPinIdSet.value.has(best.id);
   emit('select-poi', best.id);
 
-  // Clicking an unexpanded distant star-pin smoothly flies in to unfold its details
+  // 点击未展开远景星针平滑飞行并放大展开其细节
   if (!wasExpanded) {
-    const targetZoom = best.lod === 3 ? 3.1 : 2.15;
-    flyTo(best.x, best.y, Math.max(cam.zoom, targetZoom));
+    const targetZoom = best.lod === 3 ? 2.55 : Math.max(1.88, cam.zoom * 1.28);
+    flyTo(best.x, best.y, Math.min(MAX_WORLD_ZOOM, Math.max(cam.zoom, targetZoom)));
   }
 }
 
@@ -998,7 +1203,10 @@ function handleWheel(e: WheelEvent): void {
   const wx = (mx - oldOx) / oldS;
   const wy = (my - oldOy) / oldS;
 
-  const nextZoom = Math.max(0.85, Math.min(5.5, cam.zoom * (e.deltaY < 0 ? 1.16 : 0.86)));
+  const nextZoom = Math.max(
+    MIN_WORLD_ZOOM,
+    Math.min(MAX_WORLD_ZOOM, cam.zoom * (e.deltaY < 0 ? 1.16 : 0.86)),
+  );
   const newS = fitScale * nextZoom;
   const nextCx = wx - (mx - w * 0.5) / newS;
   const nextCy = wy - (my - h * 0.5) / newS;
@@ -1029,6 +1237,10 @@ function syncViewportSize(): void {
     canvasRef.value.width === 0;
   viewport.width = nextW;
   viewport.height = nextH;
+  const clamped = clampWorldCamera(cam.cx, cam.cy, cam.zoom);
+  cam.cx = clamped.cx;
+  cam.cy = clamped.cy;
+  cam.zoom = clamped.zoom;
   if (needsImmediatePaint) {
     renderAtlas();
   } else {
@@ -1086,6 +1298,8 @@ watch(
     props.intelligenceMap,
     props.selectedPoiId,
     props.currentPoiId,
+    props.scrollPreset,
+    props.showLights,
     props.showWaterCycle,
     props.showTransitArrays,
     props.showFactionTerritories,
@@ -1103,6 +1317,7 @@ defineExpose({
   flyToPoi,
   flyToCurrent,
   resetOverview,
+  resetFourSeasOverview,
 });
 </script>
 
@@ -1131,9 +1346,9 @@ defineExpose({
 
 .atlas-topbar {
   position: absolute;
-  top: 8px;
-  left: 8px;
-  right: 8px;
+  top: 16px;
+  left: 16px;
+  right: 16px;
   z-index: 38;
   display: flex;
   flex-wrap: wrap;
@@ -1151,7 +1366,7 @@ defineExpose({
   flex-wrap: wrap;
   gap: 4px;
   padding: 3px;
-  border-radius: 7px;
+  border-radius: 5px;
   border: 1px solid var(--atlas-plaque-border);
   background: var(--atlas-plaque-bg);
   backdrop-filter: blur(6px);
@@ -1164,7 +1379,7 @@ defineExpose({
   gap: 5px;
   padding: 3px 8px;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: 3px;
   background: transparent;
   color: var(--atlas-text-secondary);
   font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', serif;
@@ -1181,7 +1396,7 @@ defineExpose({
 
 .plane-tab.is-active {
   background: var(--atlas-plaque-active);
-  color: #16120c;
+  color: var(--atlas-plaque-active-fg);
   font-weight: 700;
 }
 
@@ -1194,19 +1409,19 @@ defineExpose({
 }
 
 .plane-tab.is-active .current-plane-dot {
-  background: #0b241d;
+  background: var(--atlas-plaque-active-fg);
 }
 
 .layer-toggle.is-on {
   border-color: var(--atlas-plaque-border);
-  background: rgba(230, 189, 118, 0.16);
+  background: rgba(196, 162, 108, 0.18);
   color: var(--atlas-text-primary);
   font-weight: 600;
 }
 
 .lod-pill {
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: 3px;
   color: var(--atlas-text-secondary);
   font-size: 10px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -1216,29 +1431,58 @@ defineExpose({
 .pin-layer {
   pointer-events: none;
   position: absolute;
-  inset: 0;
+  inset: 13px;
   overflow: hidden;
 }
 
+/* 八角切边宋版小书签 */
 .atlas-pin {
   pointer-events: auto;
   position: absolute;
+  isolation: isolate;
   transform: translate(-50%, 0);
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 6px 2px 3px;
-  border-radius: 5px;
-  border: 1px solid var(--atlas-plaque-border);
-  background: var(--atlas-plaque-bg);
+  padding: 3px 7px 3px 4px;
+  border: 0;
+  background: var(--atlas-plaque-border);
   color: var(--atlas-text-primary);
   font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', serif;
   font-size: 11px;
-  line-height: 1.3;
+  line-height: 1.25;
   white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
-  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  clip-path: polygon(
+    4px 0,
+    calc(100% - 4px) 0,
+    100% 4px,
+    100% calc(100% - 4px),
+    calc(100% - 4px) 100%,
+    4px 100%,
+    0 calc(100% - 4px),
+    0 4px
+  );
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.22));
+  transition: transform 0.15s ease, background-color 0.15s ease, filter 0.15s ease;
+}
+
+.atlas-pin::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  background: var(--atlas-plaque-bg);
+  clip-path: polygon(
+    3.5px 0,
+    calc(100% - 3.5px) 0,
+    100% 3.5px,
+    100% calc(100% - 3.5px),
+    calc(100% - 3.5px) 100%,
+    3.5px 100%,
+    0 calc(100% - 3.5px),
+    0 3.5px
+  );
 }
 
 .atlas-pin:hover {
@@ -1247,9 +1491,12 @@ defineExpose({
 }
 
 .atlas-pin.is-selected {
-  border-width: 1.5px;
-  border-color: var(--atlas-plaque-active);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  background: var(--atlas-plaque-active);
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.34));
+}
+
+.atlas-pin.is-selected::before {
+  inset: 1.5px;
 }
 
 .atlas-pin.is-selected .pin-name {
@@ -1259,10 +1506,10 @@ defineExpose({
 .pin-seal {
   display: inline-grid;
   place-items: center;
-  width: 15px;
-  height: 15px;
-  border-radius: 3px;
-  font-size: 10px;
+  width: 14px;
+  height: 14px;
+  border-radius: 1px;
+  font-size: 9.5px;
   font-weight: 700;
   line-height: 1;
   flex-shrink: 0;
@@ -1270,33 +1517,33 @@ defineExpose({
 
 .pin-seal.tone-jade {
   background: var(--atlas-jade);
-  color: #071d18;
+  color: #fff9ef;
 }
 
 .pin-seal.tone-gold {
   background: var(--atlas-gold);
-  color: #1f1404;
+  color: #fff9ef;
 }
 
 .pin-seal.tone-crimson {
   background: var(--atlas-crimson);
-  color: #fff;
+  color: #fff9ef;
 }
 
 .pin-seal.tone-rose {
   background: var(--atlas-rose);
-  color: #fff;
+  color: #fff9ef;
 }
 
 .pin-seal.tone-violet {
-  background: #8b68c4;
-  color: #fff;
+  background: #7c58b6;
+  color: #fff9ef;
 }
 
 .pin-companion {
   padding: 0 4px;
-  border-radius: 3px;
-  background: rgba(216, 112, 147, 0.18);
+  border-radius: 2px;
+  background: rgba(196, 98, 124, 0.2);
   color: var(--atlas-rose);
   font-size: 10px;
   font-weight: 600;
@@ -1306,10 +1553,10 @@ defineExpose({
   min-width: 14px;
   height: 14px;
   padding: 0 3px;
-  border-radius: 999px;
+  border-radius: 2px;
   display: inline-grid;
   place-items: center;
-  background: rgba(230, 189, 118, 0.24);
+  background: rgba(212, 166, 86, 0.24);
   color: var(--atlas-gold);
   font-size: 10px;
   font-weight: 700;
@@ -1317,29 +1564,29 @@ defineExpose({
 
 .pin-count.is-tracked {
   background: var(--atlas-gold);
-  color: #1c1304;
+  color: #fff9ef;
 }
 
 .atlas-scale-dock {
   pointer-events: none;
   position: absolute;
-  left: 10px;
-  bottom: 10px;
+  left: 54px;
+  bottom: 18px;
   z-index: 38;
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  max-width: calc(100% - 175px);
+  max-width: calc(100% - 220px);
 }
 
 .scale-ruler {
-  padding: 4px 8px;
-  border-radius: 6px;
+  padding: 3px 8px;
+  border-radius: 4px;
   border: 1px solid var(--atlas-plaque-border);
   background: var(--atlas-plaque-bg);
   color: var(--atlas-text-primary);
   font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', serif;
-  font-size: 11px;
+  font-size: 10.5px;
   line-height: 1.2;
   backdrop-filter: blur(4px);
   flex-shrink: 0;
@@ -1347,23 +1594,23 @@ defineExpose({
 
 .scale-label {
   display: block;
-  margin-bottom: 3px;
+  margin-bottom: 2px;
 }
 
 .scale-bar {
-  height: 5px;
+  height: 4px;
   border-left: 1.5px solid var(--atlas-text-primary);
   border-right: 1.5px solid var(--atlas-text-primary);
   border-bottom: 1.5px solid var(--atlas-text-primary);
 }
 
 .plane-access-hint {
-  padding: 4px 8px;
-  border-radius: 6px;
+  padding: 3px 8px;
+  border-radius: 4px;
   border: 1px solid var(--atlas-plaque-border);
   background: var(--atlas-plaque-bg);
   color: var(--atlas-text-secondary);
-  font-size: 11px;
+  font-size: 10.5px;
   line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1373,8 +1620,8 @@ defineExpose({
 
 .atlas-controls {
   position: absolute;
-  right: 10px;
-  bottom: 10px;
+  right: 18px;
+  bottom: 18px;
   z-index: 38;
   display: flex;
   align-items: flex-end;
@@ -1389,7 +1636,7 @@ defineExpose({
 
 .atlas-action-btn {
   padding: 4px 8px;
-  border-radius: 5px;
+  border-radius: 4px;
   border: 1px solid var(--atlas-plaque-border);
   background: var(--atlas-plaque-bg);
   color: var(--atlas-text-primary);
@@ -1402,7 +1649,7 @@ defineExpose({
 }
 
 .atlas-action-btn:hover {
-  opacity: 0.85;
+  opacity: 0.86;
 }
 
 .atlas-action-btn.is-primary {
@@ -1414,7 +1661,7 @@ defineExpose({
 .zoom-stack {
   display: flex;
   flex-direction: column;
-  border-radius: 6px;
+  border-radius: 4px;
   overflow: hidden;
   border: 1px solid var(--atlas-plaque-border);
   background: var(--atlas-plaque-bg);
@@ -1459,9 +1706,9 @@ defineExpose({
 
 @media (max-width: 560px) {
   .atlas-topbar {
-    top: 5px;
-    left: 5px;
-    right: 5px;
+    top: 14px;
+    left: 14px;
+    right: 14px;
     gap: 3px;
   }
 
@@ -1469,7 +1716,7 @@ defineExpose({
   .layer-toolbar {
     padding: 2px;
     gap: 2px;
-    border-radius: 5px;
+    border-radius: 4px;
   }
 
   .plane-tab,
@@ -1481,17 +1728,18 @@ defineExpose({
 
   .atlas-pin {
     font-size: 10px;
-    padding: 1px 5px 1px 3px;
+    padding: 2px 5px 2px 3px;
   }
 
   .atlas-scale-dock {
-    left: 6px;
-    bottom: 6px;
+    left: 50px;
+    bottom: 16px;
+    max-width: calc(100% - 175px);
   }
 
   .atlas-controls {
-    right: 6px;
-    bottom: 6px;
+    right: 14px;
+    bottom: 16px;
     gap: 4px;
   }
 

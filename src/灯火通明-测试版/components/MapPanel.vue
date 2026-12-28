@@ -29,6 +29,35 @@
         </span>
       </div>
 
+      <div class="scroll-style-bar" role="group" aria-label="古卷设色与灯火控制">
+        <div class="preset-switch" role="radiogroup" aria-label="古卷设色切换">
+          <button
+            v-for="opt in SCROLL_PRESET_OPTIONS"
+            :key="opt.id"
+            type="button"
+            role="radio"
+            class="preset-btn"
+            :aria-checked="scrollPreset === opt.id"
+            :class="{ active: scrollPreset === opt.id }"
+            :title="opt.hint"
+            @click="scrollPreset = opt.id"
+          >
+            {{ opt.label }}
+          </button>
+        </div>
+        <button
+          type="button"
+          class="light-toggle-btn"
+          :class="{ active: showLights }"
+          :aria-pressed="showLights"
+          title="显隐宫阙坊市与火山灯火点睛微光"
+          @click="showLights = !showLights"
+        >
+          <i class="fa-solid fa-fire-flame-curved"></i>
+          <span>灯火点睛</span>
+        </button>
+      </div>
+
       <div class="toolbar-actions">
         <button type="button" class="tool-btn" title="回中定位此刻所在" @click="locateCurrent()">
           <i class="fa-solid fa-crosshairs"></i><span>定位当前</span>
@@ -52,6 +81,8 @@
             :scene="localScene"
             :intelligence-map="localIntelMap"
             :selected-node-id="selectedLocalNodeId"
+            :scroll-preset="scrollPreset"
+            :show-lights="showLights"
             mode="expanded"
             @select-node="selectedLocalNodeId = $event"
             @quick-travel="handleLocalQuickTravel"
@@ -66,6 +97,8 @@
             :pois="activePlanePois"
             :intelligence-map="worldIntel.byPoiId"
             :selected-poi-id="selectedWorldPoiId"
+            :scroll-preset="scrollPreset"
+            :show-lights="showLights"
             :show-water-cycle="showWaterCycle"
             :show-transit-arrays="showTransitArrays"
             :show-faction-territories="showFactionTerritories"
@@ -73,6 +106,7 @@
             @update:show-water-cycle="showWaterCycle = $event"
             @update:show-transit-arrays="showTransitArrays = $event"
             @update:show-faction-territories="showFactionTerritories = $event"
+            @update:show-lights="showLights = $event"
             @select-poi="selectedWorldPoiId = $event"
             @drill-local="scale = 'local'"
           />
@@ -107,6 +141,7 @@ import {
   type CosmosPlane,
 } from '../../灯火阑珊/map-system';
 import { useActionPreferences } from '../action-preferences';
+import type { ScrollStylePreset } from '../map/cartography-brushes';
 import { synthesizeLocalDiorama } from '../map/local-diorama';
 import {
   buildLocalIntelligenceMap,
@@ -161,7 +196,16 @@ const { submitMode } = useActionPreferences();
 const localCanvasRef = ref<InstanceType<typeof LocalDioramaCanvas> | null>(null);
 const worldCanvasRef = ref<InstanceType<typeof WorldAtlasCanvas> | null>(null);
 
+const SCROLL_PRESET_OPTIONS: ReadonlyArray<{ id: ScrollStylePreset; label: string; hint: string }> = [
+  { id: 'auto', label: '跟随主题', hint: '自动适配当前酒馆界面主题设色' },
+  { id: 'silk', label: '古卷熟绢', hint: '宣纸熟绢淡彩墨线皇舆风格' },
+  { id: 'lacquer', label: '玄漆泥金', hint: '黑漆描金沉郁典雅夜卷风格' },
+  { id: 'qinglv', label: '千里青绿', hint: '石青石绿矿物山水青绿长卷风格' },
+];
+
 const scale = ref<'local' | 'world'>('local');
+const scrollPreset = ref<ScrollStylePreset>('auto');
+const showLights = ref(true);
 const showWaterCycle = ref(true);
 const showTransitArrays = ref(true);
 const showFactionTerritories = ref(false);
@@ -517,6 +561,88 @@ const handleOpenCompanion = (name: string) => {
   }
 }
 
+.scroll-style-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.preset-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-pill, 999px);
+  background: color-mix(in srgb, var(--surface-inset) 70%, transparent);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.preset-btn {
+  padding: 3px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill, 999px);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: 'Noto Serif SC', 'Songti SC', STSong, serif;
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+
+  &:hover:not(.active) {
+    color: var(--text-primary);
+  }
+
+  &.active {
+    background: var(--button-active);
+    border-color: color-mix(in srgb, var(--gold) 50%, var(--line-strong));
+    color: var(--text-accent);
+    font-weight: 700;
+  }
+}
+
+.light-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-subtle);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--button-bg, transparent);
+  color: var(--text-secondary);
+  font-family: 'Noto Serif SC', 'Songti SC', STSong, serif;
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+
+  i {
+    font-size: 10px;
+  }
+
+  &:hover {
+    border-color: var(--gold);
+    color: var(--text-accent);
+  }
+
+  &.active {
+    border-color: color-mix(in srgb, var(--gold) 56%, var(--line-subtle));
+    background: color-mix(in srgb, var(--gold) 14%, var(--button-bg, transparent));
+    color: var(--gold);
+    font-weight: 600;
+  }
+}
+
 .toolbar-actions {
   display: flex;
   flex-wrap: wrap;
@@ -563,8 +689,10 @@ const handleOpenCompanion = (name: string) => {
 
 .canvas-frame {
   width: 100%;
-  aspect-ratio: 16 / 10;
-  min-height: 280px;
+  max-width: 780px;
+  margin-inline: auto;
+  aspect-ratio: 4 / 3;
+  min-height: 260px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md, 10px);
   overflow: hidden;
@@ -584,8 +712,8 @@ const handleOpenCompanion = (name: string) => {
   }
 
   .canvas-frame {
-    aspect-ratio: 16 / 11;
-    min-height: 240px;
+    aspect-ratio: 4 / 3;
+    min-height: 220px;
   }
 }
 </style>

@@ -2,20 +2,71 @@ import type { Theme, ThemeId } from '../themes';
 
 export type CosmosPlane = 'sky' | 'surface' | 'subterranean' | 'underworld';
 
+export type ScrollStylePreset = 'auto' | 'silk' | 'lacquer' | 'qinglv';
+
 export type RGB = readonly [number, number, number];
 
 export type Point2D = readonly [number, number];
 
+export interface InkRidgePeak {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  skew: number;
+  snow?: boolean;
+  fire?: boolean;
+  crystal?: boolean;
+  seed: number;
+}
+
+export interface ForestClusterSpot {
+  x: number;
+  y: number;
+  count: number;
+  spread: number;
+  jungle?: boolean;
+}
+
+export type DomainBorderTone = 'jade' | 'gold' | 'crimson' | 'rose' | 'violet';
+
+export interface DomainBorderLoop {
+  id?: string;
+  tone: DomainBorderTone;
+  points: ReadonlyArray<Point2D>;
+}
+
+export type EstateHouseRect = readonly [number, number, number, number];
+
+export interface ScrollFrameOptions {
+  title?: string;
+  subtitle?: string;
+  sealLines?: readonly [string, string];
+  showHeaderPills?: boolean;
+  showSeal?: boolean;
+  sealOffsetX?: number;
+  sealOffsetY?: number;
+  margin?: number;
+}
+
 export interface MapPalette {
   themeId: ThemeId;
   mode: 'dark' | 'light';
+  isDark: boolean;
+  scrollPreset: ScrollStylePreset;
   plane: CosmosPlane;
   biome?: string;
-  // Terrain baker RGB triplets
+  // Terrain baker RGB triplets (V4 + backward-compatible fields)
   seaOuter: RGB;
   seaDeep: RGB;
   seaShallow: RGB;
   ripple: RGB;
+  rippleInkRgb: RGB;
+  coastInkRgb: RGB;
+  landPlain: RGB;
+  landHill: RGB;
+  landWarm: RGB;
+  landSnow: RGB;
   landLow: RGB;
   landMid: RGB;
   landHigh: RGB;
@@ -32,7 +83,15 @@ export interface MapPalette {
   // Coast & contours
   coastInk: string;
   coastOuterInk: string;
-  // Song dynasty mountains
+  // V4 Ink Ridge & Song dynasty mountains
+  mtnBody: string;
+  mtnWash: string;
+  mtnWashHigh: string;
+  mtnFireWash: string;
+  mtnSnowWash: string;
+  mtnShade: string;
+  mtnInk: string;
+  mtnSubInk: string;
   peakLight: string;
   peakShade: string;
   peakStroke: string;
@@ -40,18 +99,25 @@ export interface MapPalette {
   fireLight: string;
   cloudWash: string;
   cloudLine: string;
+  // V4 Forests
+  forestInk: string;
+  jungleInk: string;
   // Rivers & waterways
+  riverWater: string;
+  riverBank: string;
   riverFill: string;
   riverEdge: string;
   waterCycle: string;
+  waterTrack: string;
   // Routes & transit arrays
+  roadInk: string;
   roadMain: string;
   roadSub: string;
   roadHighlight: string;
   transitStar: string;
   transitOfficial: string;
   transitShadow: string;
-  // Territory auras
+  // Territory auras / domain borders
   auraDanger: string;
   auraSafe: string;
   auraStorm: string;
@@ -62,14 +128,19 @@ export interface MapPalette {
   wallStroke: string;
   wallInnerStroke: string;
   streetAxis: string;
-  // Landmarks & glyphs
+  // Landmarks, dots & glyphs
   iconFill: string;
   iconStroke: string;
   iconGold: string;
   iconJade: string;
   iconCrimson: string;
   iconRose: string;
+  sealRed: string;
+  dotTown: string;
+  dotLabel: string;
+  iceStroke: string;
   // Frame, inscriptions & plaques
+  frameInk: string;
   frameBorder: string;
   frameText: string;
   wmContinent: string;
@@ -85,11 +156,13 @@ export interface MapPalette {
 export interface ResolveMapPaletteOptions {
   plane?: CosmosPlane;
   biome?: string;
+  scrollPreset?: ScrollStylePreset;
 }
 
 export interface SongMountainOptions {
   snow?: boolean;
   fire?: boolean;
+  crystal?: boolean;
   mist?: boolean;
   singlePeak?: boolean;
   opacity?: number;
@@ -131,48 +204,103 @@ export interface CityWallRect {
 }
 
 // ============================================================================
-// 1. Deterministic Noise & Geometry Utilities (100% SSR / Node Safe)
+// 1. Deterministic Permutation-Table Noise & Geometry Utilities (100% SSR Safe)
 // ============================================================================
 
+const PERM = new Uint8Array(512);
+(() => {
+  const p = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) p[i] = i;
+  let seed = 1337;
+  for (let i = 255; i > 0; i--) {
+    seed = (seed * 16807) % 2147483647;
+    const j = seed % (i + 1);
+    const tmp = p[i];
+    p[i] = p[j];
+    p[j] = tmp;
+  }
+  for (let i = 0; i < 512; i++) PERM[i] = p[i & 255];
+})();
+
 export function hash2d(x: number, y: number, seed = 1): number {
-  const h = Math.sin(x * 127.1 + y * 311.7 + seed * 53.3) * 43758.5453123;
-  return h - Math.floor(h);
+  const v = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453123;
+  return v - Math.floor(v);
 }
 
-export function valueNoise2d(x: number, y: number, seed = 1): number {
-  const ix = Math.floor(x);
-  const iy = Math.floor(y);
-  const fx = x - ix;
-  const fy = y - iy;
-  const ux = fx * fx * (3 - 2 * fx);
-  const uy = fy * fy * (3 - 2 * fy);
-  const a = hash2d(ix, iy, seed);
-  const b = hash2d(ix + 1, iy, seed);
-  const c = hash2d(ix, iy + 1, seed);
-  const d = hash2d(ix + 1, iy + 1, seed);
-  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+/**
+ * Smooth 256-entry permutation-table value noise (eliminates blocky hash artifacts).
+ * When `seed === 0`, matches the V4 reference `vnoise(x, y)` exactly.
+ */
+export function valueNoise2d(x: number, y: number, seed = 0): number {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const xf = x - xi;
+  const yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf);
+  const v = yf * yf * (3 - 2 * yf);
+  const s = seed === 0 ? 0 : Math.floor(seed);
+  const X = (xi + s * 37) & 255;
+  const Y = (yi + s * 73) & 255;
+  const a = PERM[X + PERM[Y]] / 255;
+  const b = PERM[X + 1 + PERM[Y]] / 255;
+  const c = PERM[X + PERM[Y + 1]] / 255;
+  const d = PERM[X + 1 + PERM[Y + 1]] / 255;
+  return a + (b - a) * u + (c + (d - c) * u - (a + (b - a) * u)) * v;
 }
 
-export function fbm2d(x: number, y: number, seed = 1, octaves = 3): number {
-  if (octaves === 3) {
-    return (
-      valueNoise2d(x, y, seed) * 0.55 +
-      valueNoise2d(x * 2.1, y * 2.1, seed + 11) * 0.3 +
-      valueNoise2d(x * 4.2, y * 4.2, seed + 23) * 0.15
-    );
-  }
-  const count = Math.max(1, Math.floor(octaves));
-  let total = 0;
-  let weightSum = 0;
+/**
+ * 6~7 octave multifractal noise with per-octave rotational domain warp
+ * to eliminate axis-aligned grid artifacts.
+ */
+export function fbm2d(x: number, y: number, octaves = 6, seed = 0): number {
+  const count = Math.max(1, Math.min(8, Math.floor(octaves)));
+  let cx = x;
+  let cy = y;
+  let sum = 0;
+  let amp = 0.5;
   let freq = 1;
-  let weight = 0.55;
+  let norm = 0;
   for (let i = 0; i < count; i++) {
-    total += valueNoise2d(x * freq, y * freq, seed + i * 11) * weight;
-    weightSum += weight;
-    freq *= 2.08;
-    weight *= 0.52;
+    sum += amp * valueNoise2d(cx * freq, cy * freq, seed);
+    norm += amp;
+    freq *= 2.07;
+    amp *= 0.5;
+    const nx = cx * 0.8 - cy * 0.6 + 13.7;
+    const ny = cx * 0.6 + cy * 0.8 + 29.3;
+    cx = nx;
+    cy = ny;
   }
-  return weightSum > 0 ? total / weightSum : 0;
+  return norm > 0 ? sum / norm : 0;
+}
+
+/**
+ * Ridged multifractal noise for tectonic dragon-vein mountain spines.
+ */
+export function ridgedFbm2d(x: number, y: number, octaves = 4, seed = 0): number {
+  const count = Math.max(1, Math.min(8, Math.floor(octaves)));
+  let sum = 0;
+  let amp = 0.5;
+  let freq = 1;
+  let norm = 0;
+  for (let i = 0; i < count; i++) {
+    const n = 1 - Math.abs(valueNoise2d(x * freq, y * freq, seed) * 2 - 1);
+    sum += amp * n * n;
+    norm += amp;
+    freq *= 2.11;
+    amp *= 0.5;
+  }
+  return norm > 0 ? sum / norm : 0;
+}
+
+/**
+ * Shortest Euclidean distance from point (px, py) to line segment (ax, ay)-(bx, by).
+ */
+export function segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const vx = bx - ax;
+  const vy = by - ay;
+  const l2 = vx * vx + vy * vy || 1;
+  const t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / l2));
+  return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
 }
 
 export function fnv1aUnit(input: string, salt = 1): number {
@@ -185,7 +313,7 @@ export function fnv1aUnit(input: string, salt = 1): number {
 }
 
 export function dampedInvScale(scale: number): number {
-  return 1 / Math.pow(Math.max(0.25, scale), 0.82);
+  return 1 / Math.pow(Math.max(0.25, scale), 0.72);
 }
 
 export function fractalSubdividePolygon(
@@ -222,7 +350,7 @@ export function fractalSubdividePolygon(
 }
 
 // ============================================================================
-// 2. Color Helpers & 6-Theme Adaptive Palette Resolver
+// 2. Color Helpers & V4 Scroll / 6-Theme Adaptive Palette Resolver
 // ============================================================================
 
 function clampByte(n: number): number {
@@ -246,535 +374,694 @@ function mixRgb(a: RGB, b: RGB, t: number): RGB {
   ];
 }
 
-function parseHexColor(color: string, fallback: RGB): RGB {
-  const trimmed = color.trim();
-  const hexMatch = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(trimmed);
-  if (hexMatch) {
-    const raw = hexMatch[1];
-    if (raw.length === 3) {
-      return [
-        parseInt(raw[0] + raw[0], 16),
-        parseInt(raw[1] + raw[1], 16),
-        parseInt(raw[2] + raw[2], 16),
-      ];
-    }
-    return [
-      parseInt(raw.slice(0, 2), 16),
-      parseInt(raw.slice(2, 4), 16),
-      parseInt(raw.slice(4, 6), 16),
-    ];
-  }
-  const rgbMatch = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(trimmed);
-  if (rgbMatch) {
-    return [clampByte(Number(rgbMatch[1])), clampByte(Number(rgbMatch[2])), clampByte(Number(rgbMatch[3]))];
-  }
-  return fallback;
+interface ScrollPaletteSeed {
+  themeId: ThemeId;
+  scrollPreset: ScrollStylePreset;
+  isDark: boolean;
+  seaOuter: RGB;
+  seaDeep: RGB;
+  seaShallow: RGB;
+  landPlain: RGB;
+  landHill: RGB;
+  landHigh: RGB;
+  landWarm: RGB;
+  landSnow: RGB;
+  coastInkRgb: RGB;
+  rippleInkRgb: RGB;
+  mtnBody: string;
+  mtnWash: string;
+  mtnWashHigh: string;
+  mtnFireWash: string;
+  mtnSnowWash: string;
+  mtnShade: string;
+  mtnInk: string;
+  mtnSubInk: string;
+  forestInk: string;
+  jungleInk: string;
+  riverWater: string;
+  riverBank: string;
+  roadInk: string;
+  waterTrack: string;
+  grid: string;
+  frameInk: string;
+  wmContinent: string;
+  wmSea: string;
+  wmOuter: string;
+  dotTown: string;
+  dotLabel: string;
+  plaqueBg: string;
+  plaqueBorder: string;
+  plaqueActive: string;
+  textPrimary: string;
+  textSecondary: string;
+  sealRed: string;
+  jade: string;
+  gold: string;
+  rose: string;
+  iceStroke: string;
 }
 
-function buildBasePaletteForTheme(theme: Theme): MapPalette {
-  const id: ThemeId = theme.id;
-  const isLight = theme.mode === 'light';
-  const goldRgb = parseHexColor(theme.colors.gold, isLight ? [158, 98, 32] : [230, 189, 118]);
-  const jadeRgb = parseHexColor(theme.colors.jade, isLight ? [42, 112, 102] : [104, 197, 178]);
-  const dangerRgb = parseHexColor(theme.colors.danger, isLight ? [196, 62, 52] : [223, 116, 104]);
-  const relationRgb = parseHexColor(theme.colors.relation, isLight ? [184, 74, 108] : [216, 137, 157]);
+function hydrateMapPalette(seed: ScrollPaletteSeed): MapPalette {
+  const isDark = seed.isDark;
+  const coastHex = rgbToHex(seed.coastInkRgb);
+  const bgInner = rgbToHex(seed.seaDeep);
+  const bgOuter = rgbToHex(seed.seaOuter);
+
+  return {
+    themeId: seed.themeId,
+    mode: isDark ? 'dark' : 'light',
+    isDark,
+    scrollPreset: seed.scrollPreset,
+    plane: 'surface',
+    seaOuter: seed.seaOuter,
+    seaDeep: seed.seaDeep,
+    seaShallow: seed.seaShallow,
+    ripple: seed.rippleInkRgb,
+    rippleInkRgb: seed.rippleInkRgb,
+    coastInkRgb: seed.coastInkRgb,
+    landPlain: seed.landPlain,
+    landHill: seed.landHill,
+    landWarm: seed.landWarm,
+    landSnow: seed.landSnow,
+    landLow: seed.landPlain,
+    landMid: seed.landHill,
+    landHigh: seed.landHigh,
+    landWest: mixRgb(seed.landPlain, seed.landWarm, 0.52),
+    landSouth: seed.landWarm,
+    landEast: mixRgb(seed.landPlain, seed.landHill, 0.65),
+    landNorth: mixRgb(seed.landPlain, seed.landSnow, 0.55),
+    landIce: seed.landSnow,
+    landVolcano: mixRgb(seed.landWarm, isDark ? [92, 42, 34] : [196, 146, 124], 0.55),
+    bgInner,
+    bgOuter,
+    grid: seed.grid,
+    coastInk: coastHex,
+    coastOuterInk: rgbaStr(seed.coastInkRgb, isDark ? 0.34 : 0.38),
+    mtnBody: seed.mtnBody,
+    mtnWash: seed.mtnWash,
+    mtnWashHigh: seed.mtnWashHigh,
+    mtnFireWash: seed.mtnFireWash,
+    mtnSnowWash: seed.mtnSnowWash,
+    mtnShade: seed.mtnShade,
+    mtnInk: seed.mtnInk,
+    mtnSubInk: seed.mtnSubInk,
+    peakLight: seed.mtnWashHigh,
+    peakShade: seed.mtnShade,
+    peakStroke: seed.mtnInk,
+    snowLight: seed.mtnSnowWash,
+    fireLight: seed.mtnFireWash,
+    cloudWash: isDark ? 'rgba(232, 224, 206, 0.12)' : 'rgba(252, 248, 238, 0.62)',
+    cloudLine: seed.mtnSubInk,
+    forestInk: seed.forestInk,
+    jungleInk: seed.jungleInk,
+    riverWater: seed.riverWater,
+    riverBank: seed.riverBank,
+    riverFill: seed.riverWater,
+    riverEdge: seed.riverBank,
+    waterCycle: seed.waterTrack,
+    waterTrack: seed.waterTrack,
+    roadInk: seed.roadInk,
+    roadMain: seed.gold,
+    roadSub: seed.roadInk,
+    roadHighlight: seed.plaqueActive,
+    transitStar: seed.gold,
+    transitOfficial: seed.jade,
+    transitShadow: seed.rose,
+    auraDanger: isDark ? 'rgba(184, 60, 54, 0.22)' : 'rgba(176, 53, 42, 0.18)',
+    auraSafe: isDark ? 'rgba(73, 158, 135, 0.20)' : 'rgba(53, 115, 98, 0.16)',
+    auraStorm: isDark ? 'rgba(164, 124, 226, 0.22)' : 'rgba(116, 78, 156, 0.18)',
+    auraMiasma: isDark ? 'rgba(168, 92, 118, 0.22)' : 'rgba(142, 74, 96, 0.18)',
+    auraSky: isDark ? 'rgba(112, 186, 214, 0.22)' : 'rgba(64, 124, 146, 0.18)',
+    wallFill: isDark ? 'rgba(42, 34, 31, 0.62)' : 'rgba(222, 208, 182, 0.64)',
+    wallStroke: seed.mtnInk,
+    wallInnerStroke: isDark ? bgInner : '#f5ecd8',
+    streetAxis: seed.grid,
+    iconFill: isDark ? '#1e191a' : '#f6eedc',
+    iconStroke: seed.mtnInk,
+    iconGold: seed.gold,
+    iconJade: seed.jade,
+    iconCrimson: seed.sealRed,
+    iconRose: seed.rose,
+    sealRed: seed.sealRed,
+    dotTown: seed.dotTown,
+    dotLabel: seed.dotLabel,
+    iceStroke: seed.iceStroke,
+    frameInk: seed.frameInk,
+    frameBorder: seed.frameInk,
+    frameText: seed.textSecondary,
+    wmContinent: seed.wmContinent,
+    wmSea: seed.wmSea,
+    wmOuter: seed.wmOuter,
+    plaqueBg: seed.plaqueBg,
+    plaqueBorder: seed.plaqueBorder,
+    plaqueActive: seed.plaqueActive,
+    textPrimary: seed.textPrimary,
+    textSecondary: seed.textSecondary,
+  };
+}
+
+function buildSilkScrollSeed(themeId: ThemeId, scrollPreset: ScrollStylePreset): ScrollPaletteSeed {
+  // V4 古卷熟绢 (THEMES[0])
+  return {
+    themeId,
+    scrollPreset,
+    isDark: false,
+    seaOuter: [176, 164, 138],
+    seaDeep: [194, 182, 156],
+    seaShallow: [214, 202, 176],
+    landPlain: [231, 218, 192],
+    landHill: [215, 200, 169],
+    landHigh: [188, 175, 145],
+    landWarm: [224, 198, 168],
+    landSnow: [242, 241, 235],
+    coastInkRgb: [76, 60, 44],
+    rippleInkRgb: [128, 112, 90],
+    mtnBody: '#ded0b3',
+    mtnWash: 'rgba(114, 134, 112, 0.34)',
+    mtnWashHigh: 'rgba(82, 112, 108, 0.44)',
+    mtnFireWash: 'rgba(176, 92, 64, 0.38)',
+    mtnSnowWash: 'rgba(248, 248, 244, 0.84)',
+    mtnShade: 'rgba(82, 66, 48, 0.28)',
+    mtnInk: '#3b2e22',
+    mtnSubInk: 'rgba(72, 56, 42, 0.62)',
+    forestInk: 'rgba(74, 92, 64, 0.58)',
+    jungleInk: 'rgba(58, 96, 66, 0.66)',
+    riverWater: '#95a899',
+    riverBank: 'rgba(86, 72, 54, 0.56)',
+    roadInk: 'rgba(104, 78, 52, 0.62)',
+    waterTrack: 'rgba(64, 116, 128, 0.48)',
+    grid: 'rgba(110, 90, 66, 0.13)',
+    frameInk: 'rgba(92, 72, 50, 0.60)',
+    wmContinent: 'rgba(74, 56, 38, 0.22)',
+    wmSea: 'rgba(68, 56, 40, 0.34)',
+    wmOuter: 'rgba(68, 54, 38, 0.44)',
+    dotTown: '#54402e',
+    dotLabel: '#36281c',
+    plaqueBg: 'rgba(246, 238, 220, 0.94)',
+    plaqueBorder: 'rgba(104, 82, 56, 0.68)',
+    plaqueActive: '#a8362b',
+    textPrimary: '#261c14',
+    textSecondary: '#63503c',
+    sealRed: '#b0352a',
+    jade: '#357362',
+    gold: '#8f6524',
+    rose: '#963f52',
+    iceStroke: 'rgba(116, 142, 152, 0.62)',
+  };
+}
+
+function buildLacquerScrollSeed(themeId: ThemeId, scrollPreset: ScrollStylePreset): ScrollPaletteSeed {
+  // V4 玄漆泥金 (THEMES[1])
+  return {
+    themeId,
+    scrollPreset,
+    isDark: true,
+    seaOuter: [11, 9, 13],
+    seaDeep: [17, 15, 20],
+    seaShallow: [26, 23, 29],
+    landPlain: [39, 33, 30],
+    landHill: [49, 40, 35],
+    landHigh: [62, 50, 42],
+    landWarm: [52, 36, 31],
+    landSnow: [96, 106, 116],
+    coastInkRgb: [192, 158, 106],
+    rippleInkRgb: [122, 98, 68],
+    mtnBody: '#28211f',
+    mtnWash: 'rgba(168, 136, 86, 0.20)',
+    mtnWashHigh: 'rgba(196, 158, 98, 0.28)',
+    mtnFireWash: 'rgba(196, 78, 48, 0.34)',
+    mtnSnowWash: 'rgba(182, 198, 212, 0.46)',
+    mtnShade: 'rgba(10, 8, 11, 0.64)',
+    mtnInk: '#d6b278',
+    mtnSubInk: 'rgba(196, 162, 108, 0.54)',
+    forestInk: 'rgba(142, 126, 92, 0.46)',
+    jungleInk: 'rgba(118, 138, 96, 0.48)',
+    riverWater: '#1a252d',
+    riverBank: 'rgba(184, 150, 98, 0.50)',
+    roadInk: 'rgba(186, 152, 102, 0.48)',
+    waterTrack: 'rgba(108, 186, 212, 0.42)',
+    grid: 'rgba(196, 162, 108, 0.09)',
+    frameInk: 'rgba(196, 162, 108, 0.48)',
+    wmContinent: 'rgba(214, 182, 128, 0.16)',
+    wmSea: 'rgba(196, 168, 122, 0.28)',
+    wmOuter: 'rgba(212, 182, 132, 0.36)',
+    dotTown: '#cfa96e',
+    dotLabel: 'rgba(232, 212, 178, 0.84)',
+    plaqueBg: 'rgba(22, 18, 21, 0.92)',
+    plaqueBorder: 'rgba(198, 162, 106, 0.64)',
+    plaqueActive: '#f6d592',
+    textPrimary: '#f4e8d4',
+    textSecondary: '#b8a68d',
+    sealRed: '#b83c36',
+    jade: '#499e87',
+    gold: '#d4a656',
+    rose: '#b85c74',
+    iceStroke: 'rgba(156, 188, 206, 0.48)',
+  };
+}
+
+function buildQinglvScrollSeed(themeId: ThemeId, scrollPreset: ScrollStylePreset): ScrollPaletteSeed {
+  // V4 千里青绿 (THEMES[2])
+  return {
+    themeId,
+    scrollPreset,
+    isDark: true,
+    seaOuter: [11, 23, 28],
+    seaDeep: [17, 34, 40],
+    seaShallow: [29, 54, 58],
+    landPlain: [48, 56, 45],
+    landHill: [46, 76, 63],
+    landHigh: [42, 96, 95],
+    landWarm: [66, 56, 44],
+    landSnow: [182, 206, 212],
+    coastInkRgb: [204, 174, 116],
+    rippleInkRgb: [116, 148, 138],
+    mtnBody: '#304339',
+    mtnWash: 'rgba(72, 158, 126, 0.42)',
+    mtnWashHigh: 'rgba(46, 118, 136, 0.52)',
+    mtnFireWash: 'rgba(204, 88, 56, 0.44)',
+    mtnSnowWash: 'rgba(224, 240, 246, 0.72)',
+    mtnShade: 'rgba(12, 26, 32, 0.62)',
+    mtnInk: '#e2c486',
+    mtnSubInk: 'rgba(164, 204, 184, 0.58)',
+    forestInk: 'rgba(24, 58, 48, 0.66)',
+    jungleInk: 'rgba(32, 86, 62, 0.68)',
+    riverWater: '#1c404a',
+    riverBank: 'rgba(198, 172, 118, 0.50)',
+    roadInk: 'rgba(212, 186, 132, 0.50)',
+    waterTrack: 'rgba(116, 212, 226, 0.46)',
+    grid: 'rgba(198, 184, 142, 0.10)',
+    frameInk: 'rgba(206, 178, 120, 0.48)',
+    wmContinent: 'rgba(228, 214, 176, 0.18)',
+    wmSea: 'rgba(192, 214, 202, 0.30)',
+    wmOuter: 'rgba(212, 226, 214, 0.38)',
+    dotTown: '#dfbe7e',
+    dotLabel: 'rgba(238, 230, 208, 0.86)',
+    plaqueBg: 'rgba(16, 30, 34, 0.92)',
+    plaqueBorder: 'rgba(204, 176, 118, 0.62)',
+    plaqueActive: '#ffe19c',
+    textPrimary: '#f5efe0',
+    textSecondary: '#b6c4ba',
+    sealRed: '#c24038',
+    jade: '#4bb39a',
+    gold: '#d9ae5f',
+    rose: '#c4667c',
+    iceStroke: 'rgba(176, 220, 228, 0.52)',
+  };
+}
+
+function buildAutoSeedForTheme(theme: Theme): ScrollPaletteSeed {
+  const id = theme.id;
 
   if (id === 'shanhai') {
-    return {
-      themeId: id,
-      mode: 'light',
-      plane: 'surface',
-      seaOuter: [196, 188, 168],
-      seaDeep: [212, 205, 186],
-      seaShallow: [233, 228, 211],
-      ripple: [72, 114, 106],
-      landLow: [238, 237, 220],
-      landMid: [192, 216, 192],
-      landHigh: [174, 198, 174],
-      landWest: [208, 188, 154],
-      landSouth: [224, 198, 174],
-      landEast: [184, 216, 192],
-      landNorth: [208, 226, 226],
-      landIce: [244, 248, 250],
-      landVolcano: [208, 168, 146],
-      bgInner: '#efe8d7',
-      bgOuter: '#d8ceb6',
-      grid: 'rgba(34, 72, 66, 0.12)',
-      coastInk: '#2b534c',
-      coastOuterInk: 'rgba(43, 83, 76, 0.38)',
-      peakLight: 'rgba(38, 108, 96, 0.56)',
-      peakShade: 'rgba(26, 54, 52, 0.38)',
-      peakStroke: '#244a45',
-      snowLight: 'rgba(255, 254, 250, 0.9)',
-      fireLight: 'rgba(196, 84, 58, 0.58)',
-      cloudWash: 'rgba(252, 249, 240, 0.64)',
-      cloudLine: 'rgba(48, 84, 78, 0.46)',
-      riverFill: 'rgba(50, 122, 134, 0.6)',
-      riverEdge: 'rgba(30, 82, 94, 0.82)',
-      waterCycle: '#226b78',
-      roadMain: '#8b5c22',
-      roadSub: 'rgba(72, 66, 52, 0.42)',
-      roadHighlight: '#9a4138',
-      transitStar: '#8b6224',
-      transitOfficial: '#295f5d',
-      transitShadow: '#7b4352',
-      auraDanger: 'rgba(178, 72, 60, 0.22)',
-      auraSafe: 'rgba(46, 122, 98, 0.18)',
-      auraStorm: 'rgba(116, 78, 164, 0.2)',
-      auraMiasma: 'rgba(126, 98, 92, 0.24)',
-      auraSky: 'rgba(64, 132, 152, 0.22)',
-      wallFill: 'rgba(220, 212, 190, 0.62)',
-      wallStroke: '#4c574b',
-      wallInnerStroke: '#f4eedf',
-      streetAxis: 'rgba(52, 82, 74, 0.22)',
-      iconFill: '#f7f2e5',
-      iconStroke: '#213533',
-      iconGold: theme.colors.gold,
-      iconJade: theme.colors.jade,
-      iconCrimson: theme.colors.crimson,
-      iconRose: theme.colors.relation,
-      frameBorder: 'rgba(38, 86, 82, 0.36)',
-      frameText: '#445a54',
-      wmContinent: 'rgba(28, 54, 52, 0.48)',
-      wmSea: 'rgba(34, 82, 86, 0.48)',
-      wmOuter: 'rgba(80, 74, 60, 0.4)',
-      plaqueBg: 'rgba(248, 243, 230, 0.95)',
-      plaqueBorder: 'rgba(38, 86, 82, 0.45)',
-      plaqueActive: '#265c5a',
-      textPrimary: theme.colors.textPrimary,
-      textSecondary: theme.colors.textSecondary,
-    };
+    return buildSilkScrollSeed(id, 'auto');
+  }
+  if (id === 'lantern') {
+    return buildLacquerScrollSeed(id, 'auto');
+  }
+  if (id === 'duskInk') {
+    return buildQinglvScrollSeed(id, 'auto');
   }
 
   if (id === 'peachPudding') {
+    // 暖杏熟宣：温润米杏宣纸古卷，佐蜜桃朱砂与清茶石绿
     return {
       themeId: id,
-      mode: 'light',
-      plane: 'surface',
-      seaOuter: [212, 190, 179],
-      seaDeep: [224, 204, 193],
-      seaShallow: [242, 228, 218],
-      ripple: [126, 94, 90],
-      landLow: [250, 247, 235],
-      landMid: [204, 226, 208],
-      landHigh: [218, 206, 184],
-      landWest: [228, 200, 170],
-      landSouth: [238, 202, 196],
-      landEast: [194, 224, 206],
-      landNorth: [216, 232, 234],
-      landIce: [250, 252, 254],
-      landVolcano: [226, 178, 168],
-      bgInner: '#fcf5ee',
-      bgOuter: '#ead5c8',
-      grid: 'rgba(170, 112, 122, 0.13)',
-      coastInk: '#6b4744',
-      coastOuterInk: 'rgba(132, 86, 92, 0.42)',
-      peakLight: 'rgba(54, 138, 112, 0.54)',
-      peakShade: 'rgba(86, 60, 58, 0.32)',
-      peakStroke: '#42564d',
-      snowLight: 'rgba(255, 253, 250, 0.92)',
-      fireLight: 'rgba(217, 88, 122, 0.54)',
-      cloudWash: 'rgba(255, 253, 249, 0.68)',
-      cloudLine: 'rgba(136, 94, 96, 0.44)',
-      riverFill: 'rgba(66, 144, 156, 0.56)',
-      riverEdge: 'rgba(46, 108, 120, 0.78)',
-      waterCycle: '#2c7a88',
-      roadMain: '#b04e3c',
-      roadSub: 'rgba(124, 88, 84, 0.42)',
-      roadHighlight: '#d9587a',
-      transitStar: '#c44567',
-      transitOfficial: '#2e8b6d',
-      transitShadow: '#9e4c78',
-      auraDanger: 'rgba(208, 68, 86, 0.2)',
-      auraSafe: 'rgba(46, 143, 108, 0.18)',
-      auraStorm: 'rgba(148, 96, 196, 0.2)',
-      auraMiasma: 'rgba(154, 108, 122, 0.22)',
-      auraSky: 'rgba(86, 148, 186, 0.2)',
-      wallFill: 'rgba(242, 224, 214, 0.66)',
-      wallStroke: '#8d5f5c',
-      wallInnerStroke: '#fffaf6',
-      streetAxis: 'rgba(176, 112, 122, 0.24)',
-      iconFill: '#fffcf8',
-      iconStroke: '#402a27',
-      iconGold: theme.colors.warning,
-      iconJade: theme.colors.jade,
-      iconCrimson: theme.colors.crimson,
-      iconRose: theme.colors.accent,
-      frameBorder: 'rgba(206, 104, 128, 0.38)',
-      frameText: '#6f504c',
-      wmContinent: 'rgba(82, 48, 44, 0.44)',
-      wmSea: 'rgba(58, 102, 106, 0.46)',
-      wmOuter: 'rgba(122, 86, 82, 0.38)',
-      plaqueBg: 'rgba(255, 252, 248, 0.96)',
-      plaqueBorder: 'rgba(214, 128, 150, 0.54)',
-      plaqueActive: '#d9587a',
-      textPrimary: theme.colors.textPrimary,
-      textSecondary: theme.colors.textSecondary,
-    };
-  }
-
-  if (id === 'duskInk') {
-    return {
-      themeId: id,
-      mode: 'dark',
-      plane: 'surface',
-      seaOuter: [12, 25, 29],
-      seaDeep: [18, 37, 42],
-      seaShallow: [28, 54, 58],
-      ripple: [132, 178, 164],
-      landLow: [32, 57, 56],
-      landMid: [45, 74, 66],
-      landHigh: [68, 72, 58],
-      landWest: [74, 66, 52],
-      landSouth: [68, 56, 52],
-      landEast: [36, 72, 62],
-      landNorth: [46, 70, 74],
-      landIce: [82, 108, 116],
-      landVolcano: [82, 52, 48],
-      bgInner: '#1e393e',
-      bgOuter: '#102327',
-      grid: 'rgba(222, 198, 146, 0.085)',
-      coastInk: '#9ac2b0',
-      coastOuterInk: 'rgba(154, 194, 176, 0.3)',
-      peakLight: 'rgba(130, 192, 168, 0.46)',
-      peakShade: 'rgba(10, 22, 24, 0.64)',
-      peakStroke: '#a7d0be',
-      snowLight: 'rgba(232, 242, 240, 0.78)',
-      fireLight: 'rgba(224, 114, 78, 0.58)',
-      cloudWash: 'rgba(226, 232, 218, 0.11)',
-      cloudLine: 'rgba(164, 196, 182, 0.42)',
-      riverFill: 'rgba(92, 176, 188, 0.52)',
-      riverEdge: 'rgba(142, 212, 218, 0.74)',
-      waterCycle: '#76c9d2',
-      roadMain: theme.colors.gold,
-      roadSub: 'rgba(218, 194, 144, 0.35)',
-      roadHighlight: '#f0c678',
-      transitStar: '#e4be74',
-      transitOfficial: '#73b7a7',
-      transitShadow: '#c7828e',
-      auraDanger: 'rgba(212, 100, 88, 0.25)',
-      auraSafe: 'rgba(115, 183, 167, 0.19)',
-      auraStorm: 'rgba(162, 110, 224, 0.22)',
-      auraMiasma: 'rgba(156, 112, 118, 0.24)',
-      auraSky: 'rgba(126, 196, 214, 0.22)',
-      wallFill: 'rgba(32, 54, 55, 0.58)',
-      wallStroke: '#bca272',
-      wallInnerStroke: '#1a3236',
-      streetAxis: 'rgba(222, 198, 146, 0.14)',
-      iconFill: '#183135',
-      iconStroke: '#eee4cf',
-      iconGold: theme.colors.gold,
-      iconJade: theme.colors.jade,
-      iconCrimson: theme.colors.danger,
-      iconRose: theme.colors.relation,
-      frameBorder: 'rgba(216, 179, 108, 0.28)',
-      frameText: '#bcc2b4',
-      wmContinent: 'rgba(236, 218, 176, 0.34)',
-      wmSea: 'rgba(148, 198, 194, 0.36)',
-      wmOuter: 'rgba(176, 168, 148, 0.28)',
-      plaqueBg: 'rgba(20, 38, 42, 0.92)',
-      plaqueBorder: 'rgba(216, 179, 108, 0.4)',
-      plaqueActive: '#e6be72',
-      textPrimary: theme.colors.textPrimary,
-      textSecondary: theme.colors.textSecondary,
+      scrollPreset: 'auto',
+      isDark: false,
+      seaOuter: [204, 186, 174],
+      seaDeep: [218, 202, 190],
+      seaShallow: [235, 222, 210],
+      landPlain: [246, 236, 222],
+      landHill: [232, 214, 196],
+      landHigh: [209, 188, 168],
+      landWarm: [238, 206, 194],
+      landSnow: [250, 248, 246],
+      coastInkRgb: [104, 68, 66],
+      rippleInkRgb: [154, 120, 114],
+      mtnBody: '#ebdacc',
+      mtnWash: 'rgba(92, 146, 124, 0.34)',
+      mtnWashHigh: 'rgba(66, 128, 112, 0.44)',
+      mtnFireWash: 'rgba(206, 98, 112, 0.36)',
+      mtnSnowWash: 'rgba(255, 252, 250, 0.88)',
+      mtnShade: 'rgba(104, 68, 64, 0.24)',
+      mtnInk: '#563836',
+      mtnSubInk: 'rgba(102, 68, 66, 0.56)',
+      forestInk: 'rgba(64, 116, 94, 0.56)',
+      jungleInk: 'rgba(50, 118, 92, 0.64)',
+      riverWater: '#9ab9b8',
+      riverBank: 'rgba(106, 76, 72, 0.50)',
+      roadInk: 'rgba(136, 86, 82, 0.58)',
+      waterTrack: 'rgba(62, 134, 142, 0.46)',
+      grid: 'rgba(164, 108, 114, 0.13)',
+      frameInk: 'rgba(136, 84, 92, 0.54)',
+      wmContinent: 'rgba(96, 58, 54, 0.22)',
+      wmSea: 'rgba(84, 72, 74, 0.32)',
+      wmOuter: 'rgba(98, 68, 68, 0.40)',
+      dotTown: '#6e4542',
+      dotLabel: '#452b29',
+      plaqueBg: 'rgba(254, 248, 242, 0.95)',
+      plaqueBorder: 'rgba(176, 104, 120, 0.62)',
+      plaqueActive: '#c84567',
+      textPrimary: '#362321',
+      textSecondary: '#735753',
+      sealRed: '#c2475c',
+      jade: '#2e8b6d',
+      gold: '#b06a2c',
+      rose: '#c84b74',
+      iceStroke: 'rgba(128, 158, 174, 0.58)',
     };
   }
 
   if (id === 'starrailGlass') {
+    // 玄夜星轨泥银：深穹黛蓝宣绢与流银冰青墨线
     return {
       themeId: id,
-      mode: 'dark',
-      plane: 'surface',
-      seaOuter: [6, 10, 22],
-      seaDeep: [10, 17, 36],
-      seaShallow: [18, 32, 62],
-      ripple: [104, 198, 228],
-      landLow: [20, 34, 62],
-      landMid: [28, 50, 82],
-      landHigh: [46, 56, 94],
-      landWest: [54, 52, 78],
-      landSouth: [58, 44, 72],
-      landEast: [24, 56, 80],
-      landNorth: [34, 62, 92],
-      landIce: [84, 128, 164],
-      landVolcano: [82, 46, 68],
-      bgInner: '#131f40',
-      bgOuter: '#070b18',
-      grid: 'rgba(142, 186, 255, 0.09)',
-      coastInk: '#7ad8e8',
-      coastOuterInk: 'rgba(92, 225, 230, 0.32)',
-      peakLight: 'rgba(92, 210, 232, 0.46)',
-      peakShade: 'rgba(7, 12, 28, 0.72)',
-      peakStroke: '#96e4f2',
-      snowLight: 'rgba(228, 244, 255, 0.84)',
-      fireLight: 'rgba(240, 118, 124, 0.6)',
-      cloudWash: 'rgba(180, 228, 255, 0.12)',
-      cloudLine: 'rgba(130, 210, 238, 0.44)',
-      riverFill: 'rgba(84, 204, 232, 0.54)',
-      riverEdge: 'rgba(136, 236, 252, 0.8)',
-      waterCycle: '#5ce1e6',
-      roadMain: theme.colors.gold,
-      roadSub: 'rgba(176, 198, 246, 0.34)',
-      roadHighlight: '#5ce1e6',
-      transitStar: '#f2c97d',
-      transitOfficial: '#5ce1e6',
-      transitShadow: '#d45d79',
-      auraDanger: 'rgba(240, 104, 120, 0.25)',
-      auraSafe: 'rgba(92, 225, 230, 0.19)',
-      auraStorm: 'rgba(164, 122, 255, 0.26)',
-      auraMiasma: 'rgba(154, 104, 168, 0.24)',
-      auraSky: 'rgba(107, 180, 255, 0.26)',
-      wallFill: 'rgba(18, 30, 58, 0.62)',
-      wallStroke: '#8ec4ea',
-      wallInnerStroke: '#0b1228',
-      streetAxis: 'rgba(142, 198, 255, 0.15)',
-      iconFill: '#0e1732',
-      iconStroke: '#e6eeff',
-      iconGold: theme.colors.gold,
-      iconJade: theme.colors.jade,
-      iconCrimson: theme.colors.danger,
-      iconRose: theme.colors.relation,
-      frameBorder: 'rgba(92, 225, 230, 0.3)',
-      frameText: '#9fb4d8',
-      wmContinent: 'rgba(222, 232, 255, 0.32)',
-      wmSea: 'rgba(116, 208, 236, 0.38)',
-      wmOuter: 'rgba(148, 166, 206, 0.28)',
-      plaqueBg: 'rgba(11, 18, 38, 0.91)',
-      plaqueBorder: 'rgba(92, 225, 230, 0.42)',
-      plaqueActive: '#5ce1e6',
-      textPrimary: theme.colors.textPrimary,
-      textSecondary: theme.colors.textSecondary,
+      scrollPreset: 'auto',
+      isDark: true,
+      seaOuter: [8, 12, 24],
+      seaDeep: [13, 20, 38],
+      seaShallow: [22, 35, 62],
+      landPlain: [27, 38, 62],
+      landHill: [35, 51, 80],
+      landHigh: [48, 66, 98],
+      landWarm: [52, 42, 66],
+      landSnow: [152, 186, 212],
+      coastInkRgb: [164, 210, 232],
+      rippleInkRgb: [96, 142, 176],
+      mtnBody: '#1e2c48',
+      mtnWash: 'rgba(96, 178, 212, 0.28)',
+      mtnWashHigh: 'rgba(122, 198, 232, 0.38)',
+      mtnFireWash: 'rgba(212, 92, 114, 0.36)',
+      mtnSnowWash: 'rgba(214, 236, 252, 0.64)',
+      mtnShade: 'rgba(6, 10, 22, 0.66)',
+      mtnInk: '#b9daf0',
+      mtnSubInk: 'rgba(154, 198, 228, 0.52)',
+      forestInk: 'rgba(92, 148, 166, 0.48)',
+      jungleInk: 'rgba(72, 166, 168, 0.52)',
+      riverWater: '#152d44',
+      riverBank: 'rgba(148, 204, 232, 0.48)',
+      roadInk: 'rgba(202, 184, 146, 0.46)',
+      waterTrack: 'rgba(92, 225, 230, 0.46)',
+      grid: 'rgba(148, 188, 248, 0.09)',
+      frameInk: 'rgba(146, 202, 232, 0.44)',
+      wmContinent: 'rgba(204, 222, 250, 0.16)',
+      wmSea: 'rgba(146, 204, 232, 0.28)',
+      wmOuter: 'rgba(168, 194, 232, 0.34)',
+      dotTown: '#a8d4ee',
+      dotLabel: 'rgba(224, 236, 255, 0.86)',
+      plaqueBg: 'rgba(12, 19, 38, 0.92)',
+      plaqueBorder: 'rgba(116, 204, 226, 0.58)',
+      plaqueActive: '#7ce8ec',
+      textPrimary: '#eef3ff',
+      textSecondary: '#9fb2d4',
+      sealRed: '#d45d79',
+      jade: '#5ce1e6',
+      gold: '#f0c678',
+      rose: '#e688b2',
+      iceStroke: 'rgba(168, 224, 248, 0.52)',
     };
   }
 
-  if (id === 'velvetOpera') {
-    return {
-      themeId: id,
-      mode: 'dark',
-      plane: 'surface',
-      seaOuter: [10, 5, 13],
-      seaDeep: [18, 9, 22],
-      seaShallow: [34, 18, 36],
-      ripple: [186, 132, 148],
-      landLow: [36, 22, 38],
-      landMid: [50, 30, 46],
-      landHigh: [68, 44, 52],
-      landWest: [72, 46, 44],
-      landSouth: [78, 34, 48],
-      landEast: [44, 38, 52],
-      landNorth: [46, 36, 56],
-      landIce: [92, 78, 102],
-      landVolcano: [94, 34, 48],
-      bgInner: '#211022',
-      bgOuter: '#0d060e',
-      grid: 'rgba(237, 208, 157, 0.08)',
-      coastInk: '#d8b48c',
-      coastOuterInk: 'rgba(232, 114, 142, 0.3)',
-      peakLight: 'rgba(196, 144, 128, 0.46)',
-      peakShade: 'rgba(12, 5, 14, 0.72)',
-      peakStroke: '#e6c59c',
-      snowLight: 'rgba(246, 234, 232, 0.8)',
-      fireLight: 'rgba(232, 74, 111, 0.62)',
-      cloudWash: 'rgba(242, 214, 218, 0.1)',
-      cloudLine: 'rgba(218, 174, 152, 0.4)',
-      riverFill: 'rgba(164, 116, 168, 0.48)',
-      riverEdge: 'rgba(222, 178, 214, 0.72)',
-      waterCycle: '#d898e6',
-      roadMain: theme.colors.gold,
-      roadSub: 'rgba(222, 186, 158, 0.34)',
-      roadHighlight: '#e84a6f',
-      transitStar: '#edd09d',
-      transitOfficial: '#f082a0',
-      transitShadow: '#b84b78',
-      auraDanger: 'rgba(240, 74, 104, 0.28)',
-      auraSafe: 'rgba(102, 207, 166, 0.18)',
-      auraStorm: 'rgba(183, 148, 244, 0.25)',
-      auraMiasma: 'rgba(184, 62, 102, 0.25)',
-      auraSky: 'rgba(224, 186, 146, 0.22)',
-      wallFill: 'rgba(34, 18, 35, 0.62)',
-      wallStroke: '#d6b482',
-      wallInnerStroke: '#150a16',
-      streetAxis: 'rgba(237, 208, 157, 0.14)',
-      iconFill: '#1a0e1c',
-      iconStroke: '#f4e6d8',
-      iconGold: theme.colors.gold,
-      iconJade: theme.colors.success,
-      iconCrimson: theme.colors.danger,
-      iconRose: theme.colors.accent,
-      frameBorder: 'rgba(237, 208, 157, 0.28)',
-      frameText: '#c8aeb8',
-      wmContinent: 'rgba(242, 216, 176, 0.34)',
-      wmSea: 'rgba(212, 152, 176, 0.35)',
-      wmOuter: 'rgba(176, 144, 158, 0.28)',
-      plaqueBg: 'rgba(22, 12, 23, 0.92)',
-      plaqueBorder: 'rgba(232, 126, 152, 0.4)',
-      plaqueActive: '#edd09d',
-      textPrimary: theme.colors.textPrimary,
-      textSecondary: theme.colors.textSecondary,
-    };
-  }
-
-  // Default: 'lantern' (玄玉青金琉璃古卷)
+  // velvetOpera: 绛漆描金（暗绛紫漆底配描金古卷墨线）
   return {
     themeId: id,
-    mode: isLight ? 'light' : 'dark',
-    plane: 'surface',
-    seaOuter: [4, 11, 17],
-    seaDeep: [8, 21, 30],
-    seaShallow: [15, 39, 50],
-    ripple: [114, 178, 166],
-    landLow: [20, 46, 50],
-    landMid: [30, 63, 58],
-    landHigh: [46, 62, 54],
-    landWest: [58, 53, 43],
-    landSouth: [56, 46, 44],
-    landEast: [24, 62, 54],
-    landNorth: [34, 58, 66],
-    landIce: [64, 92, 104],
-    landVolcano: [74, 42, 38],
-    bgInner: '#0e232c',
-    bgOuter: '#061219',
-    grid: 'rgba(224, 192, 136, 0.08)',
-    coastInk: '#8ab8a8',
-    coastOuterInk: 'rgba(138, 184, 168, 0.3)',
-    peakLight: 'rgba(122, 196, 172, 0.46)',
-    peakShade: 'rgba(4, 15, 21, 0.68)',
-    peakStroke: '#9ad0bc',
-    snowLight: 'rgba(228, 242, 246, 0.8)',
-    fireLight: 'rgba(228, 102, 72, 0.6)',
-    cloudWash: 'rgba(216, 236, 238, 0.11)',
-    cloudLine: 'rgba(138, 184, 168, 0.42)',
-    riverFill: 'rgba(84, 188, 204, 0.54)',
-    riverEdge: 'rgba(132, 224, 238, 0.78)',
-    waterCycle: '#68d4e0',
-    roadMain: rgbToHex(goldRgb),
-    roadSub: 'rgba(220, 188, 134, 0.35)',
-    roadHighlight: '#f3c674',
-    transitStar: '#eab96a',
-    transitOfficial: rgbToHex(jadeRgb),
-    transitShadow: rgbToHex(relationRgb),
-    auraDanger: rgbaStr(dangerRgb, 0.25),
-    auraSafe: rgbaStr(jadeRgb, 0.18),
-    auraStorm: 'rgba(168, 96, 232, 0.22)',
-    auraMiasma: 'rgba(176, 86, 98, 0.23)',
-    auraSky: 'rgba(116, 206, 232, 0.22)',
-    wallFill: 'rgba(20, 42, 50, 0.58)',
-    wallStroke: '#b89e70',
-    wallInnerStroke: '#0d222c',
-    streetAxis: 'rgba(224, 192, 136, 0.14)',
-    iconFill: '#0d222c',
-    iconStroke: '#ebd9b8',
-    iconGold: theme.colors.gold,
-    iconJade: theme.colors.jade,
-    iconCrimson: theme.colors.danger,
-    iconRose: theme.colors.relation,
-    frameBorder: 'rgba(224, 188, 124, 0.24)',
-    frameText: '#b8aa92',
-    wmContinent: 'rgba(238, 216, 172, 0.34)',
-    wmSea: 'rgba(134, 196, 198, 0.36)',
-    wmOuter: 'rgba(168, 158, 138, 0.28)',
-    plaqueBg: 'rgba(9, 25, 33, 0.92)',
-    plaqueBorder: 'rgba(224, 186, 118, 0.38)',
-    plaqueActive: '#f3c674',
-    textPrimary: theme.colors.textPrimary,
-    textSecondary: theme.colors.textSecondary,
+    scrollPreset: 'auto',
+    isDark: true,
+    seaOuter: [13, 7, 15],
+    seaDeep: [20, 11, 22],
+    seaShallow: [32, 18, 34],
+    landPlain: [42, 26, 36],
+    landHill: [54, 33, 44],
+    landHigh: [69, 44, 52],
+    landWarm: [66, 32, 42],
+    landSnow: [132, 122, 144],
+    coastInkRgb: [216, 180, 132],
+    rippleInkRgb: [148, 108, 122],
+    mtnBody: '#2b1925',
+    mtnWash: 'rgba(186, 136, 116, 0.24)',
+    mtnWashHigh: 'rgba(214, 166, 124, 0.32)',
+    mtnFireWash: 'rgba(218, 72, 102, 0.38)',
+    mtnSnowWash: 'rgba(232, 218, 224, 0.54)',
+    mtnShade: 'rgba(10, 5, 12, 0.66)',
+    mtnInk: '#e4c28e',
+    mtnSubInk: 'rgba(214, 174, 136, 0.52)',
+    forestInk: 'rgba(148, 112, 122, 0.46)',
+    jungleInk: 'rgba(132, 128, 108, 0.48)',
+    riverWater: '#22172c',
+    riverBank: 'rgba(212, 172, 126, 0.48)',
+    roadInk: 'rgba(216, 182, 138, 0.46)',
+    waterTrack: 'rgba(196, 146, 218, 0.42)',
+    grid: 'rgba(232, 198, 148, 0.085)',
+    frameInk: 'rgba(222, 182, 134, 0.46)',
+    wmContinent: 'rgba(236, 206, 166, 0.16)',
+    wmSea: 'rgba(206, 152, 174, 0.28)',
+    wmOuter: 'rgba(218, 178, 168, 0.34)',
+    dotTown: '#deb982',
+    dotLabel: 'rgba(242, 226, 214, 0.86)',
+    plaqueBg: 'rgba(24, 13, 24, 0.92)',
+    plaqueBorder: 'rgba(218, 156, 148, 0.58)',
+    plaqueActive: '#f2d39c',
+    textPrimary: '#f6ede6',
+    textSecondary: '#c2aab6',
+    sealRed: '#d44568',
+    jade: '#62c49e',
+    gold: '#e6c286',
+    rose: '#eb789c',
+    iceStroke: 'rgba(198, 178, 210, 0.48)',
   };
 }
 
 export function resolveMapPalette(theme: Theme, options?: ResolveMapPaletteOptions): MapPalette {
   const plane: CosmosPlane = options?.plane ?? 'surface';
   const biome = options?.biome;
-  const pal = buildBasePaletteForTheme(theme);
-  pal.plane = plane;
-  pal.biome = biome;
-  const isLight = pal.mode === 'light';
+  const scrollPreset: ScrollStylePreset = options?.scrollPreset ?? 'auto';
 
-  // Plane atmosphere shifts (harmonious with every light/dark theme)
-  if (plane === 'underworld' || biome === 'underworld') {
-    const tintDeep: RGB = isLight ? [216, 208, 218] : [13, 10, 20];
-    const tintShallow: RGB = isLight ? [232, 226, 236] : [25, 20, 38];
-    const tintRipple: RGB = isLight ? [116, 104, 138] : [148, 128, 186];
-    const tintLand: RGB = isLight ? [226, 222, 228] : [30, 24, 42];
-    const k = isLight ? 0.52 : 0.72;
-    pal.seaOuter = mixRgb(pal.seaOuter, isLight ? [202, 194, 206] : [8, 6, 14], k);
-    pal.seaDeep = mixRgb(pal.seaDeep, tintDeep, k);
-    pal.seaShallow = mixRgb(pal.seaShallow, tintShallow, k);
-    pal.ripple = mixRgb(pal.ripple, tintRipple, 0.65);
-    pal.landLow = mixRgb(pal.landLow, tintLand, k);
-    pal.landMid = mixRgb(pal.landMid, isLight ? [210, 204, 216] : [42, 34, 56], k);
-    pal.bgInner = isLight ? '#ebe4ee' : '#181222';
-    pal.bgOuter = isLight ? '#dad1e0' : '#0b0812';
-    pal.riverFill = isLight ? 'rgba(98, 86, 124, 0.5)' : 'rgba(130, 106, 174, 0.5)';
-    pal.riverEdge = isLight ? 'rgba(72, 60, 98, 0.74)' : 'rgba(182, 158, 224, 0.76)';
-    pal.peakLight = isLight ? 'rgba(104, 92, 126, 0.44)' : 'rgba(142, 122, 178, 0.42)';
-    pal.peakStroke = isLight ? '#4f4662' : '#b7a4d6';
-    pal.coastInk = isLight ? '#5a4f6e' : '#a896c8';
-    pal.waterCycle = isLight ? '#6e5898' : '#b294e8';
-  } else if (plane === 'subterranean' || biome === 'cavern') {
-    const tintDeep: RGB = isLight ? [218, 208, 194] : [16, 12, 14];
-    const tintShallow: RGB = isLight ? [232, 220, 204] : [36, 24, 22];
-    const tintLand: RGB = isLight ? [226, 214, 196] : [44, 34, 30];
-    const k = isLight ? 0.5 : 0.72;
-    pal.seaOuter = mixRgb(pal.seaOuter, isLight ? [204, 192, 178] : [10, 8, 10], k);
-    pal.seaDeep = mixRgb(pal.seaDeep, tintDeep, k);
-    pal.seaShallow = mixRgb(pal.seaShallow, tintShallow, k);
-    pal.ripple = mixRgb(pal.ripple, isLight ? [154, 114, 86] : [208, 134, 88], 0.65);
-    pal.landLow = mixRgb(pal.landLow, tintLand, k);
-    pal.landMid = mixRgb(pal.landMid, isLight ? [212, 194, 174] : [62, 46, 38], k);
-    pal.bgInner = isLight ? '#ece0d0' : '#1b1414';
-    pal.bgOuter = isLight ? '#dacab6' : '#0e0a0b';
-    pal.peakLight = isLight ? 'rgba(148, 108, 76, 0.48)' : 'rgba(186, 134, 92, 0.44)';
-    pal.peakStroke = isLight ? '#644a38' : '#d2a882';
-    pal.coastInk = isLight ? '#6e523e' : '#c69a74';
-    pal.riverFill = isLight ? 'rgba(186, 94, 54, 0.48)' : 'rgba(218, 104, 64, 0.5)';
-    pal.riverEdge = isLight ? 'rgba(146, 68, 38, 0.74)' : 'rgba(246, 146, 98, 0.76)';
-  } else if (plane === 'sky') {
-    const tintDeep: RGB = isLight ? [216, 228, 238] : [8, 18, 36];
-    const tintShallow: RGB = isLight ? [238, 244, 248] : [20, 42, 72];
-    const tintLand: RGB = isLight ? [246, 248, 250] : [36, 64, 92];
-    const k = isLight ? 0.56 : 0.68;
-    pal.seaOuter = mixRgb(pal.seaOuter, isLight ? [202, 216, 230] : [5, 11, 24], k);
-    pal.seaDeep = mixRgb(pal.seaDeep, tintDeep, k);
-    pal.seaShallow = mixRgb(pal.seaShallow, tintShallow, k);
-    pal.ripple = mixRgb(pal.ripple, isLight ? [102, 142, 172] : [142, 206, 238], 0.68);
-    pal.landLow = mixRgb(pal.landLow, tintLand, k);
-    pal.landMid = mixRgb(pal.landMid, isLight ? [232, 240, 246] : [54, 88, 118], k);
-    pal.bgInner = isLight ? '#e8f0f6' : '#10223c';
-    pal.bgOuter = isLight ? '#d2e0ec' : '#061020';
-    pal.peakLight = isLight ? 'rgba(84, 142, 178, 0.45)' : 'rgba(148, 216, 246, 0.46)';
-    pal.peakStroke = isLight ? '#446a84' : '#b8e4f8';
-    pal.coastInk = isLight ? '#4c7490' : '#9ad4ee';
-    pal.cloudWash = isLight ? 'rgba(255, 255, 255, 0.72)' : 'rgba(204, 236, 252, 0.16)';
+  let seed: ScrollPaletteSeed;
+  if (scrollPreset === 'silk') {
+    seed = buildSilkScrollSeed(theme.id, 'silk');
+  } else if (scrollPreset === 'lacquer') {
+    seed = buildLacquerScrollSeed(theme.id, 'lacquer');
+  } else if (scrollPreset === 'qinglv') {
+    seed = buildQinglvScrollSeed(theme.id, 'qinglv');
+  } else {
+    seed = buildAutoSeedForTheme(theme);
   }
 
-  // Secondary biome atmosphere refinements (for local diorama)
+  const pal = hydrateMapPalette(seed);
+  pal.plane = plane;
+  pal.biome = biome;
+  const isLight = !pal.isDark;
+
+  // Plane atmosphere refinements (gentle, silk-consistent across all presets)
+  if (plane === 'underworld' || biome === 'underworld') {
+    const k = isLight ? 0.44 : 0.62;
+    pal.seaOuter = mixRgb(pal.seaOuter, isLight ? [184, 178, 192] : [9, 7, 16], k);
+    pal.seaDeep = mixRgb(pal.seaDeep, isLight ? [202, 196, 210] : [15, 12, 24], k);
+    pal.seaShallow = mixRgb(pal.seaShallow, isLight ? [220, 214, 226] : [26, 22, 40], k);
+    pal.landPlain = mixRgb(pal.landPlain, isLight ? [224, 218, 226] : [34, 29, 44], k);
+    pal.landHill = mixRgb(pal.landHill, isLight ? [206, 200, 214] : [45, 38, 58], k);
+    pal.landHigh = mixRgb(pal.landHigh, isLight ? [184, 178, 196] : [58, 49, 74], k);
+    pal.landLow = pal.landPlain;
+    pal.landMid = pal.landHill;
+    pal.coastInkRgb = mixRgb(pal.coastInkRgb, isLight ? [82, 70, 98] : [178, 162, 212], 0.55);
+    pal.rippleInkRgb = mixRgb(pal.rippleInkRgb, isLight ? [118, 108, 138] : [132, 118, 168], 0.6);
+    pal.ripple = pal.rippleInkRgb;
+    pal.coastInk = rgbToHex(pal.coastInkRgb);
+    pal.bgInner = rgbToHex(pal.seaDeep);
+    pal.bgOuter = rgbToHex(pal.seaOuter);
+    pal.mtnBody = isLight ? '#d8d0dc' : '#262032';
+    pal.mtnWash = isLight ? 'rgba(104, 92, 126, 0.34)' : 'rgba(138, 118, 176, 0.28)';
+    pal.mtnWashHigh = isLight ? 'rgba(84, 72, 112, 0.44)' : 'rgba(158, 136, 198, 0.36)';
+    pal.mtnInk = isLight ? '#443a54' : '#c6b4e2';
+    pal.mtnSubInk = isLight ? 'rgba(76, 66, 94, 0.56)' : 'rgba(176, 160, 208, 0.50)';
+    pal.riverWater = isLight ? '#8e86a2' : '#1c182c';
+    pal.riverBank = isLight ? 'rgba(78, 68, 98, 0.54)' : 'rgba(176, 158, 212, 0.48)';
+    pal.riverFill = pal.riverWater;
+    pal.riverEdge = pal.riverBank;
+    pal.waterTrack = isLight ? 'rgba(106, 86, 146, 0.48)' : 'rgba(172, 144, 224, 0.46)';
+    pal.waterCycle = pal.waterTrack;
+    pal.peakLight = pal.mtnWashHigh;
+    pal.peakStroke = pal.mtnInk;
+  } else if (plane === 'subterranean' || biome === 'cavern') {
+    const k = isLight ? 0.44 : 0.62;
+    pal.seaOuter = mixRgb(pal.seaOuter, isLight ? [184, 168, 150] : [12, 8, 9], k);
+    pal.seaDeep = mixRgb(pal.seaDeep, isLight ? [202, 186, 166] : [20, 14, 14], k);
+    pal.seaShallow = mixRgb(pal.seaShallow, isLight ? [220, 204, 184] : [36, 24, 21], k);
+    pal.landPlain = mixRgb(pal.landPlain, isLight ? [228, 212, 188] : [46, 35, 30], k);
+    pal.landHill = mixRgb(pal.landHill, isLight ? [210, 190, 164] : [62, 46, 38], k);
+    pal.landHigh = mixRgb(pal.landHigh, isLight ? [188, 164, 138] : [78, 56, 46], k);
+    pal.landLow = pal.landPlain;
+    pal.landMid = pal.landHill;
+    pal.coastInkRgb = mixRgb(pal.coastInkRgb, isLight ? [96, 68, 48] : [208, 158, 108], 0.55);
+    pal.rippleInkRgb = mixRgb(pal.rippleInkRgb, isLight ? [146, 108, 78] : [168, 114, 78], 0.6);
+    pal.ripple = pal.rippleInkRgb;
+    pal.coastInk = rgbToHex(pal.coastInkRgb);
+    pal.bgInner = rgbToHex(pal.seaDeep);
+    pal.bgOuter = rgbToHex(pal.seaOuter);
+    pal.mtnBody = isLight ? '#dac9b0' : '#302420';
+    pal.mtnWash = isLight ? 'rgba(148, 104, 72, 0.34)' : 'rgba(184, 126, 82, 0.28)';
+    pal.mtnWashHigh = isLight ? 'rgba(168, 96, 62, 0.44)' : 'rgba(208, 114, 72, 0.36)';
+    pal.mtnInk = isLight ? '#523a28' : '#dab082';
+    pal.mtnSubInk = isLight ? 'rgba(92, 66, 46, 0.56)' : 'rgba(196, 152, 108, 0.50)';
+    pal.riverWater = isLight ? '#b47456' : '#381e18';
+    pal.riverBank = isLight ? 'rgba(118, 68, 44, 0.56)' : 'rgba(224, 146, 98, 0.50)';
+    pal.riverFill = pal.riverWater;
+    pal.riverEdge = pal.riverBank;
+    pal.peakLight = pal.mtnWashHigh;
+    pal.peakStroke = pal.mtnInk;
+  } else if (plane === 'sky') {
+    const k = isLight ? 0.46 : 0.58;
+    pal.seaOuter = mixRgb(pal.seaOuter, isLight ? [188, 202, 214] : [8, 16, 30], k);
+    pal.seaDeep = mixRgb(pal.seaDeep, isLight ? [206, 218, 228] : [14, 28, 50], k);
+    pal.seaShallow = mixRgb(pal.seaShallow, isLight ? [228, 236, 242] : [26, 48, 78], k);
+    pal.landPlain = mixRgb(pal.landPlain, isLight ? [242, 244, 246] : [42, 62, 86], k);
+    pal.landHill = mixRgb(pal.landHill, isLight ? [226, 234, 240] : [56, 82, 110], k);
+    pal.landHigh = mixRgb(pal.landHigh, isLight ? [208, 222, 234] : [74, 104, 134], k);
+    pal.landLow = pal.landPlain;
+    pal.landMid = pal.landHill;
+    pal.coastInkRgb = mixRgb(pal.coastInkRgb, isLight ? [74, 104, 126] : [174, 216, 238], 0.55);
+    pal.rippleInkRgb = mixRgb(pal.rippleInkRgb, isLight ? [112, 142, 166] : [132, 186, 218], 0.6);
+    pal.ripple = pal.rippleInkRgb;
+    pal.coastInk = rgbToHex(pal.coastInkRgb);
+    pal.bgInner = rgbToHex(pal.seaDeep);
+    pal.bgOuter = rgbToHex(pal.seaOuter);
+    pal.mtnBody = isLight ? '#e4ebf0' : '#24384e';
+    pal.mtnWash = isLight ? 'rgba(92, 138, 168, 0.34)' : 'rgba(128, 192, 226, 0.28)';
+    pal.mtnWashHigh = isLight ? 'rgba(68, 118, 152, 0.44)' : 'rgba(156, 212, 242, 0.38)';
+    pal.mtnInk = isLight ? '#3a566c' : '#c0e2f6';
+    pal.mtnSubInk = isLight ? 'rgba(72, 100, 124, 0.56)' : 'rgba(166, 208, 234, 0.52)';
+    pal.peakLight = pal.mtnWashHigh;
+    pal.peakStroke = pal.mtnInk;
+  }
+
   if (biome === 'glacier') {
-    pal.bgInner = isLight ? '#e8f0f2' : '#0d202c';
-    pal.bgOuter = isLight ? '#d5e2e8' : '#06121b';
-    pal.peakLight = isLight ? 'rgba(116, 168, 192, 0.48)' : 'rgba(156, 220, 242, 0.5)';
-    pal.peakStroke = isLight ? '#486d80' : '#bce8f7';
-    pal.riverFill = isLight ? 'rgba(92, 158, 184, 0.5)' : 'rgba(118, 212, 238, 0.52)';
-    pal.riverEdge = isLight ? 'rgba(62, 118, 144, 0.72)' : 'rgba(176, 236, 252, 0.78)';
+    pal.landPlain = mixRgb(pal.landPlain, pal.landSnow, isLight ? 0.55 : 0.38);
+    pal.landLow = pal.landPlain;
+    pal.mtnBody = isLight ? '#e8ecec' : '#2a3740';
+    pal.riverWater = isLight ? '#98b4be' : '#182c38';
+    pal.riverFill = pal.riverWater;
   } else if (biome === 'frontier') {
-    pal.bgInner = isLight ? '#f0e6d2' : '#1b1d1e';
-    pal.bgOuter = isLight ? '#e0d2b6' : '#0f1112';
-    pal.peakLight = isLight ? 'rgba(164, 128, 82, 0.46)' : 'rgba(188, 152, 102, 0.42)';
-    pal.peakStroke = isLight ? '#6e5638' : '#cfb282';
-  } else if (biome === 'archipelago') {
-    pal.peakLight = isLight ? 'rgba(54, 134, 104, 0.48)' : 'rgba(98, 202, 164, 0.46)';
+    pal.landPlain = mixRgb(pal.landPlain, pal.landWarm, 0.42);
+    pal.landLow = pal.landPlain;
   }
 
   return pal;
 }
 
 // ============================================================================
-// 3. Core Programmatic Chinese Cartography Brushes
+// 3. V4 Programmatic Chinese Cartography Brushes
 // ============================================================================
 
 /**
- * Song-dynasty "A Thousand Li of Rivers and Mountains" (千里江山) asymmetric
- * mineral-green mountain cluster with sunlit/shaded mist-fade gradients,
- * hemp-fiber (披麻皴) interior ridge strokes, and twin-hooked waist cloud wisps.
+ * V4 Opaque-occluding calligraphic mountain ridge peak:
+ * 1) Solid opaque `palette.mtnBody` base fill (occludes rear peaks, NO bottom baseline stroke)
+ * 2) Mineral green / snow / volcanic fire / crystal linear wash fading into silk ground
+ * 3) Right-side shaded slope (`palette.mtnShade`)
+ * 4) Interior hemp-fiber texture strokes (披麻皴 `palette.mtnSubInk`)
+ * 5) Crisp outer ridge bone-line (`palette.mtnInk`, open base)
+ * 6) Subtle summit volcano smoke wisp when `fire && h > 11 && seed % 3 === 0`
+ */
+export function drawInkRidgePeak(
+  ctx: CanvasRenderingContext2D,
+  peak: InkRidgePeak,
+  palette: MapPalette,
+  invScale = 1,
+): void {
+  const { x, y, w, h, skew, snow, fire, crystal, seed } = peak;
+  const apexX = x + w * skew;
+  const apexY = y - h;
+  const shL = x - w * 0.52;
+  const shLY = y - h * (0.42 + hash2d(seed, 1, 3) * 0.16);
+  const shR = x + w * 0.54;
+  const shRY = y - h * (0.38 + hash2d(seed, 2, 7) * 0.18);
+
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  const traceSilhouette = (): void => {
+    ctx.beginPath();
+    ctx.moveTo(x - w, y + 3);
+    ctx.quadraticCurveTo(x - w * 0.75, y - 0.5, shL, shLY);
+    ctx.quadraticCurveTo(apexX - w * 0.16, apexY + h * 0.12, apexX, apexY);
+    ctx.quadraticCurveTo(apexX + w * 0.18, apexY + h * 0.15, shR, shRY);
+    ctx.quadraticCurveTo(x + w * 0.78, y - 0.5, x + w, y + 3);
+  };
+
+  // 1. Opaque silk/lacquer body occlusion (no bottom stroke so base melts into paper)
+  traceSilhouette();
+  ctx.closePath();
+  ctx.fillStyle = palette.mtnBody;
+  ctx.fill();
+
+  // 2. Mineral pigment / snow / ember / crystal wash fading to transparent
+  const gWash = ctx.createLinearGradient(apexX, apexY, apexX, y + 3);
+  const crystalTop = palette.isDark ? 'rgba(116, 212, 232, 0.42)' : 'rgba(72, 148, 168, 0.36)';
+  const topWash = snow
+    ? palette.mtnSnowWash
+    : fire
+      ? palette.mtnFireWash
+      : crystal
+        ? crystalTop
+        : h > 14
+          ? palette.mtnWashHigh
+          : palette.mtnWash;
+  gWash.addColorStop(0, topWash);
+  gWash.addColorStop(0.82, fire ? palette.mtnFireWash : palette.mtnWash);
+  gWash.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = gWash;
+  ctx.fill();
+
+  // 3. Right shaded flank
+  ctx.beginPath();
+  ctx.moveTo(apexX, apexY);
+  ctx.quadraticCurveTo(apexX + w * 0.18, apexY + h * 0.15, shR, shRY);
+  ctx.quadraticCurveTo(x + w * 0.78, y - 0.5, x + w, y + 3);
+  ctx.lineTo(apexX + w * 0.05, y + 3);
+  ctx.quadraticCurveTo(apexX - w * 0.08, y - h * 0.42, apexX, apexY);
+  ctx.closePath();
+  ctx.fillStyle = palette.mtnShade;
+  ctx.fill();
+
+  // 4. Interior central spine & hemp-fiber (披麻皴) brushwork
+  ctx.strokeStyle = palette.mtnSubInk;
+  ctx.lineWidth = 0.72 * invScale;
+  ctx.beginPath();
+  ctx.moveTo(apexX, apexY);
+  ctx.quadraticCurveTo(apexX - w * 0.06, y - h * 0.45, apexX + w * 0.04, y + 1.5);
+  for (let k = 1; k <= 3; k++) {
+    const t = k / 4;
+    const sx = apexX + (shR - apexX) * t;
+    const sy = apexY + (shRY - apexY) * t;
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx + w * 0.24, Math.min(y + 2, sy + h * 0.42));
+  }
+  ctx.stroke();
+
+  // 5. Outer ridge bone-line (open base — never closes bottom baseline!)
+  ctx.strokeStyle = palette.mtnInk;
+  ctx.lineWidth = Math.max(0.75, Math.min(1.3, h / 12)) * invScale;
+  traceSilhouette();
+  ctx.stroke();
+
+  // 6. Active volcanic summit smoke wisp
+  if (fire && h > 11 && seed % 3 === 0) {
+    ctx.strokeStyle = palette.sealRed;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 0.85 * invScale;
+    ctx.beginPath();
+    ctx.moveTo(apexX, apexY - 1);
+    ctx.quadraticCurveTo(apexX + 4, apexY - 7, apexX + 1, apexY - 12);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Upgraded Song-dynasty mountain cluster (backward-compatible API)
+ * using V4 opaque silk body occlusion and open-base melt into paper.
  */
 export function drawSongMountainCluster(
   ctx: CanvasRenderingContext2D,
@@ -786,92 +1073,179 @@ export function drawSongMountainCluster(
   invScale = 1,
 ): void {
   const s = Math.max(0.15, scale);
-  const peaks = options.singlePeak
-    ? [{ dx: 0, dy: 0, w: 26 * s, h: 25 * s, main: true }]
+  const seedBase = Math.abs(Math.round(x * 7 + y * 13));
+  const peaks: InkRidgePeak[] = options.singlePeak
+    ? [
+        {
+          x,
+          y,
+          w: 24 * s,
+          h: 22 * s,
+          skew: 0.04,
+          snow: options.snow,
+          fire: options.fire,
+          crystal: options.crystal,
+          seed: seedBase,
+        },
+      ]
     : [
-        { dx: -13.5 * s, dy: 4.5 * s, w: 15 * s, h: 13 * s, main: false },
-        { dx: 12.5 * s, dy: 5 * s, w: 14 * s, h: 12 * s, main: false },
-        { dx: 0, dy: 0, w: 20.5 * s, h: 21.5 * s, main: true },
+        {
+          x: x - 13 * s,
+          y: y + 4 * s,
+          w: 14.5 * s,
+          h: 12.5 * s,
+          skew: -0.08,
+          snow: options.snow,
+          fire: options.fire,
+          crystal: options.crystal,
+          seed: seedBase + 1,
+        },
+        {
+          x: x + 12 * s,
+          y: y + 4.5 * s,
+          w: 13.5 * s,
+          h: 11.5 * s,
+          skew: 0.09,
+          snow: options.snow,
+          fire: options.fire,
+          crystal: options.crystal,
+          seed: seedBase + 2,
+        },
+        {
+          x,
+          y,
+          w: 20 * s,
+          h: 20.5 * s,
+          skew: 0.02,
+          snow: options.snow,
+          fire: options.fire,
+          crystal: options.crystal,
+          seed: seedBase + 3,
+        },
       ];
 
   ctx.save();
   if (options.opacity !== undefined) {
     ctx.globalAlpha *= options.opacity;
   }
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
 
-  for (let idx = 0; idx < peaks.length; idx++) {
-    const pk = peaks[idx];
-    const px = x + pk.dx;
-    const py = y + pk.dy;
-    const w = pk.w;
-    const h = pk.h;
-    const baseY = py + 3.2 * Math.min(1.4, s);
-
-    // 1. Sunlit left slope (azurite/snow/ember fading to transparent -> natural 云雾锁腰)
-    const gLight = ctx.createLinearGradient(px - w * 0.42, py - h, px, baseY);
-    gLight.addColorStop(0, options.snow ? palette.snowLight : options.fire ? palette.fireLight : palette.peakLight);
-    gLight.addColorStop(0.74, options.fire ? palette.fireLight : palette.peakLight);
-    gLight.addColorStop(1, 'rgba(0, 0, 0, 0)');
-
-    ctx.beginPath();
-    ctx.moveTo(px - w, baseY);
-    ctx.bezierCurveTo(px - w * 0.54, py + 1, px - w * 0.32, py - h * 0.78, px, py - h);
-    ctx.quadraticCurveTo(px - w * 0.14, py - h * 0.42, px - w * 0.08, baseY);
-    ctx.closePath();
-    ctx.fillStyle = gLight;
-    ctx.fill();
-
-    // 2. Shaded right slope (deep mineral ink fading to transparent)
-    const gShade = ctx.createLinearGradient(px, py - h, px + w * 0.52, baseY);
-    gShade.addColorStop(0, palette.peakShade);
-    gShade.addColorStop(0.8, palette.peakShade);
-    gShade.addColorStop(1, 'rgba(0, 0, 0, 0)');
-
-    ctx.beginPath();
-    ctx.moveTo(px, py - h);
-    ctx.bezierCurveTo(px + w * 0.34, py - h * 0.74, px + w * 0.58, py + 1, px + w, baseY);
-    ctx.lineTo(px - w * 0.08, baseY);
-    ctx.quadraticCurveTo(px - w * 0.14, py - h * 0.42, px, py - h);
-    ctx.closePath();
-    ctx.fillStyle = gShade;
-    ctx.fill();
-
-    // 3. Outer ridge contour + interior hemp-fiber texture strokes (披麻皴细脉)
-    ctx.strokeStyle = palette.peakStroke;
-    ctx.lineWidth = (pk.main ? 1.12 : 0.84) * invScale;
-    ctx.beginPath();
-    ctx.moveTo(px - w * 0.92, py + 2);
-    ctx.bezierCurveTo(px - w * 0.52, py, px - w * 0.32, py - h * 0.78, px, py - h);
-    ctx.bezierCurveTo(px + w * 0.34, py - h * 0.74, px + w * 0.56, py, px + w * 0.92, py + 2);
-    // Primary central ridge fold
-    ctx.moveTo(px, py - h);
-    ctx.quadraticCurveTo(px - w * 0.16, py - h * 0.48, px - w * 0.1, py - 0.8);
-    // Secondary sunlit slope hemp-fiber veins
-    ctx.moveTo(px - w * 0.25, py - h * 0.56);
-    ctx.quadraticCurveTo(px - w * 0.38, py - h * 0.25, px - w * 0.46, py + 0.5);
-    if (pk.main) {
-      ctx.moveTo(px + w * 0.22, py - h * 0.5);
-      ctx.quadraticCurveTo(px + w * 0.36, py - h * 0.22, px + w * 0.45, py + 0.6);
-    }
-    ctx.stroke();
+  for (let i = 0; i < peaks.length; i++) {
+    drawInkRidgePeak(ctx, peaks[i], palette, invScale);
   }
 
-  // 4. Twin-hooked drifting waist cloud wisps (山腰双钩流云纹)
   if (options.mist !== false && !options.singlePeak) {
     ctx.strokeStyle = palette.cloudLine;
-    ctx.lineWidth = 0.82 * invScale;
+    ctx.lineWidth = 0.78 * invScale;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(x - 17 * s, y + 3.2 * s);
-    ctx.quadraticCurveTo(x - 6.5 * s, y + 0.8 * s, x + 2 * s, y + 3.4 * s);
-    ctx.quadraticCurveTo(x + 10.5 * s, y + 5.6 * s, x + 18.5 * s, y + 2.4 * s);
-    // Subtle second lower twin-hook curve
-    ctx.moveTo(x - 11.5 * s, y + 5.4 * s);
-    ctx.quadraticCurveTo(x - 2 * s, y + 3.8 * s, x + 8.5 * s, y + 6.2 * s);
+    ctx.moveTo(x - 16 * s, y + 3.2 * s);
+    ctx.quadraticCurveTo(x - 6 * s, y + 1.0 * s, x + 2 * s, y + 3.4 * s);
+    ctx.quadraticCurveTo(x + 10 * s, y + 5.2 * s, x + 17.5 * s, y + 2.4 * s);
     ctx.stroke();
   }
 
+  ctx.restore();
+}
+
+/**
+ * V4 Calligraphic ink-stipple forest & tropical jungle canopy half-arcs
+ * (never cartoon green circles).
+ */
+export function drawInkForestClusters(
+  ctx: CanvasRenderingContext2D,
+  spots: ReadonlyArray<ForestClusterSpot>,
+  palette: MapPalette,
+  invScale = 1,
+  isLandAt?: (wx: number, wy: number) => boolean,
+): void {
+  if (spots.length === 0) return;
+
+  ctx.save();
+  ctx.lineWidth = 0.85 * invScale;
+  ctx.lineCap = 'round';
+
+  for (let s = 0; s < spots.length; s++) {
+    const spot = spots[s];
+    const isJungle = Boolean(spot.jungle);
+    ctx.strokeStyle = isJungle ? palette.jungleInk : palette.forestInk;
+    for (let i = 0; i < spot.count; i++) {
+      const tx = spot.x + (hash2d(s, i, 91) - 0.5) * spot.spread;
+      const ty = spot.y + (hash2d(i, s, 97) - 0.5) * spot.spread * 0.6;
+      if (isLandAt && !isLandAt(tx, ty)) continue;
+      const r = (isJungle ? 2.0 : 1.6) + (i % 3) * 0.65;
+      ctx.beginPath();
+      ctx.arc(tx, ty, r, Math.PI * 1.05, Math.PI * 1.95);
+      ctx.stroke();
+    }
+  }
+
+  ctx.restore();
+}
+
+/**
+ * V4 Catmull-Rom meandering branching river stroke with outer ink riverbanks
+ * and tapered water ribbon.
+ */
+export function drawBranchingRiver(
+  ctx: CanvasRenderingContext2D,
+  waypoints: ReadonlyArray<Point2D>,
+  w0: number,
+  w1: number,
+  palette: MapPalette,
+  invScale = 1,
+  customWaterColor?: string,
+): void {
+  if (waypoints.length < 2) return;
+
+  const dense: Array<[number, number]> = [];
+  for (let i = 0; i < waypoints.length - 1; i++) {
+    const p0 = waypoints[Math.max(0, i - 1)];
+    const p1 = waypoints[i];
+    const p2 = waypoints[i + 1];
+    const p3 = waypoints[Math.min(waypoints.length - 1, i + 2)];
+    for (let s = 0; s < 8; s++) {
+      const t = s / 8;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const bx =
+        0.5 *
+        (2 * p1[0] +
+          (-p0[0] + p2[0]) * t +
+          (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 +
+          (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
+      const by =
+        0.5 *
+        (2 * p1[1] +
+          (-p0[1] + p2[1]) * t +
+          (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 +
+          (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
+      const meander = Math.sin((i * 8 + s) * 0.85) * 3.0;
+      dense.push([bx + meander * 0.55, by + meander]);
+    }
+  }
+  const last = waypoints[waypoints.length - 1];
+  dense.push([last[0], last[1]]);
+
+  const denom = Math.max(1, dense.length - 1);
+  const waterCol = customWaterColor ?? palette.riverWater;
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < dense.length - 1; i++) {
+    const t = i / denom;
+    const w = (w0 + (w1 - w0) * Math.pow(t, 1.15)) * invScale;
+    ctx.strokeStyle = palette.riverBank;
+    ctx.lineWidth = w + 1.0 * invScale;
+    ctx.beginPath();
+    ctx.moveTo(dense[i][0], dense[i][1]);
+    ctx.lineTo(dense[i + 1][0], dense[i + 1][1]);
+    ctx.stroke();
+
+    ctx.strokeStyle = waterCol;
+    ctx.lineWidth = w;
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -890,7 +1264,7 @@ export function drawTaperedRiverRibbon(
   if (waypoints.length < 2) return;
 
   const segments = Math.max(3, Math.floor(options.segmentsPerSpan ?? 8));
-  const taperPower = options.taperPower ?? 0.78;
+  const taperPower = options.taperPower ?? 0.92;
   const invScale = options.invScale ?? 1;
 
   const dense: Array<[number, number]> = [];
@@ -950,10 +1324,10 @@ export function drawTaperedRiverRibbon(
   }
   ctx.closePath();
 
-  ctx.fillStyle = options.fillStyle ?? palette.riverFill;
+  ctx.fillStyle = options.fillStyle ?? palette.riverWater;
   ctx.fill();
 
-  ctx.strokeStyle = options.strokeStyle ?? palette.riverEdge;
+  ctx.strokeStyle = options.strokeStyle ?? palette.riverBank;
   ctx.lineWidth = 0.85 * invScale;
   ctx.lineJoin = 'round';
   ctx.stroke();
@@ -1035,15 +1409,7 @@ function traceSmoothPolyline(ctx: CanvasRenderingContext2D, points: ReadonlyArra
 }
 
 /**
- * Multi-tier cartographic route & spirit-vein brush:
- * - direct: 1-hop solid luminous path with milestone star-spark
- * - indirect: 2~3 hop ancient post-road dashed line
- * - selected: highlighted shortest path with warm halo & bright star-sparks
- * - star_hub: Nine-Wilds tier-1 intercontinental golden transit arc
- * - official_array: Nine-Wilds tier-2 official border/pass transit line
- * - shadow_array: Nine-Wilds tier-3 covert black-market/desert shadow line
- * - water_cycle: Grand Taisu spirit-water cycle current
- * - corridor: Ancient trade corridor / plank road
+ * Multi-tier cartographic route & spirit-vein brush.
  */
 export function drawRouteTrack(
   ctx: CanvasRenderingContext2D,
@@ -1077,66 +1443,66 @@ export function drawRouteTrack(
     traceSmoothPolyline(ctx, points, midInfo.ctrl);
     ctx.strokeStyle = palette.roadHighlight;
     ctx.globalAlpha *= 0.28;
-    ctx.lineWidth = 5.4 * invScale;
+    ctx.lineWidth = 5.0 * invScale;
     ctx.stroke();
 
     ctx.globalAlpha = options.alpha ?? 1;
     traceSmoothPolyline(ctx, points, midInfo.ctrl);
     ctx.strokeStyle = palette.roadHighlight;
-    ctx.lineWidth = 2.35 * invScale;
+    ctx.lineWidth = 2.2 * invScale;
     ctx.stroke();
 
     if (options.showMilestones !== false) {
       ctx.fillStyle = palette.roadHighlight;
-      drawFourPointStar(ctx, midInfo.x, midInfo.y, 4.1 * invScale);
+      drawFourPointStar(ctx, midInfo.x, midInfo.y, 3.8 * invScale);
     }
   } else if (style === 'direct') {
     traceSmoothPolyline(ctx, points, midInfo.ctrl);
     ctx.strokeStyle = palette.roadMain;
-    ctx.globalAlpha *= 0.2;
-    ctx.lineWidth = 4.2 * invScale;
+    ctx.globalAlpha *= 0.18;
+    ctx.lineWidth = 3.8 * invScale;
     ctx.stroke();
 
     ctx.globalAlpha = options.alpha ?? 1;
     traceSmoothPolyline(ctx, points, midInfo.ctrl);
     ctx.strokeStyle = palette.roadMain;
-    ctx.lineWidth = 1.75 * invScale;
+    ctx.lineWidth = 1.65 * invScale;
     ctx.stroke();
 
     if (options.showMilestones !== false) {
       ctx.fillStyle = palette.roadMain;
-      drawFourPointStar(ctx, midInfo.x, midInfo.y, 3.2 * invScale);
+      drawFourPointStar(ctx, midInfo.x, midInfo.y, 3.0 * invScale);
     }
   } else if (style === 'indirect') {
     traceSmoothPolyline(ctx, points, midInfo.ctrl);
-    ctx.strokeStyle = palette.roadSub;
-    ctx.lineWidth = 1.3 * invScale;
+    ctx.strokeStyle = palette.roadInk;
+    ctx.lineWidth = 1.25 * invScale;
     ctx.setLineDash([4.5 * invScale, 4.5 * invScale]);
     ctx.stroke();
     ctx.setLineDash([]);
   } else if (style === 'star_hub') {
     traceSmoothPolyline(ctx, points, midInfo.ctrl);
     ctx.strokeStyle = palette.transitStar;
-    ctx.globalAlpha *= 0.22;
-    ctx.lineWidth = 4.6 * invScale;
+    ctx.globalAlpha *= 0.2;
+    ctx.lineWidth = 4.2 * invScale;
     ctx.stroke();
 
-    ctx.globalAlpha = (options.alpha ?? 1) * 0.9;
+    ctx.globalAlpha = (options.alpha ?? 1) * 0.88;
     traceSmoothPolyline(ctx, points, midInfo.ctrl);
     ctx.strokeStyle = palette.transitStar;
-    ctx.lineWidth = 1.6 * invScale;
+    ctx.lineWidth = 1.5 * invScale;
     ctx.setLineDash([7 * invScale, 4.5 * invScale]);
     ctx.stroke();
     ctx.setLineDash([]);
 
     if (options.showMilestones !== false) {
       ctx.fillStyle = palette.transitStar;
-      drawFourPointStar(ctx, midInfo.x, midInfo.y, 4.4 * invScale);
+      drawFourPointStar(ctx, midInfo.x, midInfo.y, 4.0 * invScale);
     }
   } else if (style === 'official_array') {
     traceSmoothPolyline(ctx, points, midInfo.ctrl);
     ctx.strokeStyle = palette.transitOfficial;
-    ctx.lineWidth = 1.4 * invScale;
+    ctx.lineWidth = 1.35 * invScale;
     ctx.setLineDash([5.5 * invScale, 4.5 * invScale]);
     ctx.stroke();
     ctx.setLineDash([]);
@@ -1144,45 +1510,44 @@ export function drawRouteTrack(
     if (options.showMilestones !== false) {
       ctx.fillStyle = palette.transitOfficial;
       ctx.beginPath();
-      ctx.arc(midInfo.x, midInfo.y, 2.2 * invScale, 0, Math.PI * 2);
+      ctx.arc(midInfo.x, midInfo.y, 2.0 * invScale, 0, Math.PI * 2);
       ctx.fill();
     }
   } else if (style === 'shadow_array') {
     traceSmoothPolyline(ctx, points, midInfo.ctrl);
     ctx.strokeStyle = palette.transitShadow;
     ctx.globalAlpha *= 0.78;
-    ctx.lineWidth = 1.25 * invScale;
+    ctx.lineWidth = 1.2 * invScale;
     ctx.setLineDash([2.2 * invScale, 5.2 * invScale]);
     ctx.stroke();
     ctx.setLineDash([]);
   } else if (style === 'water_cycle') {
     traceSmoothPolyline(ctx, points, midInfo.ctrl);
-    ctx.strokeStyle = palette.waterCycle;
+    ctx.strokeStyle = palette.waterTrack;
     ctx.globalAlpha *= 0.22;
-    ctx.lineWidth = 4.2 * invScale;
+    ctx.lineWidth = 3.8 * invScale;
     ctx.stroke();
 
-    ctx.globalAlpha = (options.alpha ?? 1) * 0.65;
+    ctx.globalAlpha = (options.alpha ?? 1) * 0.7;
     traceSmoothPolyline(ctx, points, midInfo.ctrl);
-    ctx.strokeStyle = palette.waterCycle;
-    ctx.lineWidth = 1.4 * invScale;
-    ctx.setLineDash([9 * invScale, 6.5 * invScale]);
+    ctx.strokeStyle = palette.waterTrack;
+    ctx.lineWidth = 1.35 * invScale;
+    ctx.setLineDash([8.5 * invScale, 6 * invScale]);
     ctx.stroke();
     ctx.setLineDash([]);
 
     if (options.showMilestones !== false) {
-      ctx.fillStyle = palette.waterCycle;
+      ctx.fillStyle = palette.waterTrack;
       ctx.beginPath();
-      ctx.arc(midInfo.x, midInfo.y, 2.4 * invScale, 0, Math.PI * 2);
+      ctx.arc(midInfo.x, midInfo.y, 2.2 * invScale, 0, Math.PI * 2);
       ctx.fill();
     }
   } else {
-    // corridor
     traceSmoothPolyline(ctx, points, midInfo.ctrl);
-    ctx.strokeStyle = palette.roadMain;
-    ctx.globalAlpha *= 0.75;
-    ctx.lineWidth = 1.35 * invScale;
-    ctx.setLineDash([7 * invScale, 5.5 * invScale]);
+    ctx.strokeStyle = palette.roadInk;
+    ctx.globalAlpha *= 0.82;
+    ctx.lineWidth = 1.25 * invScale;
+    ctx.setLineDash([4.8 * invScale, 4.5 * invScale]);
     ctx.stroke();
     ctx.setLineDash([]);
   }
@@ -1190,13 +1555,67 @@ export function drawRouteTrack(
   ctx.restore();
 }
 
+function resolveDomainBorderColor(tone: DomainBorderTone, palette: MapPalette): string {
+  switch (tone) {
+    case 'jade':
+      return palette.iconJade;
+    case 'crimson':
+      return palette.sealRed;
+    case 'rose':
+      return palette.iconRose;
+    case 'violet':
+      return palette.isDark ? '#b48ce6' : '#73509e';
+    default:
+      return palette.iconGold;
+  }
+}
+
 /**
- * Territory influence & environmental hazard aura wash:
- * - danger / hostile: cinnabar alert radial glow + subtle dashed encirclement
- * - safe: tranquil jade sanctuary glow
- * - storm: boiling violet lightning sea aura with deterministic crackling arcs
- * - miasma: somber ghostly haze for forbidden woods / underworld
- * - sky: luminous celestial starlight aura
+ * V4 Antique dash-dot cartographic domain & hazard border loops
+ * (completely replaces fluorescent spray-paint blobs).
+ */
+export function drawDomainBorders(
+  ctx: CanvasRenderingContext2D,
+  borders: ReadonlyArray<DomainBorderLoop>,
+  palette: MapPalette,
+  invScale = 1,
+): void {
+  if (borders.length === 0) return;
+
+  for (let bi = 0; bi < borders.length; bi++) {
+    const border = borders[bi];
+    const pts = border.points;
+    if (pts.length < 3) continue;
+
+    ctx.save();
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      const cur = pts[i];
+      const next = pts[(i + 1) % pts.length];
+      const mx = (cur[0] + next[0]) * 0.5;
+      const my = (cur[1] + next[1]) * 0.5;
+      if (i === 0) {
+        ctx.moveTo(mx, my);
+      }
+      ctx.quadraticCurveTo(cur[0], cur[1], mx, my);
+    }
+    ctx.closePath();
+
+    ctx.strokeStyle = resolveDomainBorderColor(border.tone, palette);
+    ctx.globalAlpha = palette.isDark ? 0.46 : 0.52;
+    ctx.lineWidth = 1.25 * invScale;
+    ctx.setLineDash([6 * invScale, 3.5 * invScale, 1.6 * invScale, 3.5 * invScale]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+}
+
+/**
+ * Upgraded V4 Territory demarcation brush:
+ * Draws refined double-ring antique dash-dot border enclosures
+ * (ZERO radial-gradient neon spray blobs!).
+ * Retains delicate lightning polylines for `storm` and subtle 4-point star sparks for `sky`.
  */
 export function drawTerritoryAura(
   ctx: CanvasRenderingContext2D,
@@ -1205,41 +1624,47 @@ export function drawTerritoryAura(
   radius: number,
   kind: TerritoryAuraKind,
   palette: MapPalette,
+  invScale = 1,
 ): void {
   const r = Math.max(8, radius);
-  const color =
+  const strokeColor =
     kind === 'danger' || kind === 'hostile'
-      ? palette.auraDanger
+      ? palette.sealRed
       : kind === 'safe'
-        ? palette.auraSafe
+        ? palette.iconJade
         : kind === 'storm'
-          ? palette.auraStorm
+          ? palette.isDark
+            ? 'rgba(196, 156, 246, 0.56)'
+            : 'rgba(112, 76, 148, 0.50)'
           : kind === 'miasma'
-            ? palette.auraMiasma
-            : palette.auraSky;
+            ? palette.iconRose
+            : palette.iconGold;
 
   ctx.save();
-  const grad = ctx.createRadialGradient(x, y, Math.max(2, r * 0.08), x, y, r);
-  grad.addColorStop(0, color);
-  grad.addColorStop(0.62, color);
-  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.lineCap = 'round';
 
-  if (kind === 'hostile') {
-    ctx.strokeStyle = palette.iconCrimson;
-    ctx.globalAlpha = 0.34;
-    ctx.lineWidth = 1.1;
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    ctx.arc(x, y, r * 0.74, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  } else if (kind === 'storm') {
-    ctx.strokeStyle = palette.mode === 'light' ? 'rgba(116, 78, 164, 0.36)' : 'rgba(202, 162, 255, 0.38)';
-    ctx.lineWidth = 1.05;
+  // Outer cartographic dash-dot boundary loop
+  ctx.strokeStyle = strokeColor;
+  ctx.globalAlpha = palette.isDark ? 0.44 : 0.48;
+  ctx.lineWidth = 1.15 * invScale;
+  ctx.setLineDash([6 * invScale, 3.5 * invScale, 1.6 * invScale, 3.5 * invScale]);
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.86, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Inner delicate companion hairline
+  ctx.globalAlpha = palette.isDark ? 0.22 : 0.24;
+  ctx.lineWidth = 0.72 * invScale;
+  ctx.setLineDash([2.8 * invScale, 4.2 * invScale]);
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.72, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  if (kind === 'storm') {
+    ctx.strokeStyle = palette.isDark ? 'rgba(196, 156, 246, 0.46)' : 'rgba(112, 76, 148, 0.40)';
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 1.0 * invScale;
     for (let i = 0; i < 3; i++) {
       const a0 = hash2d(x + i * 7, y, 13) * Math.PI * 2;
       const r0 = r * (0.2 + i * 0.14);
@@ -1257,12 +1682,243 @@ export function drawTerritoryAura(
     }
   } else if (kind === 'sky') {
     ctx.fillStyle = palette.iconGold;
-    ctx.globalAlpha = 0.42;
+    ctx.globalAlpha = 0.44;
     for (let i = 0; i < 5; i++) {
       const ang = hash2d(x, y + i * 11, 61) * Math.PI * 2;
-      const dist = r * (0.25 + hash2d(i, x + y, 71) * 0.52);
-      drawFourPointStar(ctx, x + Math.cos(ang) * dist, y + Math.sin(ang) * dist, 2.2 + (i % 2));
+      const dist = r * (0.25 + hash2d(i, x + y, 71) * 0.48);
+      drawFourPointStar(ctx, x + Math.cos(ang) * dist, y + Math.sin(ang) * dist, (2.0 + (i % 2)) * invScale);
     }
+  }
+
+  ctx.restore();
+}
+
+/**
+ * V4 Classical 16-direction maritime compass rose (古典罗经风花盘).
+ */
+export function drawCompassRose(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  palette: MapPalette,
+  invScale = 1,
+): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = palette.frameInk;
+  ctx.fillStyle = palette.frameInk;
+  ctx.globalAlpha = 0.44;
+  ctx.lineWidth = 0.85 * invScale;
+
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.22, 0, Math.PI * 2);
+  ctx.stroke();
+
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const outer = i % 4 === 0 ? 1.38 : 0.96;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * r * 0.22, Math.sin(a) * r * 0.22);
+    ctx.lineTo(Math.cos(a) * r * outer, Math.sin(a) * r * outer);
+    ctx.stroke();
+  }
+
+  ctx.beginPath();
+  ctx.moveTo(0, -r * 1.52);
+  ctx.lineTo(Math.max(3.5, r * 0.085), -r * 0.32);
+  ctx.lineTo(-Math.max(3.5, r * 0.085), -r * 0.32);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * V4 Song/Ming nautical double-arc ocean wave motifs (宋明海图双弧海涛纹).
+ */
+export function drawOceanWaveMotifs(
+  ctx: CanvasRenderingContext2D,
+  spots: ReadonlyArray<Point2D>,
+  palette: MapPalette,
+  invScale = 1,
+): void {
+  if (spots.length === 0) return;
+
+  ctx.save();
+  ctx.strokeStyle = palette.frameInk;
+  ctx.globalAlpha = 0.28;
+  ctx.lineWidth = 0.9 * invScale;
+  ctx.lineCap = 'round';
+
+  for (let i = 0; i < spots.length; i++) {
+    const wx = spots[i][0];
+    const wy = spots[i][1];
+    ctx.beginPath();
+    ctx.moveTo(wx - 18, wy);
+    ctx.quadraticCurveTo(wx - 9, wy - 5, wx, wy);
+    ctx.quadraticCurveTo(wx + 9, wy - 5, wx + 18, wy);
+    ctx.moveTo(wx - 10, wy + 5);
+    ctx.quadraticCurveTo(wx, wy + 1, wx + 12, wy + 5);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * V4 Grounded two-layer arched bridge spanning water banks (踏实跨岸双层拱桥).
+ */
+export function drawGroundedBridge(
+  ctx: CanvasRenderingContext2D,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  palette: MapPalette,
+  invScale = 1,
+): void {
+  const mx = (x1 + x2) * 0.5;
+  const my = (y1 + y2) * 0.5 - 6;
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  ctx.strokeStyle = palette.mtnInk;
+  ctx.lineWidth = 5.8 * invScale;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.quadraticCurveTo(mx, my, x2, y2);
+  ctx.stroke();
+
+  ctx.strokeStyle = palette.isDark ? '#cbb082' : '#efe3c8';
+  ctx.lineWidth = 3.0 * invScale;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.quadraticCurveTo(mx, my, x2, y2);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/**
+ * V4 Pitched-roof shaded estate & urban ward house blocks (坡屋顶阴影街坊院落块).
+ */
+export function drawEstateHouses(
+  ctx: CanvasRenderingContext2D,
+  houses: ReadonlyArray<EstateHouseRect>,
+  palette: MapPalette,
+  invScale = 1,
+): void {
+  if (houses.length === 0) return;
+
+  const fillRoof = palette.isDark ? 'rgba(58, 48, 42, 0.56)' : 'rgba(210, 194, 164, 0.64)';
+  ctx.save();
+  ctx.strokeStyle = palette.mtnSubInk;
+  ctx.lineWidth = 0.85 * invScale;
+
+  for (let i = 0; i < houses.length; i++) {
+    const [hx, hy, hw, hh] = houses[i];
+    ctx.fillStyle = fillRoof;
+    ctx.fillRect(hx, hy, hw, hh);
+    ctx.strokeRect(hx, hy, hw, hh);
+    ctx.fillStyle = palette.mtnShade;
+    ctx.fillRect(hx, hy + hh * 0.5, hw, hh * 0.5);
+  }
+
+  ctx.restore();
+}
+
+/**
+ * V4 Imperial cartographic double-line calibrated scroll frame with alternating
+ * meridian ticks, optional header pills, and bottom-left cinnabar seal stamp.
+ */
+export function drawCartographicScrollFrame(
+  ctx: CanvasRenderingContext2D,
+  vw: number,
+  vh: number,
+  palette: MapPalette,
+  options: ScrollFrameOptions = {},
+): void {
+  if (vw < 40 || vh < 40) return;
+
+  const m = options.margin ?? 8;
+  ctx.save();
+
+  // Outer & inner hairline borders
+  ctx.strokeStyle = palette.frameInk;
+  ctx.lineWidth = 1.15;
+  ctx.strokeRect(m, m, vw - m * 2, vh - m * 2);
+  ctx.lineWidth = 0.75;
+  ctx.strokeRect(m + 4.5, m + 4.5, vw - (m + 4.5) * 2, vh - (m + 4.5) * 2);
+
+  // Calibrated alternating border scale ticks
+  ctx.fillStyle = palette.frameInk;
+  ctx.globalAlpha = 0.26;
+  for (let tx = m + 18; tx < vw - m - 36; tx += 52) {
+    ctx.fillRect(tx, m, 26, 4.5);
+    ctx.fillRect(tx, vh - m - 4.5, 26, 4.5);
+  }
+  for (let ty = m + 18; ty < vh - m - 36; ty += 52) {
+    ctx.fillRect(m, ty, 4.5, 26);
+    ctx.fillRect(vw - m - 4.5, ty, 4.5, 26);
+  }
+  ctx.globalAlpha = 1;
+
+  // Optional header title/subtitle pills
+  const shouldShowHeader = options.showHeaderPills ?? Boolean(options.title || options.subtitle);
+  if (shouldShowHeader) {
+    const drawHeaderPill = (text: string, x: number, align: 'left' | 'right'): void => {
+      ctx.font = '600 12px "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif';
+      const tw = ctx.measureText(text).width + 16;
+      const bx = align === 'left' ? x : x - tw;
+      ctx.fillStyle = palette.plaqueBg;
+      ctx.globalAlpha = 0.86;
+      ctx.fillRect(bx, m + 8, tw, 21);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = palette.plaqueBorder;
+      ctx.lineWidth = 0.75;
+      ctx.strokeRect(bx, m + 8, tw, 21);
+      ctx.fillStyle = palette.textPrimary;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, bx + tw * 0.5, m + 18.5);
+    };
+
+    if (options.title) {
+      drawHeaderPill(options.title, m + 12, 'left');
+    }
+    if (options.subtitle) {
+      drawHeaderPill(options.subtitle, vw - m - 12, 'right');
+    }
+  }
+
+  // Bottom-left cinnabar square seal stamp (朱砂篆印)
+  if (options.showSeal !== false) {
+    const sealLines = options.sealLines ?? (['四海', '坤舆'] as const);
+    const sx = options.sealOffsetX ?? 22;
+    const sy = options.sealOffsetY ?? vh - 50;
+    ctx.fillStyle = palette.plaqueBg;
+    ctx.globalAlpha = 0.78;
+    ctx.fillRect(sx - 2, sy - 2, 30, 30);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = palette.sealRed;
+    ctx.lineWidth = 1.3;
+    ctx.strokeRect(sx, sy, 26, 26);
+    ctx.fillStyle = 'rgba(176, 53, 42, 0.14)';
+    ctx.fillRect(sx, sy, 26, 26);
+    ctx.fillStyle = palette.sealRed;
+    ctx.font = '700 10.5px "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(sealLines[0], sx + 13, sy + 7.5);
+    ctx.fillText(sealLines[1], sx + 13, sy + 18.5);
   }
 
   ctx.restore();
@@ -1316,7 +1972,6 @@ export function drawCityWallEnclosure(
 
   ctx.save();
 
-  // 1. Walled city interior ground fill
   ctx.beginPath();
   for (let i = 0; i < poly.length; i++) {
     if (i === 0) ctx.moveTo(poly[i][0], poly[i][1]);
@@ -1326,7 +1981,6 @@ export function drawCityWallEnclosure(
   ctx.fillStyle = palette.wallFill;
   ctx.fill();
 
-  // 2. Clipped interior: Imperial axis avenue + 108-ward chessboard blocks
   ctx.save();
   ctx.clip();
 
@@ -1356,7 +2010,6 @@ export function drawCityWallEnclosure(
   }
   ctx.restore();
 
-  // 3. Outer rammed-earth city wall & projecting bastions (马面折角)
   ctx.beginPath();
   for (let i = 0; i < poly.length; i++) {
     if (i === 0) ctx.moveTo(poly[i][0], poly[i][1]);
@@ -1364,27 +2017,23 @@ export function drawCityWallEnclosure(
   }
   ctx.closePath();
   ctx.strokeStyle = palette.wallStroke;
-  ctx.lineWidth = 3.0 * invScale;
+  ctx.lineWidth = 2.8 * invScale;
   ctx.lineJoin = 'miter';
   ctx.stroke();
 
-  // Inner dashed battlement crenelation line
   ctx.strokeStyle = palette.wallInnerStroke;
-  ctx.lineWidth = 1.05 * invScale;
+  ctx.lineWidth = 1.0 * invScale;
   ctx.setLineDash([5.5 * invScale, 5.5 * invScale]);
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Corner & mid-wall bastions (马面墩台)
-  const bastionSize = 4.6 * invScale;
+  const bastionSize = 4.4 * invScale;
   ctx.fillStyle = palette.wallStroke;
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i];
     const b = poly[(i + 1) % poly.length];
-    // Corner watch-pier
     ctx.fillRect(a[0] - bastionSize * 0.5, a[1] - bastionSize * 0.5, bastionSize, bastionSize);
 
-    // Mid-segment bastions on longer walls
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (len >= 130) {
       const count = Math.min(3, Math.floor(len / 115));

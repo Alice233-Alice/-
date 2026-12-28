@@ -68,434 +68,29 @@ export interface DrawLandmarkGlyphOptions {
   hasCompanion?: boolean;
   muted?: boolean;
   invScale?: number;
+  /** Toggle warm lantern/hearth glow accents on architectural & volcanic landmarks (default true) */
+  showLights?: boolean;
 }
 
-type AccentTone = 'gold' | 'crimson' | 'jade' | 'rose';
-
-interface GlyphCircle {
-  cx: number;
-  cy: number;
-  r: number;
-  tone: AccentTone;
-  strokeOnly?: boolean;
-}
-
-interface GlyphRecipe {
-  /** Primary Chinese ink linework in [-9.5, 9.5] coordinate box */
-  stroke: string;
-  /** Optional secondary accent filled silhouette (double-color overprint) */
-  accentFill?: string;
-  /** Optional secondary accent linework */
-  accentStroke?: string;
-  accentTone?: AccentTone;
-  /** Optional glowing/enamel circles (lanterns, moon, well-heart, star-core) */
-  circles?: ReadonlyArray<GlyphCircle>;
-}
-
-interface CachedGlyphPaths {
-  stroke: Path2D;
-  accentFill?: Path2D;
-  accentStroke?: Path2D;
-}
+const LIGHT_EMITTING_GLYPHS = new Set<LandmarkGlyphId>([
+  'palace',
+  'watergate',
+  'market',
+  'tower',
+  'tavern',
+  'boat',
+  'dock',
+  'pass_fort',
+  'sect_gate',
+  'scripture_pavilion',
+  'herb_hut',
+  'transit_array',
+  'volcano_forge',
+  'crystal_palace',
+]);
 
 // ============================================================================
-// 1. 24-Style Two-Color Overprint Miniature Architectural & Wonder Recipes
-//    (All coordinates live in [-9.5, 9.5] inside the r=13 jade medallion disc)
-// ============================================================================
-
-const GLYPH_RECIPES: Record<LandmarkGlyphId, GlyphRecipe> = {
-  // ---------------- 城郭市井系（6式） ----------------
-  palace: {
-    // 重檐歇山飞翘皇阙：须弥台基 + 柱廊 + 下层飞檐翼角 + 上层重檐歇山 + 宝顶 + 朱金宫门
-    stroke:
-      'M -8.6 6.2 L 8.6 6.2 M -7.2 6.2 L -7.2 4.6 L 7.2 4.6 L 7.2 6.2 ' +
-      'M -6 4.6 L -6 0.8 L 6 0.8 L 6 4.6 ' +
-      'M -9.4 0.4 Q -5 1.8 0 -2.4 Q 5 1.8 9.4 0.4 ' +
-      'M -4.2 -1.2 L -4.2 -3.4 M 4.2 -1.2 L 4.2 -3.4 ' +
-      'M -7.2 -3.6 Q -3.6 -2.2 0 -7.2 Q 3.6 -2.2 7.2 -3.6 ' +
-      'M 0 -8.8 L 0 -7.2',
-    accentFill: 'M -1.6 4.6 L -1.6 2.1 L 1.6 2.1 L 1.6 4.6 Z',
-    accentStroke: 'M -3.2 -5.4 Q 0 -6.6 3.2 -5.4',
-    accentTone: 'gold',
-  },
-
-  watergate: {
-    // 双墩飞檐水门与千斤铁水闸：八字石墩 + 飞檐箭楼 + 拱券水门 + 落锁铁栅 + 水波
-    stroke:
-      'M -8.4 5.8 L -6.6 -1.6 L 6.6 -1.6 L 8.4 5.8 ' +
-      'M -9.2 -2 Q -4.6 -3.6 0 -7.6 Q 4.6 -3.6 9.2 -2 ' +
-      'M -3.8 5.8 L -3.8 3 Q -3.8 -0.2 0 -0.2 Q 3.8 -0.2 3.8 3 L 3.8 5.8 ' +
-      'M -1.8 0.4 L -1.8 5.8 M 0 -0.2 L 0 5.8 M 1.8 0.4 L 1.8 5.8 ' +
-      'M -6.2 7.2 Q 0 6.2 6.2 7.2',
-    accentStroke: 'M -3.8 2.4 L 3.8 2.4 M -4.2 -3.4 L 4.2 -3.4',
-    accentTone: 'gold',
-  },
-
-  market: {
-    // 挑灯瓦市牌坊与暖红小灯笼：高低双柱牌楼 + 飞檐匾额 + 悬挑灯杆 + 暖红灯笼
-    stroke:
-      'M -5.8 6.6 L -5.8 -5.4 M 4 6.6 L 4 -5.4 ' +
-      'M -8.8 -3.4 Q -0.9 -7.2 7 -3.4 ' +
-      'M -7.2 -0.6 L 5.4 -0.6 M -5.8 -2.8 L 4 -2.8 ' +
-      'M 4 -2.6 L 7.6 -2.6 L 7.6 -1.2 ' +
-      'M -7.4 6.6 L 5.6 6.6',
-    accentFill: 'M -2.8 -2.6 L 1 -2.6 L 1 -0.8 L -2.8 -0.8 Z',
-    accentTone: 'gold',
-    circles: [{ cx: 7.6, cy: 0.7, r: 2.0, tone: 'crimson' }],
-  },
-
-  tower: {
-    // 束腰高台风宪剑阁：台基 + 束腰楼身 + 重檐翘角 + 中轴镇剑线
-    stroke:
-      'M -7.8 6.4 L -6 1.6 L 6 1.6 L 7.8 6.4 M -8.4 6.4 L 8.4 6.4 ' +
-      'M -4.6 1.6 L -4.6 -3.2 L 4.6 -3.2 L 4.6 1.6 ' +
-      'M -7.4 -3.2 Q -3.4 -4.4 0 -8.2 Q 3.4 -4.4 7.4 -3.2 ' +
-      'M -6.2 1.6 Q 0 0.2 6.2 1.6 ' +
-      'M 0 -9.0 L 0 4.8',
-    accentFill: 'M -1.4 -0.8 L 0 -2.4 L 1.4 -0.8 L 0 0.8 Z',
-    accentTone: 'gold',
-  },
-
-  bridge: {
-    // 石拱古桥 / 残魂断桥：飞拱石桥 + 望柱栏杆 + 桥下双层水纹 + 桥头明灯
-    stroke:
-      'M -9.0 3.8 Q 0 -4.8 9.0 3.8 ' +
-      'M -8.4 5.2 Q 0 -1.6 8.4 5.2 ' +
-      'M -6.8 1.2 L -6.8 -1.4 M -3.2 -1.4 L -3.2 -3.4 M 3.2 -1.4 L 3.2 -3.4 M 6.8 1.2 L 6.8 -1.4 ' +
-      'M -7.4 6.8 Q -3.2 5.8 0 6.8 Q 3.2 7.8 7.4 6.6',
-    accentStroke: 'M -4.2 8.0 Q 0 7.2 4.2 8.0',
-    accentTone: 'jade',
-    circles: [{ cx: 0, cy: -4.2, r: 1.35, tone: 'gold' }],
-  },
-
-  tavern: {
-    // 酒旗茶肆楼阁：临水二层轩阁 + 飞檐 + 斜挑酒旗 + 暖灯窗棂
-    stroke:
-      'M -7.8 6.2 L 4.8 6.2 M -6.2 6.2 L -6.2 0.2 L 3.4 0.2 L 3.4 6.2 ' +
-      'M -7.8 0.2 Q -1.4 -2.2 4.8 0.2 ' +
-      'M -5.4 -0.4 L -5.4 -3.6 L 2.6 -3.6 L 2.6 -0.4 ' +
-      'M -7.0 -3.6 Q -1.4 -7.4 4.2 -3.6 ' +
-      'M 3.2 -2.4 L 8.2 -5.4',
-    accentFill: 'M 6.0 -4.1 L 8.6 -5.0 L 8.2 -0.6 L 5.8 -1.4 Z',
-    accentTone: 'crimson',
-    circles: [{ cx: -1.4, cy: 3.1, r: 1.4, tone: 'gold' }],
-  },
-
-  // ---------------- 山水行旅系（6式） ----------------
-  boat: {
-    // 翘首竹篾乌篷舟、豆灯与岸苇
-    stroke:
-      'M -9.0 1.6 Q -1.8 6.2 8.6 0.6 Q 1.8 2.6 -9.0 1.6 ' +
-      'M -4.6 2.1 Q 0 -4.2 4.4 1.8 ' +
-      'M -1.5 -0.8 L -1.5 2.1 M 1.4 -0.7 L 1.4 2.0 ' +
-      'M -7.6 5.6 Q -8.8 -0.8 -6.0 -5.8 ' +
-      'M -6.2 7.0 Q 0 6.2 6.2 7.0',
-    accentStroke: 'M -6.0 -5.8 Q -4.6 -4.6 -5.2 -3.0',
-    accentTone: 'gold',
-    circles: [{ cx: 5.9, cy: -1.3, r: 1.55, tone: 'gold' }],
-  },
-
-  dock: {
-    // 青石古渡垂柳码头：石阶渡头 + 栓舟桩 + 垂柳拂岸 + 水波
-    stroke:
-      'M -8.8 3.2 L 3.6 3.2 L 3.6 5.4 L -8.8 5.4 ' +
-      'M -1.0 3.2 L -1.0 5.4 M 1.4 3.2 L 1.4 0.8 ' +
-      'M -7.8 3.2 Q -7.2 -3.8 -2.8 -6.6 ' +
-      'M -4.8 -5.4 Q -2.2 -3.2 -2.6 0.4 M -2.8 -6.6 Q 0.4 -4.2 0.2 -0.6 ' +
-      'M -4.5 7.2 Q 1.5 6.0 8.2 7.2',
-    accentStroke: 'M 2.6 5.2 Q 5.6 4.4 8.6 5.2',
-    accentTone: 'jade',
-    circles: [{ cx: 1.4, cy: 0.4, r: 1.4, tone: 'gold' }],
-  },
-
-  peak_stage: {
-    // 临崖观月石台 / 演武坪：峭壁台基 + 悬崖石栏 + 云气 + 冰轮明月
-    stroke:
-      'M -8.6 6.2 L -4.6 -2.4 L 4.6 -2.4 L 8.6 6.2 ' +
-      'M -6.2 -2.4 L 6.2 -2.4 ' +
-      'M -5.4 -2.4 L -5.4 -4.2 M 0 -2.4 L 0 -4.2 M 5.4 -2.4 L 5.4 -4.2 M -5.4 -4.2 L 5.4 -4.2 ' +
-      'M -4.0 1.4 Q -1.2 4.0 2.0 1.8',
-    accentStroke: 'M -7.6 5.2 Q -2.5 3.6 2.5 5.4 Q 6.2 6.4 8.6 4.8',
-    accentTone: 'jade',
-    circles: [{ cx: 0, cy: -7.1, r: 1.85, tone: 'gold' }],
-  },
-
-  plank_road: {
-    // 跨礁古栈道 / 飞虹索桥：双岸岩墩 + 飞虹悬索 + 栈道木板
-    stroke:
-      'M -9.2 6.4 L -6.8 -3.6 L -5.2 -3.6 L -4.4 6.4 ' +
-      'M 4.4 6.4 L 5.2 -3.6 L 6.8 -3.6 L 9.2 6.4 ' +
-      'M -6.0 -2.4 Q 0 2.2 6.0 -2.4 ' +
-      'M -5.4 0.8 Q 0 4.4 5.4 0.8 ' +
-      'M -3.0 -0.8 L -3.0 2.0 M 0 0.1 L 0 2.8 M 3.0 -0.8 L 3.0 2.0',
-    accentStroke: 'M -5.2 2.4 Q 0 5.4 5.2 2.4',
-    accentTone: 'gold',
-    circles: [
-      { cx: -6.0, cy: -4.8, r: 1.15, tone: 'gold' },
-      { cx: 6.0, cy: -4.8, r: 1.15, tone: 'gold' },
-    ],
-  },
-
-  pass_fort: {
-    // 塞外烽燧雄关城楼：垛口关墙 + 拱门 + 烽燧高墩 + 狼烟
-    stroke:
-      'M -8.8 6.2 L -8.8 0.2 L -6.8 0.2 L -6.8 1.6 L -4.8 1.6 L -4.8 0.2 L -2.6 0.2 L -2.6 1.6 L -0.4 1.6 L -0.4 0.2 L 1.6 0.2 L 1.6 6.2 Z ' +
-      'M -5.4 6.2 L -5.4 3.4 Q -3.6 1.8 -1.8 3.4 L -1.8 6.2 ' +
-      'M 2.4 6.2 L 3.4 -3.4 L 7.4 -3.4 L 8.4 6.2 Z ' +
-      'M 2.8 -3.4 L 8.0 -3.4',
-    accentStroke: 'M 5.4 -4.2 Q 7.4 -6.0 5.6 -7.6 Q 4.2 -8.6 6.4 -9.2',
-    accentTone: 'crimson',
-    circles: [{ cx: 5.4, cy: -4.4, r: 1.25, tone: 'gold' }],
-  },
-
-  oasis: {
-    // 沙海月牙泉驼驿：双叠沙丘 + 弯月清泉 + 孤树绿影
-    stroke:
-      'M -9.2 1.4 Q -4.2 -4.8 0.8 -0.6 Q 5.0 -4.0 9.2 1.4 ' +
-      'M -6.4 4.8 Q -1.2 7.6 5.6 5.2 Q 1.0 5.6 -2.6 3.6 Q -5.0 2.4 -6.4 4.8 ' +
-      'M 3.6 3.6 Q 4.4 -1.2 6.0 -4.8 ' +
-      'M 6.0 -4.8 Q 3.4 -5.4 2.4 -3.6 M 6.0 -4.8 Q 8.2 -5.2 8.8 -3.2',
-    accentFill: 'M -5.4 4.7 Q -1.0 7.0 4.6 5.2 Q 0.4 5.4 -2.8 3.8 Z',
-    accentTone: 'jade',
-    circles: [{ cx: -4.4, cy: -5.6, r: 1.5, tone: 'gold' }],
-  },
-
-  // ---------------- 仙宗洞府系（6式） ----------------
-  sect_gate: {
-    // 云巅三门牌楼仙山门：主副三门仙坊 + 飞翘重檐 + 石阶 + 云霭
-    stroke:
-      'M -7.2 6.0 L -7.2 -1.2 M -2.6 6.0 L -2.6 -5.2 M 2.6 6.0 L 2.6 -5.2 M 7.2 6.0 L 7.2 -1.2 ' +
-      'M -9.0 -0.8 Q -5.0 -3.2 -2.6 -1.6 M 2.6 -1.6 Q 5.0 -3.2 9.0 -0.8 ' +
-      'M -5.4 -4.8 Q 0 -8.8 5.4 -4.8 M -2.6 -2.6 L 2.6 -2.6 ' +
-      'M -3.4 6.8 L 3.4 6.8',
-    accentFill: 'M -1.8 -4.4 L 1.8 -4.4 L 1.8 -2.8 L -1.8 -2.8 Z',
-    accentStroke: 'M -8.6 6.4 Q -5.0 5.0 -2.4 6.2 M 2.4 6.2 Q 5.0 5.0 8.6 6.4',
-    accentTone: 'gold',
-  },
-
-  cave_abode: {
-    // 清修聚灵石室洞府：嶙峋岩廓 + 洞府拱门 + 聚灵仙光
-    stroke:
-      'M -8.6 6.2 Q -8.2 -1.8 -4.4 -5.6 Q 0 -8.4 4.6 -5.4 Q 8.4 -1.6 8.6 6.2 Z ' +
-      'M -3.6 6.2 L -3.6 1.4 Q -3.6 -2.2 0 -2.2 Q 3.6 -2.2 3.6 1.4 L 3.6 6.2 ' +
-      'M -5.4 -3.2 Q -2.8 -5.0 -1.2 -4.2 M 2.4 -4.2 Q 4.8 -4.6 6.2 -2.4',
-    accentStroke: 'M -2.2 3.2 Q 0 1.4 2.2 3.2',
-    accentTone: 'jade',
-    circles: [{ cx: 0, cy: 1.4, r: 1.7, tone: 'jade' }],
-  },
-
-  scripture_pavilion: {
-    // 重阁藏经剑楼：三层重檐宝阁 + 宝刹剑尖
-    stroke:
-      'M -6.8 6.4 L 6.8 6.4 M -5.4 6.4 L -5.4 2.6 L 5.4 2.6 L 5.4 6.4 ' +
-      'M -7.6 2.6 Q 0 0.2 7.6 2.6 ' +
-      'M -4.2 1.8 L -4.2 -1.4 L 4.2 -1.4 L 4.2 1.8 ' +
-      'M -6.4 -1.4 Q 0 -3.8 6.4 -1.4 ' +
-      'M -3.0 -2.2 L -3.0 -4.8 L 3.0 -4.8 L 3.0 -2.2 ' +
-      'M -5.2 -4.8 Q 0 -7.6 5.2 -4.8 ' +
-      'M 0 -9.2 L 0 -6.4',
-    accentStroke: 'M -1.6 6.4 L -1.6 3.8 L 1.6 3.8 L 1.6 6.4',
-    accentTone: 'gold',
-    circles: [{ cx: 0, cy: -8.6, r: 1.0, tone: 'gold' }],
-  },
-
-  herb_hut: {
-    // 竹篱茅舍药庐与轻烟：人字茅庐 + 竹篱笆 + 药炉袅袅青烟
-    stroke:
-      'M -8.2 0.8 Q -3.8 -1.2 0 -6.0 Q 3.8 -1.2 8.2 0.8 ' +
-      'M -5.2 0.4 L -5.2 6.0 L 5.2 6.0 L 5.2 0.4 ' +
-      'M -1.4 6.0 L -1.4 2.8 L 1.4 2.8 L 1.4 6.0 ' +
-      'M -8.8 3.2 L -5.2 3.2 M -7.4 1.8 L -7.4 6.0 M -8.8 5.2 L -5.2 5.2',
-    accentStroke: 'M 3.6 -3.2 Q 6.0 -5.2 4.2 -7.2 Q 3.0 -8.4 5.0 -9.0',
-    accentTone: 'jade',
-    circles: [{ cx: 0, cy: -2.2, r: 1.1, tone: 'gold' }],
-  },
-
-  transit_array: {
-    // 旋转双环九野星枢阵盘：同心星轨 + 四正四隅阵纹 + 金枢星核
-    stroke:
-      'M 0 -8.2 L 8.2 0 L 0 8.2 L -8.2 0 Z ' +
-      'M -5.6 -5.6 L 5.6 -5.6 L 5.6 5.6 L -5.6 5.6 Z ' +
-      'M 0 -8.8 L 0 -4.0 M 0 4.0 L 0 8.8 M -8.8 0 L -4.0 0 M 4.0 0 L 8.8 0',
-    accentStroke: 'M -4.0 -4.0 L 4.0 4.0 M 4.0 -4.0 L -4.0 4.0',
-    accentTone: 'gold',
-    circles: [
-      { cx: 0, cy: 0, r: 6.4, tone: 'gold', strokeOnly: true },
-      { cx: 0, cy: 0, r: 2.0, tone: 'gold' },
-    ],
-  },
-
-  portal_stele: {
-    // 出境云海指路界碑：莲座石碑 + 碑首铭槽 + 缠绕流云 + 指路星芒
-    stroke:
-      'M -5.8 6.4 L 5.8 6.4 M -4.4 6.4 L -4.4 4.6 L 4.4 4.6 L 4.4 6.4 ' +
-      'M -3.0 4.6 L -3.0 -4.4 Q 0 -6.4 3.0 -4.4 L 3.0 4.6 ' +
-      'M 0 -3.2 L 0 3.2 ' +
-      'M -8.0 3.8 Q -5.6 2.2 -3.2 3.8 M 3.2 3.2 Q 5.8 1.6 8.2 3.4',
-    accentStroke: 'M -1.6 -1.6 L 1.6 -1.6 M -1.4 0.8 L 1.4 0.8',
-    accentTone: 'jade',
-    circles: [{ cx: 0, cy: -7.8, r: 1.35, tone: 'gold' }],
-  },
-
-  // ---------------- 秘境奇观禁地系（6式） ----------------
-  giant_tree: {
-    // 虬根参天太古建木巨冠：盘虬古根 + 参天巨干 + 层叠云冠 + 灵露点睛
-    stroke:
-      'M -6.8 6.8 Q -2.2 5.4 -1.6 1.6 L -1.6 -1.8 ' +
-      'M 6.8 6.8 Q 2.2 5.4 1.6 1.6 L 1.6 -1.8 ' +
-      'M -2.2 6.8 Q 0 4.8 2.2 6.8 ' +
-      'M -6.6 -1.4 Q -8.8 -4.4 -4.8 -6.2 Q -2.6 -9.0 0 -8.4 Q 2.8 -9.0 4.8 -6.2 Q 8.8 -4.4 6.6 -1.4 Q 3.6 -0.2 0 -1.0 Q -3.6 -0.2 -6.6 -1.4 Z',
-    accentFill: 'M -4.2 -3.2 Q 0 -6.8 4.2 -3.2 Q 0 -2.0 -4.2 -3.2 Z',
-    accentTone: 'jade',
-    circles: [
-      { cx: -4.2, cy: -4.2, r: 1.0, tone: 'gold' },
-      { cx: 4.0, cy: -4.4, r: 1.0, tone: 'gold' },
-    ],
-  },
-
-  vortex: {
-    // 归墟三重螺旋深海海眼：三重漩涡水臂 + 深渊眼核
-    stroke:
-      'M 0 0 Q 2.4 -1.2 3.8 0.4 Q 5.6 2.6 2.2 5.2 Q -2.8 7.2 -7.4 3.4 ' +
-      'M 0 0 Q -2.6 1.2 -4.0 -0.6 Q -5.8 -3.0 -2.0 -5.4 Q 3.2 -7.2 7.6 -3.2 ' +
-      'M 0 0 Q -0.6 -2.8 2.0 -4.0 Q 5.6 -5.0 7.8 0.8',
-    accentStroke: 'M -6.4 5.4 Q 0 8.2 6.8 4.6 M -6.8 -4.6 Q 0 -8.2 6.4 -5.4',
-    accentTone: 'jade',
-    circles: [{ cx: 0, cy: 0, r: 1.85, tone: 'crimson' }],
-  },
-
-  sword_tomb: {
-    // 碎金渊斜插古剑群冢：裂石剑丘 + 居中镇墓巨剑 + 两侧残剑斜插
-    stroke:
-      'M -8.4 6.4 Q 0 3.8 8.4 6.4 ' +
-      'M 0 -8.4 L 0 5.2 M -3.2 -4.4 L 3.2 -4.4 M 0 -8.4 L -1.2 -6.4 M 0 -8.4 L 1.2 -6.4 ' +
-      'M -5.8 -4.6 L -3.6 5.2 M -7.2 -2.0 L -3.8 -2.8 ' +
-      'M 6.0 -4.2 L 3.8 5.2 M 3.8 -2.4 L 7.2 -1.6',
-    accentStroke: 'M -1.4 -6.8 L 0 -8.6 L 1.4 -6.8',
-    accentTone: 'crimson',
-    circles: [{ cx: 0, cy: -4.4, r: 1.2, tone: 'gold' }],
-  },
-
-  spirit_well: {
-    // 太素寒泉 / 封星冰池 / 倒悬轮回井：透视石井灵池 + 水莲波纹 + 悬浮星冠
-    stroke:
-      'M -7.8 2.2 Q -7.8 -1.8 0 -1.8 Q 7.8 -1.8 7.8 2.2 Q 7.8 6.2 0 6.2 Q -7.8 6.2 -7.8 2.2 Z ' +
-      'M -5.4 2.4 Q -5.4 0.2 0 0.2 Q 5.4 0.2 5.4 2.4 Q 5.4 4.6 0 4.6 Q -5.4 4.6 -5.4 2.4 Z ' +
-      'M -4.2 -4.4 Q 0 -8.6 4.2 -4.4 M 0 -8.6 L 0 -3.2',
-    accentFill: 'M -2.6 2.4 Q 0 0.8 2.6 2.4 Q 0 4.0 -2.6 2.4 Z',
-    accentTone: 'jade',
-    circles: [{ cx: 0, cy: -5.6, r: 1.35, tone: 'gold' }],
-  },
-
-  volcano_forge: {
-    // 铸日熔岩火口铸炉：峭拔火山口 + 熔岩裂脉 + 腾跃火星烟气
-    stroke:
-      'M -8.8 6.4 L -3.6 -2.6 L -1.4 -1.6 L 1.4 -1.6 L 3.6 -2.6 L 8.8 6.4 Z ' +
-      'M -5.2 2.4 L -1.8 0.4 L 0 2.6 L 2.2 0.2 L 5.4 2.6 ' +
-      'M -1.8 -3.6 Q -3.4 -6.0 -1.4 -8.2 M 1.8 -3.6 Q 3.6 -5.8 1.6 -8.0',
-    accentFill: 'M -3.2 -2.4 L 0 -0.2 L 3.2 -2.4 L 1.4 -1.6 L -1.4 -1.6 Z',
-    accentTone: 'crimson',
-    circles: [
-      { cx: 0, cy: -5.2, r: 1.5, tone: 'crimson' },
-      { cx: 0, cy: -8.0, r: 1.0, tone: 'gold' },
-    ],
-  },
-
-  crystal_palace: {
-    // 海底珊瑚水晶龙阙 / 钟乳晶窟：棱面晶簇双阙 + 穹顶龙宫 + 珊瑚枝
-    stroke:
-      'M -8.0 6.2 L 8.0 6.2 ' +
-      'M -6.6 6.2 L -5.4 -2.8 L -3.6 0.4 L -3.6 6.2 ' +
-      'M 6.6 6.2 L 5.4 -2.8 L 3.6 0.4 L 3.6 6.2 ' +
-      'M -3.6 1.2 Q 0 -7.6 3.6 1.2 ' +
-      'M 0 -7.8 L 0 6.2 ' +
-      'M -8.6 3.4 L -6.4 4.8 M 8.6 3.4 L 6.4 4.8',
-    accentFill: 'M 0 -5.6 L 2.2 0.8 L 0 2.8 L -2.2 0.8 Z',
-    accentTone: 'jade',
-    circles: [{ cx: 0, cy: -7.8, r: 1.25, tone: 'gold' }],
-  },
-};
-
-// ============================================================================
-// 2. Lazy Path2D Cache + Pure Canvas Fallback (Zero Top-Level Browser Globals)
-// ============================================================================
-
-const path2dCache = new Map<LandmarkGlyphId, CachedGlyphPaths>();
-
-function getLazyCachedPaths(id: LandmarkGlyphId): CachedGlyphPaths | null {
-  if (typeof Path2D === 'undefined') return null;
-  const existing = path2dCache.get(id);
-  if (existing) return existing;
-  const recipe = GLYPH_RECIPES[id];
-  const created: CachedGlyphPaths = {
-    stroke: new Path2D(recipe.stroke),
-    accentFill: recipe.accentFill ? new Path2D(recipe.accentFill) : undefined,
-    accentStroke: recipe.accentStroke ? new Path2D(recipe.accentStroke) : undefined,
-  };
-  path2dCache.set(id, created);
-  return created;
-}
-
-/**
- * Fallback SVG path executor (supports absolute M/L/Q/C/Z) so drawing works
- * seamlessly even in Node/SSR canvas shims that do not implement Path2D.
- */
-function traceMiniSvgPath(ctx: CanvasRenderingContext2D, d: string): void {
-  const tokens = d.match(/[MLQCZ]|-?\d+(?:\.\d+)?/g);
-  if (!tokens) return;
-  ctx.beginPath();
-  let i = 0;
-  let cmd = '';
-  while (i < tokens.length) {
-    const tk = tokens[i];
-    if (tk === 'M' || tk === 'L' || tk === 'Q' || tk === 'C' || tk === 'Z') {
-      cmd = tk;
-      i++;
-      if (cmd === 'Z') {
-        ctx.closePath();
-      }
-      continue;
-    }
-    if (cmd === 'M') {
-      ctx.moveTo(Number(tokens[i]), Number(tokens[i + 1]));
-      i += 2;
-      cmd = 'L';
-    } else if (cmd === 'L') {
-      ctx.lineTo(Number(tokens[i]), Number(tokens[i + 1]));
-      i += 2;
-    } else if (cmd === 'Q') {
-      ctx.quadraticCurveTo(
-        Number(tokens[i]),
-        Number(tokens[i + 1]),
-        Number(tokens[i + 2]),
-        Number(tokens[i + 3]),
-      );
-      i += 4;
-    } else if (cmd === 'C') {
-      ctx.bezierCurveTo(
-        Number(tokens[i]),
-        Number(tokens[i + 1]),
-        Number(tokens[i + 2]),
-        Number(tokens[i + 3]),
-        Number(tokens[i + 4]),
-        Number(tokens[i + 5]),
-      );
-      i += 6;
-    } else {
-      i++;
-    }
-  }
-}
-
-function resolveAccentColor(tone: AccentTone | undefined, palette: MapPalette): string {
-  if (tone === 'crimson') return palette.iconCrimson;
-  if (tone === 'jade') return palette.iconJade;
-  if (tone === 'rose') return palette.iconRose;
-  return palette.iconGold;
-}
-
-// ============================================================================
-// 3. Semantic Glyph Matcher & Renderer
+// 1. Semantic Glyph Matcher (100% SSR / Node Safe)
 // ============================================================================
 
 export function matchLandmarkGlyph(name: string, category?: string, desc?: string): LandmarkGlyphId {
@@ -528,7 +123,7 @@ export function matchLandmarkGlyph(name: string, category?: string, desc?: strin
     return 'peak_stage';
   }
   if (/仙宫|剑庐|仙门|山门|宗门|外院|祠|宗|教/.test(title)) return 'sect_gate';
-  if (/内霜台|都堂|垂曜殿|刀城|剑阁|灯塔|高台|殿|阁|塔|府|衙|台/.test(title)) return 'tower';
+  if (/内霜台|都堂|垂曜殿|刀城|剑阁|灯塔|高台|水榭|殿|阁|塔|府|衙|台/.test(title)) return 'tower';
   if (/古渡|渡口|码头|不冻港|海驿|融雪驿|港|渡|驿/.test(title)) return 'dock';
   if (/乌篷|扁舟|小舟|画舫|漕渠|天河|忘川|暗河|裂海|江|河|湖|舟|船|渠|湾/.test(title)) return 'boat';
 
@@ -555,6 +150,736 @@ export function matchLandmarkGlyph(name: string, category?: string, desc?: strin
   return 'peak_stage';
 }
 
+// ============================================================================
+// 2. V4 Grounded 24-Style Miniature Architectural & Wonder Vignettes
+//    (Zero coin-medallion disc! Seated directly on silk/lacquer landscape)
+// ============================================================================
+
+interface MiniatureColors {
+  ink: string;
+  roof: string;
+  wall: string;
+  rock: string;
+  water: string;
+  accent: string;
+  gold: string;
+  jade: string;
+  isDark: boolean;
+}
+
+function drawSweptRoof(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  baseY: number,
+  halfW: number,
+  height: number,
+  fill: string,
+  stroke: string,
+): void {
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = stroke;
+  ctx.beginPath();
+  ctx.moveTo(cx - halfW, baseY);
+  ctx.quadraticCurveTo(cx, baseY - height, cx + halfW, baseY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}
+
+function drawMiniatureVignette(ctx: CanvasRenderingContext2D, glyph: LandmarkGlyphId, c: MiniatureColors): void {
+  ctx.lineWidth = 0.92;
+  ctx.strokeStyle = c.ink;
+
+  switch (glyph) {
+    // ---------------- 城郭市井系（6式） ----------------
+    case 'palace': {
+      // 重檐歇山飞翘皇阙：须弥台基 + 朱漆上殿 + 双层飞檐深色屋顶 + 鎏金宝顶
+      ctx.fillStyle = c.wall;
+      ctx.fillRect(-9.2, -0.4, 18.4, 5.2);
+      ctx.strokeRect(-9.2, -0.4, 18.4, 5.2);
+      ctx.fillStyle = c.accent;
+      ctx.fillRect(-6.0, -5.6, 12.0, 5.2);
+      ctx.strokeRect(-6.0, -5.6, 12.0, 5.2);
+      drawSweptRoof(ctx, 0, -5.0, 11.6, 5.8, c.roof, c.ink);
+      drawSweptRoof(ctx, 0, -9.8, 8.2, 5.4, c.roof, c.ink);
+      ctx.fillStyle = c.gold;
+      ctx.beginPath();
+      ctx.arc(0, -13.6, 1.15, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+
+    case 'watergate': {
+      // 双墩飞檐水门与千斤铁闸：左右石墩 + 拱券水门 + 铁栅 + 飞檐箭楼 + 水波
+      ctx.fillStyle = c.wall;
+      ctx.beginPath();
+      ctx.moveTo(-8.8, 5.0);
+      ctx.lineTo(-7.2, -3.4);
+      ctx.lineTo(7.2, -3.4);
+      ctx.lineTo(8.8, 5.0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = c.isDark ? '#141d22' : '#586f72';
+      ctx.beginPath();
+      ctx.moveTo(-3.6, 5.0);
+      ctx.lineTo(-3.6, 1.4);
+      ctx.quadraticCurveTo(0, -2.0, 3.6, 1.4);
+      ctx.lineTo(3.6, 5.0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Iron portcullis bars
+      ctx.strokeStyle = c.gold;
+      ctx.lineWidth = 0.75;
+      ctx.beginPath();
+      ctx.moveTo(-1.4, 0.2);
+      ctx.lineTo(-1.4, 4.8);
+      ctx.moveTo(1.4, 0.2);
+      ctx.lineTo(1.4, 4.8);
+      ctx.moveTo(-3.4, 2.2);
+      ctx.lineTo(3.4, 2.2);
+      ctx.stroke();
+      ctx.lineWidth = 0.92;
+      drawSweptRoof(ctx, 0, -3.4, 10.6, 6.0, c.roof, c.ink);
+      ctx.strokeStyle = c.water;
+      ctx.lineWidth = 0.95;
+      ctx.beginPath();
+      ctx.moveTo(-6.2, 6.2);
+      ctx.quadraticCurveTo(0, 5.2, 6.2, 6.2);
+      ctx.stroke();
+      return;
+    }
+
+    case 'market': {
+      // 错落街坊瓦市与悬灯牌楼：高低双屋实体墙 + 坡顶深檐 + 鎏金牌匾 + 朱红灯笼
+      ctx.fillStyle = c.wall;
+      ctx.fillRect(-9.6, -2.8, 10.0, 7.6);
+      ctx.strokeRect(-9.6, -2.8, 10.0, 7.6);
+      ctx.fillRect(0.4, -6.4, 9.2, 11.2);
+      ctx.strokeRect(0.4, -6.4, 9.2, 11.2);
+      drawSweptRoof(ctx, -4.6, -2.8, 7.0, 5.2, c.roof, c.ink);
+      drawSweptRoof(ctx, 5.0, -6.4, 6.6, 5.6, c.roof, c.ink);
+      ctx.fillStyle = c.gold;
+      ctx.fillRect(-6.8, -0.8, 4.2, 1.8);
+      ctx.fillStyle = c.accent;
+      ctx.beginPath();
+      ctx.arc(9.8, -2.4, 1.65, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+
+    case 'tower': {
+      // 束腰高台楼阁 / 听月水榭：石台基 + 束腰双层楼身 + 重檐翘角 + 宝刹
+      ctx.fillStyle = c.wall;
+      ctx.beginPath();
+      ctx.moveTo(-8.2, 5.2);
+      ctx.lineTo(-6.4, 1.4);
+      ctx.lineTo(6.4, 1.4);
+      ctx.lineTo(8.2, 5.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillRect(-5.0, -3.4, 10.0, 4.8);
+      ctx.strokeRect(-5.0, -3.4, 10.0, 4.8);
+      drawSweptRoof(ctx, 0, 1.4, 8.2, 3.6, c.roof, c.ink);
+      ctx.fillStyle = c.accent;
+      ctx.fillRect(-3.6, -7.2, 7.2, 3.8);
+      ctx.strokeRect(-3.6, -7.2, 7.2, 3.8);
+      drawSweptRoof(ctx, 0, -7.2, 7.4, 5.2, c.roof, c.ink);
+      ctx.beginPath();
+      ctx.moveTo(0, -13.2);
+      ctx.lineTo(0, -9.8);
+      ctx.stroke();
+      return;
+    }
+
+    case 'bridge': {
+      // 踏实飞拱石桥 + 望柱栏杆 + 桥下水纹
+      ctx.fillStyle = c.wall;
+      ctx.beginPath();
+      ctx.moveTo(-10.2, 4.4);
+      ctx.quadraticCurveTo(0, -5.2, 10.2, 4.4);
+      ctx.lineTo(8.2, 5.2);
+      ctx.quadraticCurveTo(0, -1.6, -8.2, 5.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-6.6, 1.2);
+      ctx.lineTo(-6.6, -0.8);
+      ctx.moveTo(-3.0, -1.0);
+      ctx.lineTo(-3.0, -2.8);
+      ctx.moveTo(3.0, -1.0);
+      ctx.lineTo(3.0, -2.8);
+      ctx.moveTo(6.6, 1.2);
+      ctx.lineTo(6.6, -0.8);
+      ctx.stroke();
+      ctx.strokeStyle = c.water;
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.moveTo(-7.6, 6.2);
+      ctx.quadraticCurveTo(-3.2, 5.2, 0, 6.2);
+      ctx.quadraticCurveTo(3.2, 7.2, 7.6, 6.0);
+      ctx.stroke();
+      ctx.fillStyle = c.gold;
+      ctx.beginPath();
+      ctx.arc(0, -3.4, 1.25, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+
+    case 'tavern': {
+      // 临水茶肆酒楼 + 斜挑朱红酒旗
+      ctx.fillStyle = c.wall;
+      ctx.fillRect(-7.6, -1.0, 11.4, 5.8);
+      ctx.strokeRect(-7.6, -1.0, 11.4, 5.8);
+      drawSweptRoof(ctx, -1.9, -1.0, 7.6, 4.0, c.roof, c.ink);
+      ctx.fillStyle = c.wall;
+      ctx.fillRect(-5.8, -5.6, 7.8, 4.2);
+      ctx.strokeRect(-5.8, -5.6, 7.8, 4.2);
+      drawSweptRoof(ctx, -1.9, -5.6, 6.4, 4.4, c.roof, c.ink);
+      // Diagonal wine pennant pole & crimson flag
+      ctx.beginPath();
+      ctx.moveTo(3.4, -3.2);
+      ctx.lineTo(9.4, -7.2);
+      ctx.stroke();
+      ctx.fillStyle = c.accent;
+      ctx.beginPath();
+      ctx.moveTo(6.4, -5.2);
+      ctx.lineTo(9.2, -6.6);
+      ctx.lineTo(8.8, -1.4);
+      ctx.lineTo(6.2, -2.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      return;
+    }
+
+    // ---------------- 山水行旅系（6式） ----------------
+    case 'boat': {
+      // 翘首竹篾乌篷舟、船头豆灯与水波
+      ctx.fillStyle = c.roof;
+      ctx.beginPath();
+      ctx.moveTo(-4.8, 1.8);
+      ctx.quadraticCurveTo(0, -5.2, 4.8, 1.8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = c.wall;
+      ctx.beginPath();
+      ctx.moveTo(-10.2, 1.2);
+      ctx.quadraticCurveTo(-1.8, 6.2, 9.6, 0.2);
+      ctx.quadraticCurveTo(1.8, 2.6, -10.2, 1.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = c.gold;
+      ctx.beginPath();
+      ctx.arc(6.8, -1.4, 1.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = c.water;
+      ctx.lineWidth = 0.95;
+      ctx.beginPath();
+      ctx.moveTo(-7.2, 6.2);
+      ctx.quadraticCurveTo(0, 5.2, 7.2, 6.2);
+      ctx.stroke();
+      return;
+    }
+
+    case 'dock': {
+      // 青石古渡码头 + 垂柳 + 泊灯桩
+      ctx.fillStyle = c.wall;
+      ctx.fillRect(-9.2, 1.8, 12.6, 3.2);
+      ctx.strokeRect(-9.2, 1.8, 12.6, 3.2);
+      ctx.beginPath();
+      ctx.moveTo(1.6, 1.8);
+      ctx.lineTo(1.6, -1.8);
+      ctx.stroke();
+      ctx.fillStyle = c.gold;
+      ctx.beginPath();
+      ctx.arc(1.6, -2.4, 1.35, 0, Math.PI * 2);
+      ctx.fill();
+      // Drooping willow
+      ctx.strokeStyle = c.ink;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-7.4, 1.8);
+      ctx.quadraticCurveTo(-6.8, -5.4, -2.2, -8.2);
+      ctx.stroke();
+      ctx.strokeStyle = c.jade;
+      ctx.lineWidth = 0.95;
+      ctx.beginPath();
+      ctx.moveTo(-4.8, -6.6);
+      ctx.quadraticCurveTo(-2.4, -4.2, -2.8, -0.4);
+      ctx.moveTo(-2.2, -8.2);
+      ctx.quadraticCurveTo(0.8, -5.2, 0.4, -1.2);
+      ctx.stroke();
+      ctx.strokeStyle = c.water;
+      ctx.beginPath();
+      ctx.moveTo(-4.4, 6.2);
+      ctx.quadraticCurveTo(2.4, 5.2, 8.8, 6.2);
+      ctx.stroke();
+      return;
+    }
+
+    case 'peak_stage': {
+      // 临崖峭壁观月石台 / 孤峰双崖
+      ctx.fillStyle = c.rock;
+      ctx.beginPath();
+      ctx.moveTo(-10.2, 5.2);
+      ctx.lineTo(-5.2, -5.2);
+      ctx.lineTo(5.2, -5.2);
+      ctx.lineTo(10.2, 5.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Stone terrace balustrade
+      ctx.beginPath();
+      ctx.moveTo(-6.2, -5.2);
+      ctx.lineTo(6.2, -5.2);
+      ctx.moveTo(-4.6, -5.2);
+      ctx.lineTo(-4.6, -7.2);
+      ctx.moveTo(0, -5.2);
+      ctx.lineTo(0, -7.2);
+      ctx.moveTo(4.6, -5.2);
+      ctx.lineTo(4.6, -7.2);
+      ctx.moveTo(-4.6, -7.2);
+      ctx.lineTo(4.6, -7.2);
+      ctx.stroke();
+      ctx.fillStyle = c.gold;
+      ctx.beginPath();
+      ctx.arc(0, -11.0, 2.0, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+
+    case 'plank_road': {
+      // 双崖飞瀑 / 跨涧悬索古栈道（匹配 V4 双崖飞瀑神韵）
+      ctx.fillStyle = c.rock;
+      ctx.beginPath();
+      ctx.moveTo(-10.4, 5.0);
+      ctx.lineTo(-6.0, -9.8);
+      ctx.lineTo(-2.2, 5.0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(2.2, 5.0);
+      ctx.lineTo(6.2, -10.6);
+      ctx.lineTo(10.4, 5.0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Suspended bridge cables & planks
+      ctx.strokeStyle = c.gold;
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(-5.6, -3.2);
+      ctx.quadraticCurveTo(0, 0.8, 5.8, -3.2);
+      ctx.moveTo(-4.8, -0.4);
+      ctx.quadraticCurveTo(0, 2.6, 5.0, -0.4);
+      ctx.stroke();
+      // Waterfall thread in gorge
+      ctx.strokeStyle = c.water;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(0, -5.2);
+      ctx.lineTo(0, 5.0);
+      ctx.stroke();
+      return;
+    }
+
+    case 'pass_fort': {
+      // 塞外烽燧雄关城墙 + 垛口 + 高墩狼烟
+      ctx.fillStyle = c.wall;
+      ctx.beginPath();
+      ctx.moveTo(-9.2, 5.0);
+      ctx.lineTo(-9.2, -1.2);
+      ctx.lineTo(-6.8, -1.2);
+      ctx.lineTo(-6.8, 0.4);
+      ctx.lineTo(-4.4, 0.4);
+      ctx.lineTo(-4.4, -1.2);
+      ctx.lineTo(-2.0, -1.2);
+      ctx.lineTo(-2.0, 0.4);
+      ctx.lineTo(0.4, 0.4);
+      ctx.lineTo(0.4, -1.2);
+      ctx.lineTo(2.4, -1.2);
+      ctx.lineTo(2.4, 5.0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Arch gate
+      ctx.fillStyle = c.roof;
+      ctx.beginPath();
+      ctx.moveTo(-5.2, 5.0);
+      ctx.lineTo(-5.2, 2.2);
+      ctx.quadraticCurveTo(-3.4, 0.8, -1.6, 2.2);
+      ctx.lineTo(-1.6, 5.0);
+      ctx.closePath();
+      ctx.fill();
+      // Beacon watchtower
+      ctx.fillStyle = c.wall;
+      ctx.beginPath();
+      ctx.moveTo(2.8, 5.0);
+      ctx.lineTo(3.8, -5.8);
+      ctx.lineTo(7.8, -5.8);
+      ctx.lineTo(8.8, 5.0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Rising smoke curl
+      ctx.strokeStyle = c.accent;
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.moveTo(5.8, -6.6);
+      ctx.quadraticCurveTo(7.8, -8.8, 5.8, -10.8);
+      ctx.quadraticCurveTo(4.6, -12.0, 6.8, -12.8);
+      ctx.stroke();
+      return;
+    }
+
+    case 'oasis': {
+      // 沙海双丘 + 月牙清泉 + 孤树
+      ctx.fillStyle = c.rock;
+      ctx.beginPath();
+      ctx.moveTo(-10.2, 3.2);
+      ctx.quadraticCurveTo(-4.6, -4.4, 0.6, 0.4);
+      ctx.quadraticCurveTo(5.2, -3.4, 10.2, 3.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = c.jade;
+      ctx.beginPath();
+      ctx.moveTo(-5.8, 4.4);
+      ctx.quadraticCurveTo(-0.8, 6.8, 5.2, 4.8);
+      ctx.quadraticCurveTo(0.8, 5.0, -2.4, 3.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = c.ink;
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.moveTo(3.8, 3.4);
+      ctx.quadraticCurveTo(4.6, -2.0, 6.2, -6.2);
+      ctx.moveTo(6.2, -6.2);
+      ctx.quadraticCurveTo(3.6, -6.8, 2.4, -4.8);
+      ctx.moveTo(6.2, -6.2);
+      ctx.quadraticCurveTo(8.4, -6.6, 9.2, -4.4);
+      ctx.stroke();
+      return;
+    }
+
+    // ---------------- 仙宗洞府系（6式） ----------------
+    case 'sect_gate': {
+      // 三门牌楼仙山门：四柱 + 主副重檐 + 朱金匾额
+      ctx.strokeStyle = c.ink;
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.moveTo(-7.6, 5.0);
+      ctx.lineTo(-7.6, -2.4);
+      ctx.moveTo(-2.8, 5.0);
+      ctx.lineTo(-2.8, -6.8);
+      ctx.moveTo(2.8, 5.0);
+      ctx.lineTo(2.8, -6.8);
+      ctx.moveTo(7.6, 5.0);
+      ctx.lineTo(7.6, -2.4);
+      ctx.stroke();
+      ctx.lineWidth = 0.9;
+      drawSweptRoof(ctx, -5.6, -2.0, 4.2, 3.0, c.roof, c.ink);
+      drawSweptRoof(ctx, 5.6, -2.0, 4.2, 3.0, c.roof, c.ink);
+      drawSweptRoof(ctx, 0, -6.4, 6.6, 4.8, c.roof, c.ink);
+      ctx.fillStyle = c.gold;
+      ctx.fillRect(-2.2, -5.6, 4.4, 2.0);
+      ctx.strokeRect(-2.2, -5.6, 4.4, 2.0);
+      return;
+    }
+
+    case 'cave_abode': {
+      // 嶙峋石室洞府 + 拱门 + 聚灵玉光
+      ctx.fillStyle = c.rock;
+      ctx.beginPath();
+      ctx.moveTo(-9.4, 5.0);
+      ctx.quadraticCurveTo(-8.8, -3.4, -4.4, -7.2);
+      ctx.quadraticCurveTo(0, -10.2, 4.6, -7.0);
+      ctx.quadraticCurveTo(8.8, -3.2, 9.4, 5.0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = c.isDark ? '#141b1e' : '#3d342b';
+      ctx.beginPath();
+      ctx.moveTo(-3.6, 5.0);
+      ctx.lineTo(-3.6, 0.6);
+      ctx.quadraticCurveTo(0, -3.2, 3.6, 0.6);
+      ctx.lineTo(3.6, 5.0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = c.jade;
+      ctx.beginPath();
+      ctx.arc(0, 1.4, 1.65, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+
+    case 'scripture_pavilion': {
+      // 三层重檐藏经剑阁
+      ctx.fillStyle = c.wall;
+      ctx.fillRect(-6.0, 1.2, 12.0, 3.8);
+      ctx.strokeRect(-6.0, 1.2, 12.0, 3.8);
+      drawSweptRoof(ctx, 0, 1.2, 8.8, 3.4, c.roof, c.ink);
+      ctx.fillStyle = c.wall;
+      ctx.fillRect(-4.4, -3.0, 8.8, 3.4);
+      ctx.strokeRect(-4.4, -3.0, 8.8, 3.4);
+      drawSweptRoof(ctx, 0, -3.0, 7.2, 3.6, c.roof, c.ink);
+      ctx.fillStyle = c.accent;
+      ctx.fillRect(-3.0, -7.0, 6.0, 3.2);
+      ctx.strokeRect(-3.0, -7.0, 6.0, 3.2);
+      drawSweptRoof(ctx, 0, -7.0, 5.8, 4.4, c.roof, c.ink);
+      ctx.fillStyle = c.gold;
+      ctx.beginPath();
+      ctx.arc(0, -11.4, 1.1, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+
+    case 'herb_hut': {
+      // 竹篱茅舍药庐 + 袅袅药烟
+      ctx.fillStyle = c.wall;
+      ctx.fillRect(-5.6, -1.2, 11.2, 6.2);
+      ctx.strokeRect(-5.6, -1.2, 11.2, 6.2);
+      drawSweptRoof(ctx, 0, -1.0, 8.6, 6.6, c.roof, c.ink);
+      // Doorway
+      ctx.fillStyle = c.accent;
+      ctx.fillRect(-1.4, 1.6, 2.8, 3.4);
+      // Bamboo fence on left
+      ctx.beginPath();
+      ctx.moveTo(-9.4, 2.2);
+      ctx.lineTo(-5.6, 2.2);
+      ctx.moveTo(-9.4, 4.2);
+      ctx.lineTo(-5.6, 4.2);
+      ctx.moveTo(-7.8, 1.0);
+      ctx.lineTo(-7.8, 5.0);
+      ctx.stroke();
+      // Herbal smoke
+      ctx.strokeStyle = c.jade;
+      ctx.lineWidth = 0.95;
+      ctx.beginPath();
+      ctx.moveTo(4.0, -4.8);
+      ctx.quadraticCurveTo(6.2, -7.0, 4.4, -9.2);
+      ctx.quadraticCurveTo(3.2, -10.6, 5.2, -11.4);
+      ctx.stroke();
+      return;
+    }
+
+    case 'transit_array': {
+      // 透视地面星枢传送阵盘 + 悬浮星核
+      ctx.strokeStyle = c.gold;
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.ellipse(0, 2.2, 10.2, 4.2, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(0, 2.2, 6.4, 2.6, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = c.ink;
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(-10.2, 2.2);
+      ctx.lineTo(10.2, 2.2);
+      ctx.moveTo(0, -2.0);
+      ctx.lineTo(0, 6.4);
+      ctx.moveTo(0, -10.2);
+      ctx.lineTo(0, 2.2);
+      ctx.stroke();
+      ctx.fillStyle = c.gold;
+      ctx.beginPath();
+      ctx.moveTo(0, -10.8);
+      ctx.lineTo(2.4, -6.2);
+      ctx.lineTo(0, -1.8);
+      ctx.lineTo(-2.4, -6.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      return;
+    }
+
+    case 'portal_stele': {
+      // 莲座石碑界碑 + 铭文 + 云气 + 顶星
+      ctx.fillStyle = c.wall;
+      ctx.fillRect(-5.6, 3.0, 11.2, 2.2);
+      ctx.strokeRect(-5.6, 3.0, 11.2, 2.2);
+      ctx.beginPath();
+      ctx.moveTo(-3.2, 3.0);
+      ctx.lineTo(-3.2, -7.2);
+      ctx.quadraticCurveTo(0, -9.6, 3.2, -7.2);
+      ctx.lineTo(3.2, 3.0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = c.jade;
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(0, -6.2);
+      ctx.lineTo(0, 1.4);
+      ctx.moveTo(-1.6, -3.6);
+      ctx.lineTo(1.6, -3.6);
+      ctx.stroke();
+      ctx.fillStyle = c.gold;
+      ctx.beginPath();
+      ctx.arc(0, -10.8, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+
+    // ---------------- 秘境奇观禁地系（6式） ----------------
+    case 'giant_tree': {
+      // 虬根神木 / 枯冢古木（V4 dead_tree 笔法）
+      ctx.strokeStyle = c.ink;
+      ctx.lineWidth = 1.65;
+      ctx.beginPath();
+      ctx.moveTo(-5.6, 5.2);
+      ctx.quadraticCurveTo(-1.3, 0.8, -0.5, -8.8);
+      ctx.moveTo(5.6, 5.2);
+      ctx.quadraticCurveTo(1.3, 0.8, 0.5, -8.8);
+      ctx.stroke();
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(0, -5.2);
+      ctx.quadraticCurveTo(-5.4, -8.6, -9.8, -12.0);
+      ctx.moveTo(-5.4, -8.6);
+      ctx.lineTo(-7.4, -14.0);
+      ctx.moveTo(0, -6.6);
+      ctx.quadraticCurveTo(5.4, -9.6, 9.8, -13.0);
+      ctx.moveTo(5.0, -9.6);
+      ctx.lineTo(6.8, -15.0);
+      ctx.moveTo(0, -8.6);
+      ctx.lineTo(-1.8, -16.0);
+      ctx.moveTo(0, -11.4);
+      ctx.lineTo(2.8, -15.4);
+      ctx.stroke();
+      return;
+    }
+
+    case 'vortex': {
+      // 归墟三重无底海眼旋涡（V4 abyss 笔法）
+      ctx.strokeStyle = c.ink;
+      ctx.lineWidth = 0.98;
+      for (let r = 3.2; r <= 9.8; r += 3.2) {
+        ctx.beginPath();
+        ctx.arc(0, 0.8, r, r * 0.4, r * 0.4 + 4.1);
+        ctx.stroke();
+      }
+      ctx.fillStyle = c.accent;
+      ctx.beginPath();
+      ctx.arc(0, 0.8, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+
+    case 'sword_tomb': {
+      // 碎金渊万剑冢：斜插三柄太古残剑（V4 sword_abyss 笔法）
+      ctx.strokeStyle = c.ink;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(0, -13.0);
+      ctx.lineTo(0, 5.0);
+      ctx.moveTo(-4.0, -8.0);
+      ctx.lineTo(4.0, -8.0);
+      ctx.moveTo(-7.0, -8.0);
+      ctx.lineTo(-4.0, 5.0);
+      ctx.moveTo(7.0, -8.0);
+      ctx.lineTo(4.0, 5.0);
+      ctx.stroke();
+      ctx.fillStyle = c.accent;
+      ctx.beginPath();
+      ctx.arc(0, -8.0, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+
+    case 'spirit_well': {
+      // 太素寒泉 / 封星灵池：透视石栏灵池 + 碧水心 + 浮莲星辉
+      ctx.fillStyle = c.wall;
+      ctx.beginPath();
+      ctx.ellipse(0, 2.4, 8.6, 3.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = c.jade;
+      ctx.beginPath();
+      ctx.ellipse(0, 2.4, 5.6, 2.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = c.gold;
+      ctx.lineWidth = 0.95;
+      ctx.beginPath();
+      ctx.moveTo(0, -8.6);
+      ctx.lineTo(0, -2.6);
+      ctx.moveTo(-3.6, -4.6);
+      ctx.quadraticCurveTo(0, -8.4, 3.6, -4.6);
+      ctx.stroke();
+      ctx.fillStyle = c.gold;
+      ctx.beginPath();
+      ctx.arc(0, -5.8, 1.35, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+
+    case 'volcano_forge': {
+      // 铸日熔岩火山口（V4 caldera 笔法）
+      ctx.fillStyle = c.rock;
+      ctx.strokeStyle = c.ink;
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(-11.0, 5.0);
+      ctx.lineTo(-4.0, -6.5);
+      ctx.lineTo(0, -4.2);
+      ctx.lineTo(4.0, -6.5);
+      ctx.lineTo(11.0, 5.0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = c.accent;
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.moveTo(0, -4.2);
+      ctx.lineTo(-2.2, 3.0);
+      ctx.moveTo(0, -4.2);
+      ctx.lineTo(2.8, 3.5);
+      ctx.stroke();
+      return;
+    }
+
+    case 'crystal_palace': {
+      // 珊瑚水晶龙阙：晶簇双峰 + 穹顶龙宫 + 金顶珠
+      ctx.fillStyle = c.isDark ? '#2a4d5c' : '#cde0e2';
+      ctx.beginPath();
+      ctx.moveTo(-7.8, 5.0);
+      ctx.lineTo(-5.8, -4.8);
+      ctx.lineTo(-3.2, -1.2);
+      ctx.lineTo(0, -10.8);
+      ctx.lineTo(3.2, -1.2);
+      ctx.lineTo(5.8, -4.8);
+      ctx.lineTo(7.8, 5.0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = c.jade;
+      ctx.beginPath();
+      ctx.moveTo(0, -6.8);
+      ctx.lineTo(2.2, 0.8);
+      ctx.lineTo(0, 3.2);
+      ctx.lineTo(-2.2, 0.8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = c.gold;
+      ctx.beginPath();
+      ctx.arc(0, -11.4, 1.25, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+  }
+}
+
 export function drawLandmarkGlyph(
   ctx: CanvasRenderingContext2D,
   glyph: LandmarkGlyphId,
@@ -567,158 +892,95 @@ export function drawLandmarkGlyph(
   const isSelected = Boolean(options.selected);
   const isCurrent = Boolean(options.current);
   const isHostile = Boolean(options.hostile);
-  const recipe = GLYPH_RECIPES[glyph] ?? GLYPH_RECIPES.tower;
+  const showLights = options.showLights ?? true;
 
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
   if (options.muted) {
     ctx.globalAlpha *= 0.68;
   }
 
-  // 1. Compass halo & hostile cinnabar alert ring
-  if (isSelected || isCurrent || isHostile) {
-    const haloRadius = isHostile ? 25 : 23.5;
-    const halo = ctx.createRadialGradient(0, 0, 3, 0, 0, haloRadius);
-    if (isHostile && !isCurrent) {
-      halo.addColorStop(0, palette.auraDanger);
-    } else if (isCurrent) {
-      halo.addColorStop(0, palette.auraSafe);
-    } else {
-      halo.addColorStop(0, palette.mode === 'light' ? 'rgba(186, 128, 48, 0.28)' : 'rgba(236, 186, 98, 0.34)');
-    }
-    halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(0, 0, haloRadius, 0, Math.PI * 2);
-    ctx.fill();
+  // 1. Soft ground shadow ellipse (no circular coin disc!)
+  ctx.fillStyle = palette.isDark ? 'rgba(0, 0, 0, 0.46)' : 'rgba(60, 44, 28, 0.16)';
+  ctx.beginPath();
+  ctx.ellipse(0, 5.0, 11.5, 3.8, 0, 0, Math.PI * 2);
+  ctx.fill();
 
-    // Dashed compass ring (cinnabar for hostile, jade for current, gold for selected)
-    const ringRadius = isHostile && (isSelected || isCurrent) ? 18.2 : 16.5;
-    ctx.strokeStyle = isHostile
-      ? palette.iconCrimson
-      : isCurrent
-        ? palette.iconJade
-        : palette.iconGold;
-    ctx.lineWidth = isHostile ? 1.25 : 1.1;
-    ctx.setLineDash([3.2, 2.5]);
+  // 2. Refined ground compass ellipse ring when selected / current / hostile
+  if (isSelected || isCurrent || isHostile) {
+    const ringColor = isSelected
+      ? palette.plaqueActive
+      : isHostile && !isCurrent
+        ? palette.sealRed
+        : palette.iconJade;
+    ctx.strokeStyle = ringColor;
+    ctx.lineWidth = isSelected ? 1.2 : 1.0;
+    if (isHostile && !isSelected) {
+      ctx.setLineDash([3.0, 2.2]);
+    }
     ctx.beginPath();
-    ctx.arc(0, 0, ringRadius, 0, Math.PI * 2);
+    ctx.ellipse(0, 5.0, 15.8, 5.3, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // 4 subtle cardinal compass ticks
+    // 4 tiny cardinal tick marks on ground ellipse
     ctx.beginPath();
-    const tickIn = ringRadius - 1.2;
-    const tickOut = ringRadius + 1.8;
-    ctx.moveTo(0, -tickOut);
-    ctx.lineTo(0, -tickIn);
-    ctx.moveTo(0, tickIn);
-    ctx.lineTo(0, tickOut);
-    ctx.moveTo(-tickOut, 0);
-    ctx.lineTo(-tickIn, 0);
-    ctx.moveTo(tickIn, 0);
-    ctx.lineTo(tickOut, 0);
+    ctx.moveTo(-17.4, 5.0);
+    ctx.lineTo(-14.6, 5.0);
+    ctx.moveTo(14.6, 5.0);
+    ctx.lineTo(17.4, 5.0);
+    ctx.moveTo(0, -1.2);
+    ctx.lineTo(0, 0.6);
+    ctx.moveTo(0, 9.6);
+    ctx.lineTo(0, 11.4);
     ctx.stroke();
   }
 
-  // 2. Warm jade medallion disc (温润玉碟底座)
-  ctx.fillStyle = palette.iconFill;
-  ctx.strokeStyle = isSelected
-    ? palette.plaqueActive
-    : isCurrent
-      ? palette.iconJade
-      : isHostile
-        ? palette.iconCrimson
-        : palette.iconGold;
-  ctx.lineWidth = isSelected || isCurrent || isHostile ? 1.55 : 1.15;
-  ctx.beginPath();
-  ctx.arc(0, 0, 13, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
+  // 3. Miniature architectural / wonder vignette grounded directly on terrain
+  drawMiniatureVignette(ctx, glyph, {
+    ink: palette.mtnInk,
+    roof: palette.isDark ? '#243432' : '#424944',
+    wall: palette.isDark ? '#4a3c34' : '#efe3c8',
+    rock: palette.mtnBody,
+    water: palette.isDark ? '#b8d8dc' : '#5e7e82',
+    accent: palette.sealRed,
+    gold: palette.iconGold,
+    jade: palette.iconJade,
+    isDark: palette.isDark,
+  });
 
-  // Delicate inner coin-seal hairline rim
-  ctx.strokeStyle = palette.frameBorder;
-  ctx.lineWidth = 0.6;
-  ctx.beginPath();
-  ctx.arc(0, 0, 11.1, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // 3. Two-color overprint architectural/wonder miniature (主墨线勾勒 + 泥金/朱砂/青玉点睛)
-  const cached = getLazyCachedPaths(glyph);
-  const accentColor = resolveAccentColor(recipe.accentTone, palette);
-
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-
-  // Accent filled base layer (under primary ink)
-  if (recipe.accentFill) {
-    ctx.fillStyle = accentColor;
-    if (cached?.accentFill) {
-      ctx.fill(cached.accentFill);
-    } else {
-      traceMiniSvgPath(ctx, recipe.accentFill);
-      ctx.fill();
-    }
+  // 4. Restrained warm lantern / caldera hearth glow (when showLights is enabled)
+  if (showLights && LIGHT_EMITTING_GLYPHS.has(glyph)) {
+    const g = ctx.createRadialGradient(0, -2.0, 0.3, 0, -2.0, 8.5);
+    g.addColorStop(0, 'rgba(255, 218, 132, 0.88)');
+    g.addColorStop(0.5, 'rgba(232, 128, 44, 0.32)');
+    g.addColorStop(1, 'rgba(232, 128, 44, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, -2.0, 8.5, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // Accent linework
-  if (recipe.accentStroke) {
-    ctx.strokeStyle = accentColor;
-    ctx.lineWidth = 1.05;
-    if (cached?.accentStroke) {
-      ctx.stroke(cached.accentStroke);
-    } else {
-      traceMiniSvgPath(ctx, recipe.accentStroke);
-      ctx.stroke();
-    }
-  }
-
-  // Primary Chinese ink linework
-  ctx.strokeStyle = palette.iconStroke;
-  ctx.lineWidth = 1.15;
-  if (cached) {
-    ctx.stroke(cached.stroke);
-  } else {
-    traceMiniSvgPath(ctx, recipe.stroke);
-    ctx.stroke();
-  }
-
-  // Accent enamel dots/circles (lanterns, moon, well-core, star-core)
-  if (recipe.circles) {
-    for (let i = 0; i < recipe.circles.length; i++) {
-      const c = recipe.circles[i];
-      const col = resolveAccentColor(c.tone, palette);
-      ctx.beginPath();
-      ctx.arc(c.cx, c.cy, c.r, 0, Math.PI * 2);
-      if (c.strokeOnly) {
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 0.95;
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = col;
-        ctx.fill();
-      }
-    }
-  }
-
-  // 4. Optional subtle rim badges for task/companion when drawn directly on canvas
+  // 5. Optional subtle canvas-level task/companion pips
   if (options.hasTask) {
     ctx.fillStyle = palette.iconGold;
     ctx.beginPath();
-    ctx.arc(9.8, -9.2, 2.4, 0, Math.PI * 2);
+    ctx.arc(10.5, -10.5, 2.2, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = palette.iconFill;
-    ctx.lineWidth = 0.8;
+    ctx.strokeStyle = palette.mtnInk;
+    ctx.lineWidth = 0.7;
     ctx.stroke();
   }
   if (options.hasCompanion) {
     ctx.fillStyle = palette.iconRose;
     ctx.beginPath();
-    ctx.arc(-9.8, -9.2, 2.4, 0, Math.PI * 2);
+    ctx.arc(-10.5, -10.5, 2.2, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = palette.iconFill;
-    ctx.lineWidth = 0.8;
+    ctx.strokeStyle = palette.mtnInk;
+    ctx.lineWidth = 0.7;
     ctx.stroke();
   }
 

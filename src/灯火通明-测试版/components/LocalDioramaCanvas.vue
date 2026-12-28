@@ -16,14 +16,14 @@
       @wheel="handleWheel"
     ></canvas>
 
-    <!-- 二十四山向堪舆罗经微框 -->
+    <!-- 二十四山向堪舆罗经方位题签 -->
     <div class="compass-frame" aria-hidden="true">
       <div class="compass-row">
         <span>乾·西北</span>
         <span class="compass-center-text">{{ headerCaption }}</span>
         <span>艮·东北</span>
       </div>
-      <div class="compass-row">
+      <div class="compass-row" :class="{ 'has-seal-offset': mode === 'expanded' }">
         <span>坤·西南</span>
         <span class="compass-center-text">{{ scene.biome.label }}</span>
         <span>巽·东南</span>
@@ -47,7 +47,7 @@
       </button>
     </div>
 
-    <!-- 顶层极薄宋版篆印题签浮层 -->
+    <!-- 顶层八角切边宋版小书签浮层 -->
     <div class="plaque-layer">
       <button
         v-for="item in projectedPlaques"
@@ -81,11 +81,11 @@
       </button>
     </div>
 
-    <!-- 展开态右下悬浮缩放器 -->
+    <!-- 展开态右下悬浮无拘缩放器 (0.85x ~ 3.2x) -->
     <div v-if="mode === 'expanded'" class="zoom-controls" role="group" aria-label="局域缩放控制">
-      <button type="button" class="zoom-btn" title="放大" @click.stop="stepZoom(1.24)">+</button>
+      <button type="button" class="zoom-btn" title="放大细览庭院山水" @click.stop="stepZoom(1.25)">+</button>
       <button type="button" class="zoom-btn zoom-reset" title="复位全览" @click.stop="resetCamera()">全览</button>
-      <button type="button" class="zoom-btn" title="缩小" @click.stop="stepZoom(1 / 1.24)">−</button>
+      <button type="button" class="zoom-btn" title="缩小" @click.stop="stepZoom(1 / 1.25)">−</button>
     </div>
   </div>
 </template>
@@ -93,21 +93,34 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue';
 import {
-  dampedInvScale,
+  drawCartographicScrollFrame,
   drawCityWallEnclosure,
+  drawDomainBorders,
+  drawEstateHouses,
+  drawGroundedBridge,
+  drawInkForestClusters,
+  drawInkRidgePeak,
   drawRouteTrack,
-  drawSongMountainCluster,
-  drawTaperedRiverRibbon,
-  drawTerritoryAura,
   hash2d,
   resolveMapPalette,
+  type CosmosPlane,
+  type DomainBorderLoop,
   type MapPalette,
   type Point2D,
+  type ScrollStylePreset,
 } from '../map/cartography-brushes';
 import { drawLandmarkGlyph } from '../map/landmark-glyphs';
-import type { LocalDioramaNode, LocalDioramaScene } from '../map/local-diorama';
+import {
+  evalLocalDioramaHeight,
+  type LocalDioramaNode,
+  type LocalDioramaScene,
+} from '../map/local-diorama';
 import type { MapNodeIntelligence } from '../map/map-intelligence';
+import { disposeTerrainCache, ensureBakedTerrain } from '../map/terrain-baker';
 import { useThemeStore } from '../store';
+
+const MIN_LOCAL_ZOOM = 0.85;
+const MAX_LOCAL_ZOOM = 3.2;
 
 const props = withDefaults(
   defineProps<{
@@ -115,8 +128,14 @@ const props = withDefaults(
     intelligenceMap: Record<string, MapNodeIntelligence>;
     selectedNodeId: string;
     mode?: 'compact' | 'expanded';
+    scrollPreset?: ScrollStylePreset;
+    showLights?: boolean;
   }>(),
-  { mode: 'compact' },
+  {
+    mode: 'compact',
+    scrollPreset: 'auto',
+    showLights: true,
+  },
 );
 
 const emit = defineEmits<{
@@ -141,8 +160,18 @@ let pointerMoved = false;
 let dragOriginX = 0;
 let dragOriginY = 0;
 
+const localPlane = computed<CosmosPlane>(() => {
+  if (props.scene.biome.primary === 'underworld') return 'underworld';
+  if (props.scene.biome.primary === 'cavern') return 'subterranean';
+  return 'surface';
+});
+
 const palette = computed<MapPalette>(() =>
-  resolveMapPalette(themeStore.currentTheme, { biome: props.scene.biome.primary }),
+  resolveMapPalette(themeStore.currentTheme, {
+    plane: localPlane.value,
+    biome: props.scene.biome.primary,
+    scrollPreset: props.scrollPreset,
+  }),
 );
 
 const stageVars = computed(() => {
@@ -165,9 +194,17 @@ const stageVars = computed(() => {
 
 const headerCaption = computed(() => {
   if (props.mode === 'compact') {
-    return props.scene.currentDomain ? `${props.scene.currentDomain} · ${props.scene.currentRegion}` : props.scene.currentRegion;
+    return props.scene.currentDomain
+      ? `${props.scene.currentDomain} · ${props.scene.currentRegion}`
+      : props.scene.currentRegion;
   }
   return props.scene.biome.atmosphereLine || props.scene.biome.label;
+});
+
+const localSealLines = computed<readonly [string, string]>(() => {
+  const clean = props.scene.currentRegion.replace(/[^一-龥]/gu, '');
+  const head = clean.slice(0, 2) || '风物';
+  return [head, '地志'];
 });
 
 const visibleMacroExits = computed(() => props.scene.macroExits.slice(0, 2));
@@ -260,29 +297,29 @@ function buildSelectedPathEdgeSet(): Set<string> {
 
 function drawWeatherAtmosphere(ctx: CanvasRenderingContext2D, pal: MapPalette, invScale: number): void {
   const { width, height, terrain, biome } = props.scene;
-  const isLight = pal.mode === 'light';
+  const isLight = !pal.isDark;
 
   if (terrain.moonPos) {
     const [mx, my] = terrain.moonPos;
-    const halo = ctx.createRadialGradient(mx, my, 4, mx, my, 74);
-    halo.addColorStop(0, isLight ? 'rgba(232, 184, 92, 0.36)' : 'rgba(248, 236, 194, 0.25)');
+    const halo = ctx.createRadialGradient(mx, my, 4, mx, my, 68);
+    halo.addColorStop(0, isLight ? 'rgba(232, 184, 92, 0.34)' : 'rgba(248, 236, 194, 0.24)');
     halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(mx, my, 74, 0, Math.PI * 2);
+    ctx.arc(mx, my, 68, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = isLight ? 'rgba(236, 194, 112, 0.48)' : 'rgba(252, 242, 210, 0.62)';
     ctx.beginPath();
-    ctx.arc(mx, my, 15.5, 0, Math.PI * 2);
+    ctx.arc(mx, my, 15, 0, Math.PI * 2);
     ctx.fill();
 
     if (biome.primary === 'river') {
       ctx.save();
-      ctx.strokeStyle = isLight ? 'rgba(238, 200, 120, 0.4)' : 'rgba(250, 240, 206, 0.36)';
-      ctx.lineWidth = 1.1 * invScale;
+      ctx.strokeStyle = isLight ? 'rgba(238, 200, 120, 0.38)' : 'rgba(250, 240, 206, 0.34)';
+      ctx.lineWidth = 1.05 * invScale;
       for (let i = 0; i < 4; i++) {
-        const ry = Math.min(height - 56, my + 125 + i * 11);
+        const ry = Math.min(height - 56, my + 122 + i * 11);
         const rw = 20 - i * 3.5;
         ctx.beginPath();
         ctx.moveTo(mx - rw, ry);
@@ -294,30 +331,30 @@ function drawWeatherAtmosphere(ctx: CanvasRenderingContext2D, pal: MapPalette, i
   }
 
   if (biome.weatherMood === 'snow') {
-    const frost = ctx.createRadialGradient(width * 0.5, height * 0.5, width * 0.24, width * 0.5, height * 0.5, width * 0.66);
-    frost.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    frost.addColorStop(1, isLight ? 'rgba(248, 252, 255, 0.44)' : 'rgba(216, 238, 248, 0.14)');
-    ctx.fillStyle = frost;
-    ctx.fillRect(0, 0, width, height);
-
-    ctx.fillStyle = isLight ? 'rgba(255, 255, 255, 0.72)' : 'rgba(226, 244, 252, 0.32)';
-    for (let i = 0; i < 36; i++) {
+    ctx.fillStyle = isLight ? 'rgba(255, 255, 255, 0.68)' : 'rgba(226, 244, 252, 0.28)';
+    for (let i = 0; i < 38; i++) {
       const fx = hash2d(i, 3, 19) * width;
       const fy = hash2d(i, 7, 31) * height;
-      const fr = 0.85 + hash2d(i, 11, 47) * 1.45;
+      const fr = 0.9 + hash2d(i, 11, 47) * 1.4;
       ctx.beginPath();
       ctx.arc(fx, fy, fr, 0, Math.PI * 2);
       ctx.fill();
     }
   } else if (biome.weatherMood === 'storm') {
-    const stormWash = ctx.createLinearGradient(0, 0, width, height);
-    stormWash.addColorStop(0, pal.auraStorm);
-    stormWash.addColorStop(0.65, 'rgba(0, 0, 0, 0)');
-    stormWash.addColorStop(1, pal.auraStorm);
-    ctx.fillStyle = stormWash;
-    ctx.fillRect(0, 0, width, height);
+    ctx.save();
+    ctx.strokeStyle = pal.isDark ? 'rgba(196, 156, 246, 0.26)' : 'rgba(112, 76, 148, 0.22)';
+    ctx.lineWidth = 0.85 * invScale;
+    for (let i = 0; i < 18; i++) {
+      const rx = hash2d(i, 5, 23) * width;
+      const ry = hash2d(i, 13, 41) * height;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx - 8, ry + 18);
+      ctx.stroke();
+    }
+    ctx.restore();
   } else if (biome.weatherMood === 'miasma') {
-    const miasmaWash = ctx.createLinearGradient(0, height * 0.45, 0, height);
+    const miasmaWash = ctx.createLinearGradient(0, height * 0.55, 0, height);
     miasmaWash.addColorStop(0, 'rgba(0, 0, 0, 0)');
     miasmaWash.addColorStop(1, pal.auraMiasma);
     ctx.fillStyle = miasmaWash;
@@ -349,13 +386,12 @@ function renderScene(): void {
 
   const pal = palette.value;
   const { s, ox, oy } = transformState.value;
-  const invScale = dampedInvScale(props.mode === 'expanded' ? cam.zoom : 1);
+  const activeZoom = props.mode === 'expanded' ? cam.zoom : 1;
+  const invScale = 1 / Math.pow(Math.max(MIN_LOCAL_ZOOM, activeZoom), 0.62);
 
-  // 1. Warm radial scroll wash
-  const bg = ctx.createRadialGradient(w * 0.48, h * 0.45, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.74);
-  bg.addColorStop(0, pal.bgInner);
-  bg.addColorStop(1, pal.bgOuter);
-  ctx.fillStyle = bg;
+  // 外缘无缝衔接熟绢底色（沧海群岛衔接深海色）
+  const outerCol = props.scene.biome.primary === 'archipelago' ? pal.seaDeep : pal.landPlain;
+  ctx.fillStyle = `rgb(${outerCol[0]}, ${outerCol[1]}, ${outerCol[2]})`;
   ctx.fillRect(0, 0, w, h);
 
   ctx.save();
@@ -364,49 +400,45 @@ function renderScene(): void {
 
   const { width, height, terrain, nodes, edges } = props.scene;
 
-  // 2. Subtle cartographic meridian/latitude grid
+  // 1. V4 连续分形山水庭院/水乡/冰渊/城郭熟绢底图离屏烘焙 (420×315 4:3 + 独立高程场缓存)
+  const cacheKey = `local:${themeStore.currentThemeId}:${themeStore.currentTheme.mode}:${props.scrollPreset}:${props.scene.currentRegion}:${props.scene.biome.primary}`;
+  const fieldCacheKey = `local-field:${props.scene.currentRegion}:${props.scene.biome.primary}:${props.scene.nodes.length}:420x315`;
+  const baked = ensureBakedTerrain({
+    cacheKey,
+    fieldCacheKey,
+    plane: localPlane.value,
+    sceneKind: 'local',
+    evalHeight: (wx, wy) => evalLocalDioramaHeight(props.scene, wx, wy),
+    palette: pal,
+    worldWidth: width,
+    worldHeight: height,
+    bakeWidth: 420,
+    bakeHeight: 315,
+  });
+  if (baked) {
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(baked, 0, 0, width, height);
+  }
+
+  // 2. 计里画方古经纬细格
   ctx.strokeStyle = pal.grid;
-  ctx.lineWidth = 0.82 * invScale;
-  for (let gx = 55; gx < width; gx += 65) {
+  ctx.lineWidth = 0.8 * invScale;
+  for (let gx = 80; gx < width; gx += 80) {
     ctx.beginPath();
     ctx.moveTo(gx, 0);
     ctx.lineTo(gx, height);
     ctx.stroke();
   }
-  for (let gy = 40; gy < height; gy += 60) {
+  for (let gy = 80; gy < height; gy += 80) {
     ctx.beginPath();
     ctx.moveTo(0, gy);
     ctx.lineTo(width, gy);
     ctx.stroke();
   }
 
-  // 3. Celestial / weather mood layer
+  // 3. 节令天象、云带、冰裂纹与彼岸花丛
   drawWeatherAtmosphere(ctx, pal, invScale);
 
-  // 4. Optional subterranean cavern boundary silhouette
-  if (terrain.cavernBoundary && terrain.cavernBoundary.length >= 3) {
-    ctx.save();
-    ctx.beginPath();
-    terrain.cavernBoundary.forEach((pt, idx) => {
-      if (idx === 0) ctx.moveTo(pt[0], pt[1]);
-      else ctx.lineTo(pt[0], pt[1]);
-    });
-    ctx.closePath();
-    ctx.fillStyle = pal.mode === 'light' ? 'rgba(128, 96, 72, 0.08)' : 'rgba(6, 4, 8, 0.34)';
-    ctx.fill();
-    ctx.strokeStyle = pal.coastInk;
-    ctx.globalAlpha = 0.55;
-    ctx.lineWidth = 1.6 * invScale;
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // 5. Reverse-grown imperial city wall enclosure
-  if (terrain.cityWall) {
-    drawCityWallEnclosure(ctx, terrain.cityWall.polygon, pal, invScale);
-  }
-
-  // 6. Cloud bands, Song mountain clusters, glacier cracks, underworld flower patches
   for (const band of terrain.clouds) {
     ctx.save();
     ctx.fillStyle = pal.cloudWash;
@@ -416,23 +448,16 @@ function renderScene(): void {
     ctx.restore();
   }
 
-  for (const pk of terrain.peaks) {
-    drawSongMountainCluster(ctx, pk.x, pk.y, pk.scale, { snow: pk.snow }, pal, invScale);
-  }
-
   if (terrain.iceCracks.length > 0) {
     ctx.save();
-    ctx.strokeStyle = pal.riverEdge;
-    ctx.globalAlpha = 0.38;
-    ctx.lineWidth = 1.2 * invScale;
+    ctx.strokeStyle = pal.iceStroke;
+    ctx.globalAlpha = 0.52;
+    ctx.lineWidth = 1.15 * invScale;
     ctx.lineJoin = 'bevel';
     for (const crack of terrain.iceCracks) {
       if (crack.length < 2) continue;
       ctx.beginPath();
-      crack.forEach((pt, idx) => {
-        if (idx === 0) ctx.moveTo(pt[0], pt[1]);
-        else ctx.lineTo(pt[0], pt[1]);
-      });
+      crack.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt[0], pt[1]) : ctx.lineTo(pt[0], pt[1])));
       ctx.stroke();
     }
     ctx.restore();
@@ -440,7 +465,7 @@ function renderScene(): void {
 
   if (terrain.flowerPatches.length > 0) {
     ctx.save();
-    ctx.fillStyle = pal.mode === 'light' ? 'rgba(198, 54, 68, 0.36)' : 'rgba(224, 68, 82, 0.44)';
+    ctx.fillStyle = pal.isDark ? 'rgba(212, 72, 86, 0.44)' : 'rgba(186, 52, 64, 0.36)';
     for (const patch of terrain.flowerPatches) {
       ctx.beginPath();
       ctx.arc(patch.x, patch.y, patch.r, 0, Math.PI * 2);
@@ -449,27 +474,42 @@ function renderScene(): void {
     ctx.restore();
   }
 
-  // 7. Reverse-grown tapered rivers / canals / Styx
-  for (const riv of terrain.rivers) {
-    drawTaperedRiverRibbon(ctx, riv.waypoints, riv.startWidth, riv.endWidth, pal, {
-      invScale,
-      centerHighlight: riv.style === 'wide_river',
-    });
+  // 4. 皇都城垣与坡屋顶街坊院落群
+  if (terrain.cityWall) {
+    drawCityWallEnclosure(ctx, terrain.cityWall.polygon, pal, invScale);
+  }
+  if (terrain.houses.length > 0) {
+    drawEstateHouses(ctx, terrain.houses, pal, invScale);
   }
 
-  // 8. Territory influence & hostility auras
+  // 5. 高危与敌对细点划封疆警戒线（彻底废除荧光圆球）
+  const borderLoops: DomainBorderLoop[] = [...terrain.domainBorders];
+  const existingBorderIds = new Set(borderLoops.map(b => b.id ?? ''));
   for (const node of nodes) {
     const intel = props.intelligenceMap[node.id];
-    if (intel?.hostileAlert) {
-      drawTerritoryAura(ctx, node.x, node.y, 66, 'hostile', pal);
-    } else if (node.danger >= 75) {
-      drawTerritoryAura(ctx, node.x, node.y, 60, 'danger', pal);
-    } else if (node.danger <= 28) {
-      drawTerritoryAura(ctx, node.x, node.y, 48, 'safe', pal);
+    const loopId = `local_border_${node.id}`;
+    if (intel?.hostileAlert && !existingBorderIds.has(loopId)) {
+      const rx = Math.max(56, node.plaqueWidth * 0.52);
+      const ry = 44;
+      borderLoops.push({
+        id: loopId,
+        tone: 'crimson',
+        points: [
+          [Math.round(node.x - rx), Math.round(node.y - ry * 0.45)],
+          [Math.round(node.x), Math.round(node.y - ry)],
+          [Math.round(node.x + rx), Math.round(node.y - ry * 0.4)],
+          [Math.round(node.x + rx * 0.94), Math.round(node.y + ry * 0.95)],
+          [Math.round(node.x), Math.round(node.y + ry * 1.1)],
+          [Math.round(node.x - rx * 0.94), Math.round(node.y + ry * 0.9)],
+        ],
+      });
     }
   }
+  if (borderLoops.length > 0) {
+    drawDomainBorders(ctx, borderLoops, pal, invScale);
+  }
 
-  // 9. Spirit-vein & shortest-path route tracks
+  // 6. 灵脉通路与最短路径航迹
   const byId = new Map<string, LocalDioramaNode>(nodes.map(n => [n.id, n]));
   const selectedPathEdges = buildSelectedPathEdgeSet();
 
@@ -491,29 +531,78 @@ function renderScene(): void {
     }
   }
 
-  // 10. 24-style two-color overprint miniature architectural & wonder glyphs
-  const glyphInvScale = Math.min(1.12, invScale);
+  // 7. 踏实跨岸古桥
+  for (const [bx1, by1, bx2, by2] of terrain.bridges) {
+    drawGroundedBridge(ctx, bx1, by1, bx2, by2, pal, invScale);
+  }
+
+  // 8. 水墨攒点竹林与山水林簇
+  if (terrain.forests.length > 0) {
+    drawInkForestClusters(
+      ctx,
+      terrain.forests,
+      pal,
+      invScale,
+      (wx, wy) => evalLocalDioramaHeight(props.scene, wx, wy) > 0.02,
+    );
+  }
+
+  // 9. Y 序不透明遮挡远山云岭连绵水墨山峰
+  for (const pk of terrain.ridgePeaks) {
+    drawInkRidgePeak(ctx, pk, pal, invScale);
+  }
+
+  // 10. 淡雅山水风物书法暗铭
+  if (terrain.watermarks.length > 0) {
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const wm of terrain.watermarks) {
+      ctx.fillStyle = wm.kind === 'water' ? pal.wmSea : pal.wmContinent;
+      ctx.font = `700 ${wm.kind === 'water' ? 19 : 21}px "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif`;
+      ctx.fillText(wm.text, wm.x, wm.y);
+    }
+    ctx.restore();
+  }
+
+  ctx.restore();
+
+  // 11. 屏空间去圆币立体古建与奇观微雕（任意缩放下保持锐利笔触与灯火点睛）
+  const glyphScale = props.mode === 'expanded' ? 1.08 : 0.94;
   for (const node of nodes) {
+    const sx = node.x * s + ox;
+    const sy = node.y * s + oy;
+    if (sx < -48 || sx > w + 48 || sy < -48 || sy > h + 48) continue;
+
     const intel = props.intelligenceMap[node.id];
     drawLandmarkGlyph(
       ctx,
       node.glyph,
-      node.x,
-      node.y,
+      sx,
+      sy,
       {
+        scale: glyphScale,
         selected: node.id === props.selectedNodeId,
         current: node.isCurrent,
         hostile: Boolean(intel?.hostileAlert),
         hasTask: Boolean(intel && intel.tasks.length > 0),
         hasCompanion: Boolean(intel && intel.companions.length > 0),
         muted: node.hop === 'distant',
-        invScale: glyphInvScale,
+        showLights: props.showLights,
       },
       pal,
     );
   }
 
-  ctx.restore();
+  // 12. 内外双线刻度古卷画框（展开态附左下角朱砂地志方印）
+  drawCartographicScrollFrame(ctx, w, h, pal, {
+    showHeaderPills: false,
+    showSeal: props.mode === 'expanded',
+    sealLines: localSealLines.value,
+    sealOffsetX: 18,
+    sealOffsetY: h - 46,
+    margin: 7,
+  });
 }
 
 function scheduleRender(): void {
@@ -551,12 +640,20 @@ function releaseCanvasMemory(): void {
     canvas.width = 0;
     canvas.height = 0;
   }
+  disposeTerrainCache('local:');
+  disposeTerrainCache('local-field:');
 }
 
 function clampExpandedCamera(tx: number, ty: number, tz: number): { x: number; y: number; zoom: number } {
-  const zoom = Math.max(0.78, Math.min(2.6, tz));
-  const maxPanX = Math.max(80, viewport.width * 0.55 * zoom);
-  const maxPanY = Math.max(60, viewport.height * 0.55 * zoom);
+  const zoom = Math.max(MIN_LOCAL_ZOOM, Math.min(MAX_LOCAL_ZOOM, tz));
+  const w = Math.max(1, viewport.width);
+  const h = Math.max(1, viewport.height);
+  const sw = Math.max(1, props.scene.width);
+  const sh = Math.max(1, props.scene.height);
+  const baseScale = Math.min(w / sw, h / sh);
+  const s = baseScale * zoom;
+  const maxPanX = Math.max(56, (sw * s - w) * 0.5 + 88);
+  const maxPanY = Math.max(48, (sh * s - h) * 0.5 + 72);
   return {
     x: Math.max(-maxPanX, Math.min(maxPanX, tx)),
     y: Math.max(-maxPanY, Math.min(maxPanY, ty)),
@@ -616,7 +713,7 @@ function focusNode(nodeId: string): void {
   const w = Math.max(1, viewport.width);
   const h = Math.max(1, viewport.height);
   const baseScale = Math.min(w / Math.max(1, props.scene.width), h / Math.max(1, props.scene.height));
-  const targetZoom = Math.max(cam.zoom, 1.35);
+  const targetZoom = Math.min(MAX_LOCAL_ZOOM, Math.max(cam.zoom, 1.38));
   const s = baseScale * targetZoom;
   const targetX = w * 0.5 - node.x * s - (w - props.scene.width * s) * 0.5;
   const targetY = h * 0.5 - node.y * s - (h - props.scene.height * s) * 0.5;
@@ -724,8 +821,8 @@ function handleWheel(e: WheelEvent): void {
   const wx = (mx - oldOx) / oldS;
   const wy = (my - oldOy) / oldS;
 
-  const factor = e.deltaY < 0 ? 1.14 : 0.88;
-  const nextZoom = Math.max(0.78, Math.min(2.6, cam.zoom * factor));
+  const factor = e.deltaY < 0 ? 1.15 : 0.87;
+  const nextZoom = Math.max(MIN_LOCAL_ZOOM, Math.min(MAX_LOCAL_ZOOM, cam.zoom * factor));
   const baseScale = Math.min(w / Math.max(1, props.scene.width), h / Math.max(1, props.scene.height));
   const newS = baseScale * nextZoom;
   const nextX = mx - wx * newS - (w - props.scene.width * newS) * 0.5;
@@ -767,6 +864,12 @@ function syncViewportSize(): void {
     canvasRef.value.width === 0;
   viewport.width = nextW;
   viewport.height = nextH;
+  if (props.mode === 'expanded') {
+    const clamped = clampExpandedCamera(cam.x, cam.y, cam.zoom);
+    cam.x = clamped.x;
+    cam.y = clamped.y;
+    cam.zoom = clamped.zoom;
+  }
   if (needsImmediatePaint) {
     renderScene();
   } else {
@@ -802,6 +905,8 @@ watch(
     props.intelligenceMap,
     props.selectedNodeId,
     props.mode,
+    props.scrollPreset,
+    props.showLights,
     themeStore.currentThemeId,
     themeStore.currentTheme.mode,
   ],
@@ -847,13 +952,11 @@ defineExpose({
 .compass-frame {
   pointer-events: none;
   position: absolute;
-  inset: 6px;
-  border: 1px solid var(--map-frame-border);
-  border-radius: 6px;
+  inset: 14px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 4px 8px;
+  padding: 2px 6px;
   color: var(--map-frame-text);
   font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', serif;
   font-size: 11px;
@@ -868,6 +971,10 @@ defineExpose({
   opacity: 0.78;
 }
 
+.compass-row.has-seal-offset {
+  padding-left: 36px;
+}
+
 .compass-center-text {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -878,19 +985,19 @@ defineExpose({
 
 .macro-exit-stack {
   position: absolute;
-  top: 26px;
-  right: 12px;
+  top: 34px;
+  right: 18px;
   z-index: 38;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 5px;
-  max-width: calc(100% - 24px);
+  max-width: calc(100% - 36px);
 }
 
 .diorama-stage.mode-compact .macro-exit-stack {
-  top: 22px;
-  right: 10px;
+  top: 30px;
+  right: 16px;
 }
 
 .macro-exit-stele {
@@ -899,7 +1006,7 @@ defineExpose({
   gap: 5px;
   max-width: 100%;
   padding: 3px 8px;
-  border-radius: 5px;
+  border-radius: 4px;
   border: 1px dashed var(--map-plaque-active);
   background: var(--map-plaque-bg);
   color: var(--map-text-primary);
@@ -940,25 +1047,54 @@ defineExpose({
   overflow: hidden;
 }
 
+/* 八角切边宋版小书签 */
 .diorama-plaque {
   pointer-events: auto;
   position: absolute;
+  isolation: isolate;
   transform: translate(-50%, 0);
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 7px 2px 4px;
-  border-radius: 5px;
-  border: 1px solid var(--map-plaque-border);
-  background: var(--map-plaque-bg);
+  padding: 3px 8px 3px 4px;
+  border: 0;
+  background: var(--map-plaque-border);
   color: var(--map-text-primary);
   font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', serif;
-  font-size: 12px;
-  line-height: 1.3;
+  font-size: 11.5px;
+  line-height: 1.25;
   white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
-  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  clip-path: polygon(
+    4px 0,
+    calc(100% - 4px) 0,
+    100% 4px,
+    100% calc(100% - 4px),
+    calc(100% - 4px) 100%,
+    4px 100%,
+    0 calc(100% - 4px),
+    0 4px
+  );
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+  transition: transform 0.15s ease, background-color 0.15s ease, filter 0.15s ease;
+}
+
+.diorama-plaque::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  background: var(--map-plaque-bg);
+  clip-path: polygon(
+    3.5px 0,
+    calc(100% - 3.5px) 0,
+    100% 3.5px,
+    100% calc(100% - 3.5px),
+    calc(100% - 3.5px) 100%,
+    3.5px 100%,
+    0 calc(100% - 3.5px),
+    0 3.5px
+  );
 }
 
 .diorama-plaque:hover {
@@ -967,14 +1103,16 @@ defineExpose({
 }
 
 .diorama-plaque.is-selected {
-  border-width: 1.5px;
-  border-color: var(--map-plaque-active);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+  background: var(--map-plaque-active);
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.3));
+}
+
+.diorama-plaque.is-selected::before {
+  inset: 1.5px;
 }
 
 .diorama-plaque.is-distant {
-  opacity: 0.76;
-  border-style: dashed;
+  opacity: 0.78;
 }
 
 .diorama-plaque.is-selected .plaque-label {
@@ -984,10 +1122,10 @@ defineExpose({
 .seal-stamp {
   display: inline-grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 3px;
-  font-size: 11px;
+  width: 15px;
+  height: 15px;
+  border-radius: 1px;
+  font-size: 10px;
   font-weight: 700;
   line-height: 1;
   flex-shrink: 0;
@@ -995,33 +1133,33 @@ defineExpose({
 
 .seal-stamp.tone-jade {
   background: var(--map-jade);
-  color: #071d18;
+  color: #fff9ef;
 }
 
 .seal-stamp.tone-gold {
   background: var(--map-gold);
-  color: #1f1404;
+  color: #fff9ef;
 }
 
 .seal-stamp.tone-crimson {
   background: var(--map-crimson);
-  color: #fff;
+  color: #fff9ef;
 }
 
 .seal-stamp.tone-rose {
   background: var(--map-rose);
-  color: #fff;
+  color: #fff9ef;
 }
 
 .seal-stamp.tone-violet {
-  background: #8b68c4;
-  color: #fff;
+  background: #7c58b6;
+  color: #fff9ef;
 }
 
 .companion-chip {
   padding: 0 4px;
-  border-radius: 3px;
-  background: rgba(216, 112, 147, 0.18);
+  border-radius: 2px;
+  background: rgba(196, 98, 124, 0.2);
   color: var(--map-rose);
   font-size: 10px;
   font-weight: 600;
@@ -1037,17 +1175,17 @@ defineExpose({
 }
 
 .task-beacon.is-tracked {
-  box-shadow: 0 0 0 2px rgba(236, 186, 98, 0.34);
+  box-shadow: 0 0 0 2px rgba(236, 186, 98, 0.36);
 }
 
 .zoom-controls {
   position: absolute;
-  right: 12px;
-  bottom: 26px;
+  right: 18px;
+  bottom: 34px;
   z-index: 38;
   display: flex;
   flex-direction: column;
-  border-radius: 6px;
+  border-radius: 4px;
   overflow: hidden;
   border: 1px solid var(--map-plaque-border);
   background: var(--map-plaque-bg);
@@ -1079,8 +1217,8 @@ defineExpose({
 
 @media (max-width: 560px) {
   .diorama-plaque {
-    font-size: 11px;
-    padding: 1px 5px 1px 3px;
+    font-size: 10.5px;
+    padding: 2px 6px 2px 3px;
   }
 
   .macro-exit-stele small {
