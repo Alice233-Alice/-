@@ -163,270 +163,10 @@
                 :show-inline-affairs="
                   entry.representativeMessageId === latestStoryMessageId && !getStoryView(entry).rerolling
                 "
-                :dialogue-threads="entry.dialogueThreads ?? []"
                 @toggle-reasoning="toggleContext(entry.representativeMessageId, 'reasoning')"
                 @toggle-variable="toggleContext(entry.representativeMessageId, 'variable')"
-                @open-dialogue="pseudo.openDialogueThread($event)"
               />
             </template>
-          </article>
-
-          <article
-            v-else
-            class="timeline-entry dialogue-entry"
-            :class="{ latest: entry.representativeMessageId === pseudo.view.latestMessageId }"
-            :data-timeline-id="entry.representativeMessageId"
-          >
-            <header class="dialogue-block-heading">
-              <img
-                v-if="dialoguePortrait(entry.stage.targetName, entry.stage.canonicalName)"
-                :src="dialoguePortrait(entry.stage.targetName, entry.stage.canonicalName)"
-                :alt="entry.stage.targetName"
-              />
-              <span v-else class="dialogue-avatar"><i class="fa-solid fa-user"></i></span>
-              <span>
-                <small>{{ entry.stage.channel === 'transmission' ? '传讯往来' : '此刻相谈' }}</small>
-                <strong>与{{ entry.stage.targetName }}</strong>
-              </span>
-              <em>{{ entry.turns.length }} 轮</em>
-            </header>
-
-            <div class="dialogue-turn-list">
-              <template v-for="turn in entry.turns" :key="turn.assistantMessageId">
-                <div v-if="turn.userText" class="timeline-dialogue-turn user">
-                  <span>你</span>
-                  <div class="dialogue-user-message">
-                    <button
-                      v-if="turn.userMessageId !== undefined"
-                      type="button"
-                      class="input-edit-button"
-                      title="修改这轮输入"
-                      :disabled="!pseudo.canEditUserMessage || editingInputId !== null"
-                      @click="startInputEdit(turn.userMessageId)"
-                    >
-                      <i class="fa-solid fa-feather-pointed"></i>
-                      <span>{{ editingInputId === turn.userMessageId ? '改写中' : '改写' }}</span>
-                    </button>
-                    <InlineInputEditor
-                      v-if="editingInputId === turn.userMessageId && turn.userMessageId !== undefined"
-                      :content="turn.userText"
-                      :user-message-id="turn.userMessageId"
-                      :assistant-message-id="turn.assistantMessageId"
-                      variant="dialogue"
-                      @cancel="finishInputEdit"
-                      @saved="finishInputEdit"
-                    />
-                    <p v-else>{{ turn.userText }}</p>
-                  </div>
-                </div>
-                <div
-                  class="timeline-dialogue-turn character"
-                  :class="{ live: isRerollTargetTurn(turn.assistantMessageId) }"
-                >
-                  <div class="dialogue-turn-heading">
-                    <span>{{ entry.stage.targetName }}</span>
-                    <small v-if="turn.tokenCount !== undefined" class="dialogue-token-count" title="本层回复 Token">
-                      {{ turn.tokenCount }}t
-                    </small>
-                    <small
-                      v-if="turn.responseDuration !== undefined"
-                      class="dialogue-response-time"
-                      title="AI 回复总耗时"
-                    >
-                      <i class="fa-regular fa-clock"></i>
-                      {{ formatDuration(turn.responseDuration) }}
-                    </small>
-                    <em v-if="isRerollTargetTurn(turn.assistantMessageId)">
-                      <i class="fa-solid fa-circle-notch fa-spin"></i>
-                      {{ liveStatus }}
-                    </em>
-                    <button
-                      v-if="
-                        (isRerollTargetTurn(turn.assistantMessageId) ? liveReasoningText : resolveTurnReasoning(turn)) &&
-                        !messageUsesOwnDisclosure(
-                          isRerollTargetTurn(turn.assistantMessageId) ? pseudo.streamText : turn.assistantText,
-                          turn.assistantMessageId,
-                        )
-                      "
-                      type="button"
-                      class="reasoning-mini-trigger"
-                      :class="{ active: expandedDialogueReasoning === turn.assistantMessageId }"
-                      :aria-expanded="expandedDialogueReasoning === turn.assistantMessageId"
-                      title="展开灵台观照"
-                      @click="toggleDialogueReasoning(turn.assistantMessageId)"
-                    >
-                      <i class="fa-solid fa-fire-flame-curved"></i>
-                      <span>观照</span>
-                      <small v-if="turn.reasoningDuration">{{ formatDuration(turn.reasoningDuration) }}</small>
-                    </button>
-                    <div v-if="!isRerollTargetTurn(turn.assistantMessageId)" class="entry-menu-wrap">
-                      <button
-                        type="button"
-                        class="entry-menu-trigger"
-                        title="回应操作"
-                        @click.stop="toggleMenu(turn.assistantMessageId)"
-                      >
-                        <i class="fa-solid fa-ellipsis"></i>
-                      </button>
-                      <div v-if="openMenuId === turn.assistantMessageId" class="entry-menu" role="menu" @click.stop>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          :disabled="!pseudo.canEditMessage"
-                          @click="editTurn(turn.assistantMessageId, `与${entry.stage.targetName}交谈`)"
-                        >
-                          <i class="fa-solid fa-pen-to-square"></i> 编辑回应
-                        </button>
-                        <button
-                          v-if="turn.assistantMessageId === pseudo.view.latestMessageId"
-                          type="button"
-                          role="menuitem"
-                          :disabled="!pseudo.canRerollLatest"
-                          @click="rerollLatest(turn.assistantMessageId)"
-                        >
-                          <i class="fa-solid fa-rotate-right"></i> 重新回应
-                        </button>
-                        <button
-                          v-if="turn.assistantMessageId === pseudo.view.latestMessageId"
-                          type="button"
-                          role="menuitem"
-                          class="danger"
-                          :disabled="!pseudo.canDeleteLatest"
-                          @click="askDelete(turn.assistantMessageId, '最后一轮交谈')"
-                        >
-                          <i class="fa-solid fa-trash-can"></i> 删除本轮
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                  <template v-if="isRerollTargetTurn(turn.assistantMessageId)">
-                    <p v-if="pseudo.streamReaction" class="dialogue-reaction">{{ pseudo.streamReaction }}</p>
-                    <RenderedMessageHtml
-                      v-if="pseudo.streamText"
-                      class="dialogue-copy"
-                      :html="liveDialogueHtml"
-                      :message-id="turn.assistantMessageId"
-                    />
-                    <div v-else class="waiting-dots"><i></i><i></i><i></i></div>
-                    <section
-                      v-if="liveReasoningText && liveReasoningUsesOwnDisclosure"
-                      class="context-detail reasoning-detail"
-                    >
-                      <ReasoningDisplay
-                        :text="liveReasoningText"
-                        :raw-message="pseudo.streamText"
-                        :message-id="turn.assistantMessageId"
-                        :open-preset-disclosure="false"
-                        :streaming="liveReasoningStreaming"
-                      />
-                    </section>
-                    <section
-                      v-else-if="expandedDialogueReasoning === turn.assistantMessageId && liveReasoningText"
-                      class="context-detail reasoning-detail"
-                    >
-                      <ReasoningDisplay
-                        :text="liveReasoningText"
-                        :raw-message="pseudo.streamText"
-                        :message-id="turn.assistantMessageId"
-                        :streaming="liveReasoningStreaming"
-                      />
-                    </section>
-                  </template>
-                  <template v-else>
-                    <p v-if="turn.reaction || dialogueVisible(turn.assistantText).reaction" class="dialogue-reaction">
-                      {{ turn.reaction || dialogueVisible(turn.assistantText).reaction }}
-                    </p>
-                    <RenderedMessageHtml
-                      class="dialogue-copy"
-                      :html="formatDialogue(turn.assistantText, turn.assistantMessageId)"
-                      :message-id="turn.assistantMessageId"
-                    />
-                    <section
-                      v-if="
-                        resolveTurnReasoning(turn) &&
-                        messageUsesOwnDisclosure(turn.assistantText, turn.assistantMessageId)
-                      "
-                      class="context-detail reasoning-detail"
-                    >
-                      <ReasoningDisplay
-                        :text="resolveTurnReasoning(turn)"
-                        :raw-message="turn.assistantText"
-                        :message-id="turn.assistantMessageId"
-                        :open-preset-disclosure="false"
-                        :editable="Boolean(turn.reasoningEditable)"
-                      />
-                    </section>
-                    <section
-                      v-else-if="expandedDialogueReasoning === turn.assistantMessageId && resolveTurnReasoning(turn)"
-                      class="context-detail reasoning-detail"
-                    >
-                      <ReasoningDisplay
-                        :text="resolveTurnReasoning(turn)"
-                        :raw-message="turn.assistantText"
-                        :message-id="turn.assistantMessageId"
-                        :editable="Boolean(turn.reasoningEditable)"
-                      />
-                    </section>
-                  </template>
-                </div>
-              </template>
-
-              <template v-if="isLiveDialogueEntry(entry)">
-                <div v-if="pendingUserText" class="timeline-dialogue-turn user pending">
-                  <span>你</span>
-                  <p>{{ pendingUserText }}</p>
-                </div>
-                <div class="timeline-dialogue-turn character live">
-                  <div class="dialogue-turn-heading">
-                    <span>{{ entry.stage.targetName }}</span>
-                    <em><i class="fa-solid fa-circle-notch fa-spin"></i> {{ liveStatus }}</em>
-                    <button
-                      v-if="liveReasoningText && !liveReasoningUsesOwnDisclosure"
-                      type="button"
-                      class="reasoning-mini-trigger"
-                      :class="{ active: expandedDialogueReasoning === LIVE_DIALOGUE_REASONING_ID }"
-                      :aria-expanded="expandedDialogueReasoning === LIVE_DIALOGUE_REASONING_ID"
-                      title="展开灵台观照"
-                      @click="toggleDialogueReasoning(LIVE_DIALOGUE_REASONING_ID)"
-                    >
-                      <i class="fa-solid fa-fire-flame-curved"></i>
-                      <span>观照</span>
-                    </button>
-                  </div>
-                  <p v-if="pseudo.streamReaction" class="dialogue-reaction">{{ pseudo.streamReaction }}</p>
-                  <RenderedMessageHtml
-                    v-if="pseudo.streamText"
-                    class="dialogue-copy"
-                    :html="liveDialogueHtml"
-                    :message-id="pseudo.view.latestMessageId"
-                  />
-                  <div v-else class="waiting-dots"><i></i><i></i><i></i></div>
-                  <section
-                    v-if="liveReasoningText && liveReasoningUsesOwnDisclosure"
-                    class="context-detail reasoning-detail"
-                  >
-                    <ReasoningDisplay
-                      :text="liveReasoningText"
-                      :raw-message="pseudo.streamText"
-                      :message-id="pseudo.view.latestMessageId"
-                      :open-preset-disclosure="false"
-                      :streaming="liveReasoningStreaming"
-                    />
-                  </section>
-                  <section
-                    v-else-if="expandedDialogueReasoning === LIVE_DIALOGUE_REASONING_ID && liveReasoningText"
-                    class="context-detail reasoning-detail"
-                  >
-                    <ReasoningDisplay
-                      :text="liveReasoningText"
-                      :raw-message="pseudo.streamText"
-                      :message-id="pseudo.view.latestMessageId"
-                      :streaming="liveReasoningStreaming"
-                    />
-                  </section>
-                </div>
-              </template>
-            </div>
           </article>
         </template>
 
@@ -500,23 +240,17 @@
 
 <script setup lang="ts">
 import { formatDurationSeconds } from '../action-text';
-import { resolveCompanionPortrait } from '../character-assets';
 import {
   buildStoryTurnView,
-  checkMessageUsesOwnDisclosure,
   cleanUserActionPreview,
   EMPTY_STORY_TURN_VIEW,
-  resolveTurnReasoningText,
   type StoryTurnView,
 } from '../composables/use-story-turn-view';
 import { useStreamFollow } from '../composables/use-stream-follow';
 import { restoreReadingPosition, type ReadingPosition } from '../reading-position';
-import { formatMessageHtml, parseMessageContent } from '../message-content';
 import type { PseudoLayerTimelineEntry } from '../pseudo-layer-protocol';
 import { useDataStore, usePseudoLayerStore, useThemeStore } from '../store';
 import InlineInputEditor from './InlineInputEditor.vue';
-import ReasoningDisplay from './ReasoningDisplay.vue';
-import RenderedMessageHtml from './RenderedMessageHtml.vue';
 import ScenePortraitRail from './ScenePortraitRail.vue';
 import StoryTurnBody from './StoryTurnBody.vue';
 
@@ -558,10 +292,8 @@ const {
 const openMenuId = ref<number | null>(null);
 const expandedContext = ref('');
 const expandedPrompts = ref(new Set<number>());
-const expandedDialogueReasoning = ref<number | null>(null);
 const editingInputId = ref<number | null>(null);
 const LIVE_STORY_REASONING_ID = -1;
-const LIVE_DIALOGUE_REASONING_ID = -2;
 const deleteTarget = ref<{ messageId: number; label: string } | null>(null);
 let initialPositioned = false;
 let pendingInitialPosition = props.initialPosition?.view === 'timeline' ? props.initialPosition : null;
@@ -579,17 +311,13 @@ let settleAnchorFrame: number | null = null;
 const initialSettleTimers: number[] = [];
 
 type LiveViewportAnchor = {
-  kind: 'story' | 'dialogue';
   blockIndex: number;
   text: string;
   relativeTop: number;
 };
 
-const isLiveDialogue = computed(() => pseudo.isGenerating && pseudo.generationInteractionMode === 'dialogue');
-const isLiveStory = computed(() => pseudo.isGenerating && pseudo.generationInteractionMode !== 'dialogue');
+const isLiveStory = computed(() => pseudo.isGenerating);
 const pendingUserText = computed(() => pseudo.generationUserMessage.trim() || pseudo.draftPrompt.trim());
-const messageUsesOwnDisclosure = (rawMessage: string, messageId: number) =>
-  checkMessageUsesOwnDisclosure(rawMessage, messageId, appearance.preferences.reasoningAppearance);
 const liveStoryView = computed(() =>
   buildStoryTurnView({
     rawMessage: pseudo.streamText,
@@ -599,41 +327,19 @@ const liveStoryView = computed(() =>
     streaming: true,
   }),
 );
-const liveReasoningText = computed(() => liveStoryView.value.reasoningText);
 const liveReasoningStreaming = computed(
   () =>
     pseudo.isGenerating &&
     (pseudo.liveReasoningState === 'thinking' || liveStoryView.value.inlineReasoningIncomplete),
 );
-const liveReasoningUsesOwnDisclosure = computed(() => liveStoryView.value.usesOwnDisclosure);
-const liveDialogueHtml = computed(() => formatMessageHtml(pseudo.streamText, pseudo.view.latestMessageId));
 const liveStatus = computed(() => pseudo.generationLabel);
-const isRerollTargetTurn = (messageId: number) => pseudo.isRerolling && messageId === pseudo.rerollTargetMessageId;
 const isRerollTargetEntry = (entry: PseudoLayerTimelineEntry) =>
   pseudo.isRerolling && entry.messageIds.includes(pseudo.rerollTargetMessageId);
-const liveDialogueAttached = computed(() => {
-  const latest = pseudo.timelineEntries.at(-1);
-  return (
-    isLiveDialogue.value &&
-    !pseudo.isRerolling &&
-    latest?.stage.kind === 'dialogue' &&
-    latest.stage.sessionId === pseudo.activeDialogue?.sessionId
-  );
-});
 const showReturnLatest = computed(
   () => pseudo.timelineHasNewer || (!isFollowing.value && (pseudo.isGenerating || pseudo.timelineEntries.length > 0)),
 );
 
 const cleanUserText = (text: string) => cleanUserActionPreview(text);
-const dialogueVisible = (text: string) => parseMessageContent(text).dialogue;
-const formatDialogue = (text: string, messageId: number) =>
-  formatMessageHtml(parseMessageContent(text).dialogue.dialogue, messageId);
-const resolveTurnReasoning = (turn: { assistantText: string; reasoning?: string; reasoningEditable?: boolean }) =>
-  resolveTurnReasoningText({
-    rawMessage: turn.assistantText,
-    nativeReasoning: turn.reasoning ?? '',
-    reasoningEditable: turn.reasoningEditable,
-  });
 const formatDuration = formatDurationSeconds;
 
 const staticStoryViews = computed(() => {
@@ -671,20 +377,6 @@ const getStoryView = (entry: PseudoLayerTimelineEntry): StoryTurnView => {
   }
   return staticStoryViews.value.get(entry.representativeMessageId) ?? EMPTY_STORY_TURN_VIEW;
 };
-
-const dialoguePortrait = (targetName: string, canonicalName: string) =>
-  resolveCompanionPortrait({
-    targetName,
-    canonicalName,
-    galleryCards: data.galleryCards,
-    customFront: data.红颜角色库[canonicalName]?.自定义立绘?.正面,
-  });
-
-const isLiveDialogueEntry = (entry: PseudoLayerTimelineEntry) =>
-  liveDialogueAttached.value &&
-  entry.stage.kind === 'dialogue' &&
-  entry.stage.sessionId === pseudo.activeDialogue?.sessionId &&
-  entry === pseudo.timelineEntries.at(-1);
 
 const toggleMenu = (messageId: number) => {
   openMenuId.value = openMenuId.value === messageId ? null : messageId;
@@ -726,9 +418,6 @@ const isContextOpen = (messageId: number, panel: 'reasoning' | 'variable') =>
 const toggleContext = (messageId: number, panel: 'reasoning' | 'variable') => {
   const key = contextKey(messageId, panel);
   expandedContext.value = expandedContext.value === key ? '' : key;
-};
-const toggleDialogueReasoning = (messageId: number) => {
-  expandedDialogueReasoning.value = expandedDialogueReasoning.value === messageId ? null : messageId;
 };
 
 const requestInitialPage = () => {
@@ -823,12 +512,8 @@ const captureLiveViewportAnchor = (): LiveViewportAnchor | null => {
   const element = scrollRef.value;
   if (!element) return null;
   const storyScope = element.querySelector<HTMLElement>("[data-timeline-live='story'], .story-entry.rerolling");
-  const dialogueScope = [...element.querySelectorAll<HTMLElement>('.timeline-dialogue-turn.character.live')].at(-1);
-  const kind = storyScope ? 'story' : dialogueScope ? 'dialogue' : null;
-  const copy =
-    storyScope?.querySelector<HTMLElement>('.story-prose') ??
-    dialogueScope?.querySelector<HTMLElement>('.dialogue-copy');
-  if (!kind || !copy) return null;
+  const copy = storyScope?.querySelector<HTMLElement>('.story-prose');
+  if (!copy) return null;
 
   const blocks = [...copy.children].filter(
     (candidate): candidate is HTMLElement =>
@@ -850,7 +535,6 @@ const captureLiveViewportAnchor = (): LiveViewportAnchor | null => {
     blocks.at(-1)!;
 
   return {
-    kind,
     blockIndex: blocks.indexOf(block),
     text: normalizeAnchorText(block.textContent).slice(0, 160),
     relativeTop: block.getBoundingClientRect().top - scrollRect.top,
@@ -863,11 +547,7 @@ const restoreLiveViewportAnchor = (anchor: LiveViewportAnchor) => {
     if (!props.active || !element || isFollowing.value) return;
     const latestEntry = [...element.querySelectorAll<HTMLElement>('[data-timeline-id]')].at(-1);
     if (!latestEntry) return;
-    const copies =
-      anchor.kind === 'story'
-        ? [...latestEntry.querySelectorAll<HTMLElement>('.story-prose')]
-        : [...latestEntry.querySelectorAll<HTMLElement>('.dialogue-copy')];
-    const copy = copies.at(-1);
+    const copy = [...latestEntry.querySelectorAll<HTMLElement>('.story-prose')].at(-1);
     if (!copy) return;
     const blocks = [...copy.children].filter(
       (candidate): candidate is HTMLElement =>
@@ -1009,7 +689,7 @@ watch(
     if (props.active && initialPositioned && isFollowing.value) queueFollow();
   },
 );
-watch([() => pseudo.streamText, () => pseudo.streamReaction, () => pseudo.liveReasoning], () => {
+watch([() => pseudo.streamText, () => pseudo.liveReasoning], () => {
   if (props.active) queueFollow();
 });
 watch(
@@ -1017,7 +697,6 @@ watch(
   (generating, wasGenerating) => {
     if (!wasGenerating && generating) {
       if (expandedContext.value === contextKey(LIVE_STORY_REASONING_ID, 'reasoning')) expandedContext.value = '';
-      if (expandedDialogueReasoning.value === LIVE_DIALOGUE_REASONING_ID) expandedDialogueReasoning.value = null;
       if (
         props.active &&
         !pseudo.isRerolling &&
@@ -1154,9 +833,7 @@ onBeforeUnmount(() => {
 }
 
 .entry-token-count,
-.dialogue-token-count,
-.entry-response-time,
-.dialogue-response-time {
+.entry-response-time {
   flex: none;
   color: var(--text-secondary);
   font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
@@ -1164,8 +841,7 @@ onBeforeUnmount(() => {
   font-weight: 500;
 }
 
-.entry-response-time,
-.dialogue-response-time {
+.entry-response-time {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1425,260 +1101,6 @@ onBeforeUnmount(() => {
   content: none;
 }
 
-.context-detail {
-  margin-top: 10px;
-  padding: 13px 15px;
-  border: 1px solid var(--line-subtle);
-  border-radius: 6px;
-  color: var(--text-secondary);
-  background: color-mix(in srgb, var(--surface-inset) 84%, transparent);
-  font-size: 11px;
-  line-height: 1.72;
-}
-
-/* Rich presets and the built-in theme own their card surface. Do not place the generic timeline
- * detail panel behind them, otherwise its padding becomes a visible dark
- * frame around the reasoning card. */
-.context-detail.reasoning-detail:has(
-    .reasoning-presentation:is([data-presentation='preset'], [data-presentation='theme'])
-  ) {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  color: inherit;
-  background: transparent;
-}
-
-.dialogue-entry {
-  overflow: visible;
-  border: 1px solid var(--paper-border);
-  border-radius: var(--radius-md, 10px);
-  background: var(--paper-surface);
-  box-shadow:
-    var(--card-shadow, 0 16px 38px rgba(0, 0, 0, 0.2)),
-    inset 0 1px 0 var(--paper-highlight);
-}
-
-.dialogue-entry.latest {
-  border-color: color-mix(in srgb, var(--jade) 44%, var(--paper-border));
-}
-
-.dialogue-block-heading {
-  min-height: 54px;
-  padding: 8px 14px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  border-bottom: 1px solid var(--line-subtle);
-  background: color-mix(in srgb, var(--surface-inset) 72%, transparent);
-}
-
-.dialogue-block-heading img,
-.dialogue-avatar {
-  width: 36px;
-  height: 36px;
-  flex: none;
-  border: 1px solid var(--line-strong);
-  border-radius: 50%;
-  object-fit: cover;
-}
-
-.dialogue-avatar {
-  display: grid;
-  place-items: center;
-  color: var(--jade);
-  background: color-mix(in srgb, var(--jade) 8%, var(--surface-inset));
-}
-
-.dialogue-block-heading > span:not(.dialogue-avatar) {
-  min-width: 0;
-  display: grid;
-  gap: 1px;
-}
-
-.dialogue-block-heading small {
-  color: var(--text-secondary);
-  font-size: 9px;
-}
-
-.dialogue-block-heading strong {
-  color: var(--text-accent);
-  font-family: 'Songti SC', 'STSong', serif;
-}
-
-.dialogue-block-heading em {
-  margin-left: auto;
-  color: var(--text-secondary);
-  font-size: 9px;
-  font-style: normal;
-}
-
-.dialogue-turn-list {
-  padding: clamp(14px, 2.8vw, 28px);
-  display: grid;
-  gap: 13px;
-}
-
-.timeline-dialogue-turn {
-  min-width: 0;
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.timeline-dialogue-turn.user {
-  justify-content: flex-end;
-}
-
-.timeline-dialogue-turn.user > span {
-  order: 2;
-  width: 24px;
-  height: 24px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  color: var(--gold);
-  background: color-mix(in srgb, var(--gold) 10%, var(--surface-inset));
-  font-size: 9px;
-}
-
-.timeline-dialogue-turn.user > p,
-.dialogue-user-message > p {
-  max-width: min(78%, 660px);
-  margin: 0;
-  padding: 9px 12px;
-  border: 1px solid color-mix(in srgb, var(--gold) 20%, var(--line-subtle));
-  border-radius: 8px 2px 8px 8px;
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--gold) 7%, var(--surface-inset));
-  line-height: 1.65;
-  white-space: pre-wrap;
-}
-
-.dialogue-user-message {
-  max-width: min(78%, 660px);
-  display: grid;
-  justify-items: end;
-  gap: 4px;
-}
-
-.dialogue-user-message > p {
-  width: 100%;
-  max-width: none;
-}
-
-.timeline-dialogue-turn.character {
-  max-width: min(86%, 760px);
-  padding: 10px 12px;
-  display: block;
-  border: 1px solid color-mix(in srgb, var(--jade) 18%, var(--line-subtle));
-  border-radius: 2px 8px 8px 8px;
-  background: color-mix(in srgb, var(--jade) 5%, var(--surface-inset));
-}
-
-.dialogue-turn-heading {
-  min-height: 24px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--jade);
-  font-size: 10px;
-}
-
-.dialogue-turn-heading > button {
-  padding: 3px 5px;
-  border: 0;
-  color: var(--text-secondary);
-  background: transparent;
-  cursor: pointer;
-}
-
-.dialogue-turn-heading > button.reasoning-mini-trigger {
-  min-height: 24px;
-  padding: 3px 7px;
-  gap: 5px;
-  border: 1px solid color-mix(in srgb, var(--jade) 28%, var(--line-subtle));
-  border-radius: 999px;
-  color: var(--jade);
-  background:
-    radial-gradient(circle at 18% 0%, color-mix(in srgb, var(--jade) 13%, transparent), transparent 48%),
-    color-mix(in srgb, var(--surface-inset) 82%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 4%, transparent);
-}
-
-.dialogue-turn-heading > button.reasoning-mini-trigger:hover,
-.dialogue-turn-heading > button.reasoning-mini-trigger.active {
-  border-color: color-mix(in srgb, var(--gold) 46%, var(--line-strong));
-  color: var(--gold);
-  background: color-mix(in srgb, var(--button-active) 82%, var(--surface-inset));
-  box-shadow: 0 0 13px color-mix(in srgb, var(--accent-glow) 24%, transparent);
-}
-
-.reasoning-mini-trigger > span {
-  font-family: 'Songti SC', STSong, serif;
-  letter-spacing: 0.08em;
-}
-
-.reasoning-mini-trigger > small {
-  padding-left: 5px;
-  border-left: 1px solid color-mix(in srgb, var(--gold) 22%, transparent);
-  color: var(--gold-soft);
-  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
-}
-
-.dialogue-turn-heading > .entry-menu-wrap {
-  margin-left: auto;
-}
-
-.dialogue-turn-heading em {
-  margin-left: auto;
-  color: var(--text-secondary);
-  font-size: 9px;
-  font-style: normal;
-}
-
-.dialogue-reaction {
-  margin: 3px 0 8px;
-  color: var(--text-secondary);
-  font-family: 'Songti SC', 'STSong', serif;
-  font-size: 11px;
-  font-style: italic;
-}
-
-.dialogue-copy {
-  color: var(--text-primary);
-  font-size: calc(var(--reading-font-size) * 0.9);
-  line-height: 1.82;
-}
-
-.dialogue-copy :deep(p) {
-  margin: 0 0 0.7em;
-}
-
-.waiting-dots {
-  min-height: 26px;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.waiting-dots i {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--jade);
-  animation: timeline-dot 1.2s ease-in-out infinite;
-}
-
-.waiting-dots i:nth-child(2) {
-  animation-delay: 0.14s;
-}
-
-.waiting-dots i:nth-child(3) {
-  animation-delay: 0.28s;
-}
-
 .timeline-loading,
 .timeline-empty,
 .timeline-error {
@@ -1795,19 +1217,6 @@ onBeforeUnmount(() => {
   background: var(--semantic-danger);
 }
 
-@keyframes timeline-dot {
-  0%,
-  70%,
-  100% {
-    opacity: 0.28;
-    transform: translateY(0);
-  }
-  35% {
-    opacity: 1;
-    transform: translateY(-3px);
-  }
-}
-
 @media screen and (max-width: 760px) {
   .timeline-scroll {
     padding: 10px 0 66px;
@@ -1835,35 +1244,9 @@ onBeforeUnmount(() => {
     padding: 9px 10px;
   }
 
-  .dialogue-entry {
-    border-right: 0;
-    border-left: 0;
-    border-radius: 0;
-    box-shadow: none;
-  }
-
-  .dialogue-turn-list {
-    padding: 12px 10px 16px;
-  }
-
-  .timeline-dialogue-turn.user > p,
-  .dialogue-user-message {
-    max-width: 84%;
-  }
-
-  .timeline-dialogue-turn.character {
-    max-width: 92%;
-  }
-
   .return-latest {
     right: 12px;
     bottom: 10px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .waiting-dots i {
-    animation: none;
   }
 }
 </style>

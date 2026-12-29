@@ -29,7 +29,8 @@
       @toggle-status="toggleStatusCollapsed"
       @open-map="openMapFromHeader"
       @open-greeting-index="openGreetingIndex"
-      @open-preset="openView('preset')"
+      @open-creator="openOpeningCreator"
+      @open-preset="openPresetPanel"
       @open-settings="openReadingSettings"
       @open-editor="openCurrentEditor"
       @toggle-immersive="toggleImmersive"
@@ -60,8 +61,14 @@
           :mobile-layout="isMobileViewport"
           :initial-position="reloadedReading"
           @open-editor="openCurrentEditor"
+          @open-creator="openOpeningCreator"
         />
-        <PresetPanel v-else-if="activeView === 'preset'" />
+        <PresetPanel
+          v-else-if="activeView === 'preset'"
+          :requested-tab="requestedPresetTab"
+          :tab-request-nonce="presetTabRequestNonce"
+          @applied="handleOpeningApplied"
+        />
         <CultivationPanel v-else-if="activeView === 'cultivation'" />
         <SkillsPanel v-else-if="activeView === 'skills'" />
         <InventoryPanel v-else-if="activeView === 'inventory'" />
@@ -94,10 +101,6 @@
       :mobile-layout="isMobileViewport"
       :immersive="isImmersive"
       :reading-mode="readingMode"
-      @open-view="openView"
-    />
-    <DialogueDrawer
-      v-if="!isDetachedMode && (pseudoLayerStore.dialogueDrawerOpen || pseudoLayerStore.isDialogueActive)"
     />
 
     <ReadingSettingsPanel
@@ -123,14 +126,13 @@ import BattlePanel from './components/BattlePanel.vue';
 import { resolveCombatStageMode } from './components/combat-utils';
 import CompanionsPanel from './components/CompanionsPanel.vue';
 import CultivationPanel from './components/CultivationPanel.vue';
-import DialogueDrawer from './components/DialogueDrawer.vue';
 import GalleryPanel from './components/GalleryPanel.vue';
 import GalleryPreviewDialog from './components/GalleryPreviewDialog.vue';
 import InventoryPanel from './components/InventoryPanel.vue';
 import MapPanel, { type MapFocusRequest } from './components/MapPanel.vue';
 import type { OpenMapPayload } from './components/LocalMapCard.vue';
 import PeacePanel from './components/PeacePanel.vue';
-import PresetPanel from './components/PresetPanel.vue';
+import PresetPanel, { type PresetPanelTab } from './components/PresetPanel.vue';
 import PseudoCommandDock from './components/PseudoCommandDock.vue';
 import PseudoStoryReader from './components/PseudoStoryReader.vue';
 import RawMessageEditor from './components/RawMessageEditor.vue';
@@ -147,6 +149,7 @@ import shanhaiArt from './assets/shanhai-scroll.svg?url';
 import starrailGlassArt from './assets/starrail-glass-aurora.svg?url';
 import velvetOperaArt from './assets/velvet-opera-rose.svg?url';
 import { resolveMapAnchor } from '../灯火阑珊/map-system';
+import { isGreetingIndexMessage, OPEN_CUSTOM_CREATOR_STORAGE_KEY } from '../开场白索引/protocol';
 import { openStandaloneGreetingIndex } from './greeting-index-bridge';
 import { resolveMortalMartialProfile } from './mortal-profile';
 import { createMovingPanelFit } from './moving-panel-fit';
@@ -252,6 +255,71 @@ const openReadingSettings = () => {
 };
 const openGreetingIndex = () => {
   void openStandaloneGreetingIndex();
+};
+const requestedPresetTab = ref<PresetPanelTab | undefined>(undefined);
+const presetTabRequestNonce = ref(0);
+const clearCustomCreatorStorageKey = () => {
+  try {
+    window.parent?.localStorage?.removeItem(OPEN_CUSTOM_CREATOR_STORAGE_KEY);
+  } catch {
+    // ignore cross-frame storage errors
+  }
+  try {
+    window.localStorage?.removeItem(OPEN_CUSTOM_CREATOR_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+};
+const openOpeningCreator = () => {
+  if (isDetachedMode.value && isStatusCollapsed.value) toggleStatusCollapsed();
+  clearCustomCreatorStorageKey();
+  requestedPresetTab.value = 'creator';
+  presetTabRequestNonce.value += 1;
+  openView('preset');
+};
+const openPresetPanel = () => {
+  if (isDetachedMode.value && isStatusCollapsed.value) toggleStatusCollapsed();
+  requestedPresetTab.value = undefined;
+  openView('preset');
+};
+const handleOpeningApplied = () => {
+  if (isDetachedMode.value) {
+    openView('gallery');
+    return;
+  }
+  openView(readingViewForMode(readingMode.value));
+};
+const consumeCustomCreatorWakeupSignal = () => {
+  let hasSignal = false;
+  try {
+    if (window.parent?.localStorage?.getItem(OPEN_CUSTOM_CREATOR_STORAGE_KEY)) {
+      hasSignal = true;
+    }
+  } catch {
+    // ignore cross-frame storage errors
+  }
+  if (!hasSignal) {
+    try {
+      if (window.localStorage?.getItem(OPEN_CUSTOM_CREATOR_STORAGE_KEY)) {
+        hasSignal = true;
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+  if (hasSignal) {
+    openOpeningCreator();
+  }
+};
+const handleCreatorMessage = (event: MessageEvent) => {
+  if (isGreetingIndexMessage(event.data) && event.data.type === 'enter-custom-creator') {
+    openOpeningCreator();
+  }
+};
+const handleCreatorStorage = (event: StorageEvent) => {
+  if (event.key === OPEN_CUSTOM_CREATOR_STORAGE_KEY && event.newValue) {
+    consumeCustomCreatorWakeupSignal();
+  }
 };
 watch([viewportMode, () => pseudoLayerStore.isNativeLatest], () => {
   isStatusCollapsed.value = readStatusCollapsedPreference();
@@ -648,11 +716,9 @@ watch(
   (next, previous) => {
     if (isDetachedMode.value) return;
     if (previous === 'idle' && next !== 'idle') {
-      hasEnteredStreaming.value = pseudoLayerStore.generationInteractionMode !== 'dialogue';
-      if (hasEnteredStreaming.value) {
-        activeView.value = readingViewForMode(readingMode.value);
-        restoreReadingPreference();
-      }
+      hasEnteredStreaming.value = true;
+      activeView.value = readingViewForMode(readingMode.value);
+      restoreReadingPreference();
     }
     if (previous !== 'idle' && next === 'idle' && hasEnteredStreaming.value) {
       hasEnteredStreaming.value = false;
@@ -704,7 +770,7 @@ watch(
         : targetMessageId;
     if (stateMessageId !== targetMessageId) {
       store.viewMessage(stateMessageId, { preserveGallery: true });
-      if (!pseudoLayerStore.dialogueDrawerOpen) store.parseCurrentMessageCards(targetMessageId);
+      store.parseCurrentMessageCards(targetMessageId);
       return;
     }
     store.viewMessage(targetMessageId);
@@ -717,9 +783,17 @@ onMounted(() => {
   const parentChat = window.parent.document.querySelector('#chat');
   if (parentChat) parentChatResizeObserver.observe(parentChat);
   window.addEventListener('resize', scheduleViewportUpdate);
+  window.addEventListener('message', handleCreatorMessage);
+  window.addEventListener('storage', handleCreatorStorage);
+  try {
+    window.parent.addEventListener('storage', handleCreatorStorage);
+  } catch {
+    // ignore cross-frame listener errors
+  }
   window.parent.addEventListener('resize', handleParentViewportResize);
   window.parent.visualViewport?.addEventListener('resize', handleParentViewportResize);
   scheduleViewportUpdate();
+  consumeCustomCreatorWakeupSignal();
 });
 onBeforeUnmount(() => {
   saveReadingPosition(window.frameElement as HTMLIFrameElement | null, String(SillyTavern.getCurrentChatId() ?? ''));
@@ -728,6 +802,13 @@ onBeforeUnmount(() => {
   pseudoLayerStore.dispose();
   store.dispose();
   window.removeEventListener('resize', scheduleViewportUpdate);
+  window.removeEventListener('message', handleCreatorMessage);
+  window.removeEventListener('storage', handleCreatorStorage);
+  try {
+    window.parent.removeEventListener('storage', handleCreatorStorage);
+  } catch {
+    // ignore cross-frame listener errors
+  }
   window.parent.removeEventListener('resize', handleParentViewportResize);
   window.parent.visualViewport?.removeEventListener('resize', handleParentViewportResize);
   if (viewportUpdateFrame !== null) window.parent.cancelAnimationFrame(viewportUpdateFrame);
@@ -992,7 +1073,6 @@ onBeforeUnmount(() => {
 }
 .cultivation-status[data-theme='peachPudding'] :deep(.tab-btn.active),
 .cultivation-status[data-theme='peachPudding'] :deep(.reading-mode-switch button.active),
-.cultivation-status[data-theme='peachPudding'] :deep(.interaction-segments button.active),
 .cultivation-status[data-theme='peachPudding'] :deep(.primary-command:not(.stop)) {
   color: #5a3430;
   border-color: rgba(222, 132, 156, 0.52);

@@ -11,7 +11,6 @@ export const PSEUDO_LAYER_USER_MESSAGE_EDITING_VERSION = 10;
 export const PSEUDO_LAYER_REASONING_ISOLATION_VERSION = 11;
 export const PSEUDO_LAYER_PENDING_INPUT_RECOVERY_VERSION = 12;
 export const PSEUDO_LAYER_REASONING_EDITING_VERSION = 13;
-export const PSEUDO_LAYER_DIALOGUE_DRAWER_VERSION = 14;
 export const PSEUDO_LAYER_DETACHED_VERSION = 15;
 export const PSEUDO_LAYER_DETACHED_STORAGE_KEY = 'denghuolanshan:pseudo-layer:detached';
 
@@ -21,72 +20,14 @@ export const isSupportedPseudoLayerVersion = (value: unknown): value is number =
   value >= PSEUDO_LAYER_MIN_COMPATIBLE_VERSION &&
   value <= PSEUDO_LAYER_VERSION;
 
-export type InteractionMode = 'story' | 'dialogue';
+export type InteractionMode = 'story';
 export type PseudoLayerHistoryKind = InteractionMode;
-export type DialogueChannel = 'present' | 'transmission';
-export type DialogueEngineKind = 'native' | 'dedicated';
-
-export type DialogueSessionState = {
-  emotion?: string;
-  topic?: string;
-  subtext?: string;
-  unresolvedThreads?: string[];
-};
-
-export type DialogueMemoryEvent = {
-  id: string;
-  kind: 'promise' | 'boundary' | 'conflict' | 'disclosure';
-  summary: string;
-  status: 'open' | 'resolved';
-  resolves?: string[];
-};
-
-export type DialogueRelationEvent = {
-  id: string;
-  kind: 'positive' | 'negative' | 'promise' | 'boundary' | 'attitude';
-  summary: string;
-  favorDelta?: -1 | 0 | 1;
-  applied: boolean;
-};
-
-export type DialogueVisualCard = {
-  name: string;
-  img_code: string;
-  back_text: string;
-};
-
-export type DialogueVariableEffects = {
-  favor?: boolean;
-  relationship?: boolean;
-  relationContext?: boolean;
-  chronicle?: boolean;
-};
-
-export type DialogueContext = {
-  mode: 'dialogue';
-  sessionId: string;
-  targetName: string;
-  canonicalName: string;
-  channel: DialogueChannel;
-  /** 发起幕间交谈时所在的正文楼层；旧记录允许缺省并由控制器向前推断。 */
-  anchorStoryMessageId?: number;
-};
 
 export type StoryInteraction = { mode: 'story' };
-export type PseudoLayerInteraction = StoryInteraction | DialogueContext;
+export type PseudoLayerInteraction = StoryInteraction;
 
 export type PseudoLayerStoryStage = { kind: 'story' };
-export type PseudoLayerDialogueStage = {
-  kind: 'dialogue';
-  sessionId: string;
-  targetName: string;
-  canonicalName: string;
-  channel: DialogueChannel;
-  turnCount: number;
-  engine?: DialogueEngineKind;
-  anchorStoryMessageId?: number;
-};
-export type PseudoLayerStage = PseudoLayerStoryStage | PseudoLayerDialogueStage;
+export type PseudoLayerStage = PseudoLayerStoryStage;
 
 export type PseudoLayerTimelineTurn = {
   generationNotice?: string;
@@ -94,27 +35,11 @@ export type PseudoLayerTimelineTurn = {
   userMessageId?: number;
   userText: string;
   assistantText: string;
-  reaction?: string;
   reasoning: string;
   reasoningDuration: number | null;
   reasoningEditable?: boolean;
   responseDuration?: number;
   tokenCount?: number;
-  visualCard?: DialogueVisualCard;
-  variableEffects?: DialogueVariableEffects;
-};
-
-export type PseudoLayerDialogueThread = {
-  sessionId: string;
-  anchorStoryMessageId: number;
-  representativeMessageId: number;
-  messageIds: number[];
-  targetName: string;
-  canonicalName: string;
-  channel: DialogueChannel;
-  turnCount: number;
-  engine?: DialogueEngineKind;
-  turns: PseudoLayerTimelineTurn[];
 };
 
 export type PseudoLayerTimelineEntry = {
@@ -124,7 +49,6 @@ export type PseudoLayerTimelineEntry = {
   historyIndex: number;
   stage: PseudoLayerStage;
   turns: PseudoLayerTimelineTurn[];
-  dialogueThreads?: PseudoLayerDialogueThread[];
 };
 
 export type PseudoLayerTimelineDirection = 'around' | 'older' | 'newer';
@@ -137,26 +61,6 @@ export type PseudoLayerHistoryState = {
   previousMessageId?: number;
   nextMessageId?: number;
   isLatest: boolean;
-};
-
-export type PseudoLayerInteractionMetadata = {
-  version: 1 | 2 | 3;
-  kind: 'dialogue';
-  sessionId: string;
-  targetName: string;
-  canonicalName: string;
-  channel: DialogueChannel;
-  rawUserText?: string;
-  userMessageId?: number;
-  engine?: DialogueEngineKind;
-  operationId?: string;
-  reaction?: string;
-  sessionState?: DialogueSessionState;
-  memoryEvents?: DialogueMemoryEvent[];
-  relationEvents?: DialogueRelationEvent[];
-  anchorStoryMessageId?: number;
-  visualCard?: DialogueVisualCard;
-  variableEffects?: DialogueVariableEffects;
 };
 
 export type PseudoLayerGenerationState = 'idle' | 'preparing' | 'generating' | 'saving' | 'stopping';
@@ -189,10 +93,8 @@ export type PseudoLayerView = {
   activeInteraction: PseudoLayerInteraction;
   /** 新版界面的正文主轴锚点。 */
   latestStoryMessageId?: number;
-  /** 包含隐藏幕间楼层在内的最新状态快照楼层。 */
+  /** 最新状态快照楼层。 */
   latestStateMessageId?: number;
-  /** 当前所选正文下归档的幕间线程。 */
-  dialogueThreads?: PseudoLayerDialogueThread[];
 };
 
 export type PseudoLayerRequest =
@@ -289,13 +191,6 @@ export type PseudoLayerRequest =
       type: 'return_latest';
       history?: PseudoLayerHistoryKind;
     }
-  | {
-      channel: typeof PSEUDO_LAYER_CHANNEL;
-      version: number;
-      type: 'set_interaction';
-      interaction: DialogueContext;
-    }
-  | { channel: typeof PSEUDO_LAYER_CHANNEL; version: number; type: 'end_interaction' }
   | { channel: typeof PSEUDO_LAYER_CHANNEL; version: number; type: 'set_detached'; detached: boolean }
   | { channel: typeof PSEUDO_LAYER_CHANNEL; version: number; type: 'toggle_native_input' };
 
@@ -325,7 +220,6 @@ export type PseudoLayerResponse =
       type: 'stream';
       requestId: string;
       text: string;
-      reaction?: string;
     }
   | {
       channel: typeof PSEUDO_LAYER_CHANNEL;
@@ -408,8 +302,6 @@ const REQUEST_TYPES = new Set([
   'select_entry',
   'select_history',
   'return_latest',
-  'set_interaction',
-  'end_interaction',
   'set_detached',
   'toggle_native_input',
 ]);

@@ -5,7 +5,12 @@ import {
   type GreetingOpeningEntry,
   type HeroineProfile,
 } from './catalog';
-import type { GreetingIndexOpenOptions, GreetingIndexViewMode } from './protocol';
+import {
+  GREETING_INDEX_CHANNEL,
+  OPEN_CUSTOM_CREATOR_STORAGE_KEY,
+  type GreetingIndexOpenOptions,
+  type GreetingIndexViewMode,
+} from './protocol';
 import { executeSwitchOpening, readGreetingChatRuntimeState, type GreetingChatRuntimeState } from './switcher';
 import {
   buildThemeStyleVars,
@@ -16,6 +21,41 @@ import {
 import type { ThemeId } from '../灯火通明-测试版/themes';
 
 export type RosterSelection = string; // heroine name | '__custom__' | '__guide__'
+
+export function dispatchEnterCustomCreatorSignal(): void {
+  const timestamp = String(Date.now());
+  try {
+    const storage = window.parent?.localStorage ?? window.localStorage;
+    storage?.setItem(OPEN_CUSTOM_CREATOR_STORAGE_KEY, timestamp);
+  } catch {
+    // ignore storage write failures in restricted frames
+  }
+
+  const payload = {
+    channel: GREETING_INDEX_CHANNEL,
+    type: 'enter-custom-creator' as const,
+  };
+
+  try {
+    window.parent?.postMessage(payload, '*');
+  } catch {
+    // ignore parent postMessage failure
+  }
+
+  try {
+    const frames = window.parent?.frames;
+    const count = typeof frames?.length === 'number' ? frames.length : 0;
+    for (let i = 0; i < count; i += 1) {
+      try {
+        frames[i]?.postMessage(payload, '*');
+      } catch {
+        // ignore cross-origin or detached iframe errors
+      }
+    }
+  } catch {
+    // ignore frames enumeration failure
+  }
+}
 
 export const useGreetingIndexStore = defineStore('dhl-greeting-index', () => {
   const visible = ref(false);
@@ -35,6 +75,7 @@ export const useGreetingIndexStore = defineStore('dhl-greeting-index', () => {
   // 序章原文预览与中途切换确认
   const previewOpening = ref<GreetingOpeningEntry | null>(null);
   const pendingConfirmOpening = ref<GreetingOpeningEntry | null>(null);
+  const pendingEnterCustomCreator = ref(false);
 
   // 主题同步
   const themeId = ref<ThemeId>(readSyncedThemeId());
@@ -227,6 +268,7 @@ export const useGreetingIndexStore = defineStore('dhl-greeting-index', () => {
     syncTheme();
     previewOpening.value = null;
     pendingConfirmOpening.value = null;
+    pendingEnterCustomCreator.value = false;
     lightboxOpen.value = false;
     visible.value = true;
     await refreshCatalog(false);
@@ -241,7 +283,14 @@ export const useGreetingIndexStore = defineStore('dhl-greeting-index', () => {
     lightboxOpen.value = false;
     previewOpening.value = null;
     pendingConfirmOpening.value = null;
+    pendingEnterCustomCreator.value = false;
     visible.value = false;
+  };
+
+  const cancelMidChatSwitch = () => {
+    if (switchingIndex.value !== null) return;
+    pendingConfirmOpening.value = null;
+    pendingEnterCustomCreator.value = false;
   };
 
   const toggle = async (options?: GreetingIndexOpenOptions) => {
@@ -252,17 +301,55 @@ export const useGreetingIndexStore = defineStore('dhl-greeting-index', () => {
     await open(options);
   };
 
+  const resolveCustomOpeningTarget = (target?: GreetingOpeningEntry): GreetingOpeningEntry | null =>
+    target ??
+    catalog.value.customOpenings[0] ??
+    catalog.value.openings.find(item => item.kind === 'custom') ??
+    null;
+
+  const enterCustomCreator = async (target?: GreetingOpeningEntry) => {
+    if (switchingIndex.value !== null) return;
+    refreshRuntime();
+    const customTarget = resolveCustomOpeningTarget(target);
+    if (!customTarget) {
+      dispatchEnterCustomCreatorSignal();
+      close();
+      return;
+    }
+
+    if (runtime.value.currentIndex === customTarget.index && runtime.value.laterMessageCount === 0) {
+      dispatchEnterCustomCreatorSignal();
+      close();
+      return;
+    }
+
+    if (runtime.value.laterMessageCount > 0) {
+      pendingEnterCustomCreator.value = true;
+      pendingConfirmOpening.value = customTarget;
+      return;
+    }
+
+    pendingEnterCustomCreator.value = true;
+    await performSwitch(customTarget, false);
+  };
+
   const requestSwitchOpening = async (target: GreetingOpeningEntry) => {
     if (switchingIndex.value !== null) return;
     refreshRuntime();
+    if (target.kind === 'custom') {
+      await enterCustomCreator(target);
+      return;
+    }
     if (runtime.value.currentIndex === target.index && runtime.value.laterMessageCount === 0) {
       close();
       return;
     }
     if (runtime.value.laterMessageCount > 0) {
+      pendingEnterCustomCreator.value = false;
       pendingConfirmOpening.value = target;
       return;
     }
+    pendingEnterCustomCreator.value = false;
     await performSwitch(target, false);
   };
 
@@ -274,15 +361,23 @@ export const useGreetingIndexStore = defineStore('dhl-greeting-index', () => {
 
   const performSwitch = async (target: GreetingOpeningEntry, clearLaterMessages: boolean) => {
     switchingIndex.value = target.index;
+    const shouldWakeCreator = pendingEnterCustomCreator.value || target.kind === 'custom';
     try {
       const ok = await executeSwitchOpening(target, { clearLaterMessages });
       if (ok) {
         pendingConfirmOpening.value = null;
         previewOpening.value = null;
+        pendingEnterCustomCreator.value = false;
         refreshRuntime();
+        if (shouldWakeCreator) {
+          dispatchEnterCustomCreatorSignal();
+        }
         visible.value = false;
+      } else {
+        pendingEnterCustomCreator.value = false;
       }
     } catch (error) {
+      pendingEnterCustomCreator.value = false;
       console.error('[开场白索引] 切换开局失败', error);
       toastr.error('切换开局失败，请查看控制台日志。');
     } finally {
@@ -309,6 +404,7 @@ export const useGreetingIndexStore = defineStore('dhl-greeting-index', () => {
     lightboxOpen,
     previewOpening,
     pendingConfirmOpening,
+    pendingEnterCustomCreator,
     themeId,
     reduceMotion,
     currentTheme,
@@ -333,8 +429,10 @@ export const useGreetingIndexStore = defineStore('dhl-greeting-index', () => {
     open,
     close,
     toggle,
+    enterCustomCreator,
     requestSwitchOpening,
     confirmMidChatSwitch,
+    cancelMidChatSwitch,
     inspectHeroineFromAllView,
   };
 });

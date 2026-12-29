@@ -47,7 +47,7 @@ const props = withDefaults(
     content: string;
     userMessageId: number;
     assistantMessageId: number;
-    variant?: 'story' | 'dialogue' | 'bar';
+    variant?: 'story' | 'bar';
   }>(),
   { variant: 'story' },
 );
@@ -220,10 +220,6 @@ button.save-button {
 button:disabled {
   opacity: 0.38;
   cursor: not-allowed;
-}
-
-.inline-input-editor.dialogue textarea {
-  font-size: var(--reading-font-size);
 }
 
 .inline-input-editor.bar {

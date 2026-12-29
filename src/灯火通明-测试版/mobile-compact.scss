@@ -8,7 +8,7 @@
       min-width: 0;
     }
 
-    :is(.brief-title, .brief-desc, .connections-list button, .affairs-panel footer > button, .result-link, .tracked-label, .source-chip, .main-art-chip, .rarity-name, .rarity-desc, .skill-name, .skill-desc, .item-name, .item-desc, .status-seal, .protection-tag, .standing-badge, .residual-chip, .result-list span, .advice-prose, .evidence-row span, .scene-tag, .enemy-detail span, .telemetry-val strong, .companion-info, .talk-btn span) {
+    :is(.brief-title, .brief-desc, .connections-list button, .affairs-panel footer > button, .result-link, .tracked-label, .source-chip, .main-art-chip, .rarity-name, .rarity-desc, .skill-name, .skill-desc, .item-name, .item-desc, .status-seal, .protection-tag, .standing-badge, .residual-chip, .result-list span, .advice-prose, .evidence-row span, .scene-tag, .enemy-detail span, .telemetry-val strong, .companion-info) {
       max-width: 100%;
       overflow-wrap: anywhere;
     }
@@ -23,7 +23,7 @@
     }
 
     :is(.identity-eyebrow span, .masthead-eyebrow span) { width: 18px; }
-    :is(.talk-actions, .preset-panel .preset-actions) { flex-direction: column; gap: 7px; }
+    .preset-panel .preset-actions { flex-direction: column; gap: 7px; }
     :is(.progress-actions, .omen-actions, .trib-actions) { width: 100%; flex-wrap: wrap; gap: 6px; }
     :is(.cultivation-action-btn, .omen-action-btn, .trib-action-btn, .tactical-btn, .quick-actions button) {
       flex: 1 1 auto;
@@ -50,7 +50,6 @@
     .scroll-left-column { gap: 10px; padding: 0; }
     .portrait-seat { display: flex; justify-content: center; }
     .portrait-frame { width: min(132px, 58%); height: auto; max-height: none; }
-    .talk-btn { flex: none; width: 100%; min-height: 34px; padding: 7px 10px; font-size: 12px; i { flex: none; } }
     :is(.scroll-page, .npc-ledger) { flex: none; overflow: visible; padding-inline: 0; }
     .portrait-dialog { width: calc(100% - 16px); padding: 14px; }
 

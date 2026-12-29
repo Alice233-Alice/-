@@ -1,6 +1,4 @@
 import {
-  DialogueContext,
-  DialogueEngineKind,
   PSEUDO_LAYER_CHANNEL,
   PSEUDO_LAYER_DETACHED_STORAGE_KEY,
   PSEUDO_LAYER_VERSION,
@@ -8,29 +6,23 @@ import {
   PseudoLayerGenerationState,
   PseudoLayerHistoryKind,
   PseudoLayerHistoryState,
-  PseudoLayerInteraction,
-  PseudoLayerInteractionMetadata,
   PseudoLayerPendingInput,
   PseudoLayerReasoningState,
   PseudoLayerRequest,
   PseudoLayerResponse,
   PseudoLayerStage,
   PseudoLayerTimelineEntry,
-  PseudoLayerDialogueThread,
   PseudoLayerTimelineTurn,
   PseudoLayerView,
   isPseudoLayerRequest,
-} from '../灯火通明/pseudo-layer-protocol';
-import { Schema } from '../灯火通明/schema';
-import { readAdviceInput, readPlayerInput } from '../灯火通明/player-input';
+} from '../灯火通明-测试版/pseudo-layer-protocol';
+import { readAdviceInput, readPlayerInput } from '../灯火通明-测试版/player-input';
 import {
-  extractDialogueContent,
   extractInlineReasoning,
   parseMessageContent,
   sanitizeReasoningText,
   selectReasoningText,
-} from '../灯火通明/message-content';
-import { ParsedDialogueGeneration, generateDialogueReply, parseDialogueGeneration } from './dialogue-engine';
+} from '../灯火通明-测试版/message-content';
 import { buildJourneyContext, JOURNEY_GENERATION_PREFIX, JOURNEY_PROMPT_ID } from '../灯火通明-测试版/journey';
 import { clearReadingPosition, saveReadingPosition } from '../灯火通明-测试版/reading-position';
 
@@ -119,11 +111,7 @@ type ActiveGeneration = {
   operation: PseudoLayerGenerationOperation;
   state: Exclude<PseudoLayerGenerationState, 'idle'>;
   baseMessageId: number;
-  interaction: PseudoLayerInteraction;
   rawUserText: string;
-  engine: DialogueEngineKind;
-  generationId?: string;
-  operationId?: string;
   chatId?: string;
   baselineLastMessageId?: number;
   cancelled?: boolean;
@@ -131,7 +119,6 @@ type ActiveGeneration = {
   sent: boolean;
   received: boolean;
   streamText: string;
-  streamReaction: string;
   reasoning?: GenerationReasoning;
   lockedView?: PseudoLayerView;
   rerollOriginal?: {
@@ -185,7 +172,6 @@ const INPUT_STORAGE_KEY = 'denghuolanshan:pseudo-layer:native-input-collapsed';
 const PENDING_NATIVE_REROLL_STORAGE_KEY = 'denghuolanshan:pseudo-layer:pending-native-rerolls-v1';
 const MOBILE_INPUT_DEFAULT_APPLIED_KEY = 'denghuolanshan:pseudo-layer:mobile-native-input-default-v1';
 const MOBILE_VIEWPORT_QUERY = '(max-width: 760px)';
-const DIALOGUE_CARRYOVER_PROMPT_ID = 'denghuolanshan:dialogue-carryover';
 const INTERACTION_KEY = 'dhl_pseudo_interaction';
 const GENERATION_NOTICE_KEY = 'dhl_pseudo_generation_notice';
 const STAGE_CLASS = 'dhl-pseudo-stage';
@@ -216,11 +202,9 @@ const frameLoadStartedAt = new WeakMap<HTMLIFrameElement, number>();
 
 // Heavy presets emit dense DOM and message-event bursts, so stage work stays cached and coalesced.
 let activeGeneration: ActiveGeneration | null = null;
-let activeInteraction: PseudoLayerInteraction = STORY_INTERACTION;
 let selectedMessageId: number | null = null;
 const selectedHistoryMessageIds: Record<PseudoLayerHistoryKind, number | null> = {
   story: null,
-  dialogue: null,
 };
 let selectedHistoryKind: PseudoLayerHistoryKind | null = null;
 let browsingHistory = false;
@@ -255,7 +239,6 @@ let pendingStreamDispatch: {
   requestId: string;
   source: ReplyTarget;
   text: string;
-  reaction?: string;
   reasoning?: GenerationReasoning;
 } | null = null;
 let controllerDisposed = false;
@@ -300,7 +283,6 @@ const flushQueuedStream = (generation?: ActiveGeneration | null) => {
     type: 'stream',
     requestId: pending.requestId,
     text: pending.text,
-    ...(pending.reaction ? { reaction: pending.reaction } : {}),
   });
   if (pending.reasoning) {
     send(pending.source, {
@@ -311,7 +293,7 @@ const flushQueuedStream = (generation?: ActiveGeneration | null) => {
   }
 };
 
-const queueStream = (generation: ActiveGeneration, text: string, reaction = '', reasoning?: GenerationReasoning) => {
+const queueStream = (generation: ActiveGeneration, text: string, reasoning?: GenerationReasoning) => {
   const queuedReasoning =
     reasoning ??
     (pendingStreamDispatch?.requestId === generation.requestId ? pendingStreamDispatch.reasoning : undefined);
@@ -319,7 +301,6 @@ const queueStream = (generation: ActiveGeneration, text: string, reaction = '', 
     requestId: generation.requestId,
     source: generation.source,
     text,
-    ...(reaction ? { reaction } : {}),
     ...(queuedReasoning ? { reasoning: queuedReasoning } : {}),
   };
   if (streamDispatchTimer !== null) return;
@@ -358,7 +339,6 @@ const replayGeneration = (generation: ActiveGeneration, source: ReplyTarget) => 
       type: 'stream',
       requestId: generation.requestId,
       text: generation.streamText,
-      ...(generation.streamReaction ? { reaction: generation.streamReaction } : {}),
     });
   }
   if (generation.reasoning) {
@@ -373,48 +353,6 @@ const replayGeneration = (generation: ActiveGeneration, source: ReplyTarget) => 
 const asReplyTarget = (source: MessageEventSource | null): ReplyTarget | null => {
   if (!source || typeof (source as Window).postMessage !== 'function') return null;
   return source as ReplyTarget;
-};
-
-const normalizeDialogueContext = (value: unknown): DialogueContext | null => {
-  if (!value || typeof value !== 'object') return null;
-  const candidate = value as Partial<DialogueContext>;
-  if (candidate.mode !== 'dialogue' || (candidate.channel !== 'present' && candidate.channel !== 'transmission')) {
-    return null;
-  }
-  const sessionId = String(candidate.sessionId ?? '').trim();
-  const targetName = String(candidate.targetName ?? '').trim();
-  const canonicalName = String(candidate.canonicalName ?? '').trim();
-  if (!sessionId || !targetName || !canonicalName) return null;
-  const anchorStoryMessageId = Number(candidate.anchorStoryMessageId);
-  return {
-    mode: 'dialogue',
-    sessionId,
-    targetName,
-    canonicalName,
-    channel: candidate.channel,
-    ...(Number.isInteger(anchorStoryMessageId) && anchorStoryMessageId >= 0 ? { anchorStoryMessageId } : {}),
-  };
-};
-
-const isSameInteraction = (left: PseudoLayerInteraction, right: PseudoLayerInteraction) =>
-  left.mode === right.mode &&
-  (left.mode === 'story' ||
-    (right.mode === 'dialogue' &&
-      left.sessionId === right.sessionId &&
-      left.targetName === right.targetName &&
-      left.canonicalName === right.canonicalName &&
-      left.channel === right.channel &&
-      left.anchorStoryMessageId === right.anchorStoryMessageId));
-
-const setActiveInteraction = (interaction: PseudoLayerInteraction) => {
-  const normalized =
-    interaction.mode === 'dialogue' ? (normalizeDialogueContext(interaction) ?? STORY_INTERACTION) : STORY_INTERACTION;
-  const next =
-    normalized.mode === 'dialogue' && normalized.anchorStoryMessageId === undefined
-      ? { ...normalized, anchorStoryMessageId: latestStoryStageId() }
-      : normalized;
-  if (isSameInteraction(activeInteraction, next)) return;
-  activeInteraction = next;
 };
 
 const getMessageElement = (messageId: number) =>
@@ -620,104 +558,27 @@ const getAllMessages = (): ChatMessage[] => {
   return getChatMessages(`0-${lastMessageId}`);
 };
 
-const getAdjacentMessages = (messageId: number): ChatMessage[] => {
-  if (!Number.isFinite(messageId) || messageId < 0) return [];
-  const normalizedMessageId = Math.trunc(messageId);
-  return getChatMessages(`${Math.max(0, normalizedMessageId - 1)}-${normalizedMessageId}`);
-};
-
 const invalidateStageSnapshot = () => {
   stageSnapshotCache = null;
   stageSnapshotLastMessageId = Number.NaN;
 };
 
-const migrateLegacyDialogueMessages = async () => {
-  const messages = [...getAllMessages()].sort((left, right) => left.message_id - right.message_id);
-  const updates: Parameters<typeof setChatMessages>[0] = [];
-  let latestStoryMessageId: number | undefined;
-
-  messages.forEach(message => {
-    const metadata = readInteractionMetadata(message);
-    if (message.role === 'assistant' && !metadata) {
-      latestStoryMessageId = message.message_id;
-      return;
-    }
-    if (!metadata || latestStoryMessageId === undefined) return;
-    const nextMetadata: PseudoLayerInteractionMetadata = {
-      ...metadata,
-      version: 3,
-      anchorStoryMessageId: metadata.anchorStoryMessageId ?? latestStoryMessageId,
-    };
-    if (message.is_hidden && metadata.version === 3 && metadata.anchorStoryMessageId !== undefined) return;
-    updates.push({
-      message_id: message.message_id,
-      is_hidden: true,
-      extra: {
-        ...(message.extra ?? {}),
-        [INTERACTION_KEY]: nextMetadata,
-      },
-    });
-  });
-
-  if (updates.length === 0) return;
-  await setChatMessages(updates, { refresh: 'affected' });
-  invalidateStageSnapshot();
-  viewRevision += 1;
-  console.info(`[灯火阑珊·幕间交谈] 已归档 ${updates.length} 条旧交谈楼层`);
+// 旧档兼容守卫：历史隐藏交谈楼层在扫描时静默跳过，不混入正文时间线。
+const isLegacyDialogueMessage = (message: ChatMessage | undefined) => {
+  const extra = message?.extra as Record<string, any> | undefined;
+  const swipeRecord = message as Record<string, any> | undefined;
+  const swipeExtra = (swipeRecord?.swipes_info?.[Number(swipeRecord?.swipe_id)] ??
+    swipeRecord?.swipe_info?.[Number(swipeRecord?.swipe_id)])?.extra;
+  const value =
+    extra?.[INTERACTION_KEY] ??
+    extra?.extra?.[INTERACTION_KEY] ??
+    swipeExtra?.[INTERACTION_KEY] ??
+    swipeExtra?.extra?.[INTERACTION_KEY];
+  return Boolean(value && typeof value === 'object' && value.kind === 'dialogue');
 };
-
-const readInteractionMetadata = (message: ChatMessage | undefined): PseudoLayerInteractionMetadata | null => {
-  if (!message) return null;
-  const direct = message.extra?.[INTERACTION_KEY];
-  const nested = message.extra?.extra?.[INTERACTION_KEY];
-  const value = (direct ?? nested) as Partial<PseudoLayerInteractionMetadata> | undefined;
-  if (!value || (value.version !== 1 && value.version !== 2 && value.version !== 3) || value.kind !== 'dialogue') {
-    return null;
-  }
-  const context = normalizeDialogueContext({ mode: 'dialogue', ...value });
-  if (!context) return null;
-  const userMessageId = Number(value.userMessageId);
-  return {
-    ...value,
-    version: value.version,
-    kind: 'dialogue',
-    ...context,
-    ...(typeof value.rawUserText === 'string' ? { rawUserText: value.rawUserText } : {}),
-    ...(Number.isFinite(userMessageId) ? { userMessageId } : {}),
-  } as PseudoLayerInteractionMetadata;
-};
-
-const toDialogueContext = (metadata: PseudoLayerInteractionMetadata): DialogueContext => ({
-  mode: 'dialogue',
-  sessionId: metadata.sessionId,
-  targetName: metadata.targetName,
-  canonicalName: metadata.canonicalName,
-  channel: metadata.channel,
-  ...(Number.isInteger(metadata.anchorStoryMessageId) ? { anchorStoryMessageId: metadata.anchorStoryMessageId } : {}),
-});
 
 const findPreviousUserMessage = (messages: ChatMessage[], messageId: number) =>
-  [...messages].reverse().find(message => message.role === 'user' && message.message_id < messageId);
-
-const findPreviousMessage = (messages: ChatMessage[], messageId: number) =>
-  [...messages].reverse().find(message => message.message_id < messageId);
-
-const resolveAssistantInteractionMetadata = (
-  message: ChatMessage | undefined,
-  messages: ChatMessage[],
-): PseudoLayerInteractionMetadata | null => {
-  const direct = readInteractionMetadata(message);
-  if (direct || !message || message.role !== 'assistant') return direct;
-
-  const userMessage = findPreviousMessage(messages, message.message_id);
-  if (userMessage?.role !== 'user') return null;
-  const userMetadata = readInteractionMetadata(userMessage);
-  if (!userMetadata) return null;
-  return {
-    ...userMetadata,
-    userMessageId: userMessage.message_id,
-  };
-};
+  [...messages].reverse().find(message => message.role === 'user' && message.message_id < messageId && !isLegacyDialogueMessage(message));
 
 const getAssistantMessagesFromDom = (): ChatMessage[] =>
   [...tavernDocument.querySelectorAll<HTMLElement>('#chat > .mes')]
@@ -738,47 +599,16 @@ const buildStageEntries = (
   previousMessages: Map<number, ChatMessage>,
 ): StageEntry[] => {
   const entries: StageEntry[] = [];
-  let latestStoryMessageId: number | undefined;
   assistantMessages.forEach(message => {
-    const directMetadata = readInteractionMetadata(message);
     const previousMessage = previousMessages.get(message.message_id);
-    const inheritedMetadata =
-      !directMetadata && previousMessage?.role === 'user' ? readInteractionMetadata(previousMessage) : null;
-    const metadata =
-      directMetadata ??
-      (inheritedMetadata ? { ...inheritedMetadata, userMessageId: previousMessage!.message_id } : null);
-    const anchorStoryMessageId = metadata?.anchorStoryMessageId ?? latestStoryMessageId;
-    const previous = entries.at(-1);
-    if (
-      metadata &&
-      previous?.stage.kind === 'dialogue' &&
-      previous.stage.sessionId === metadata.sessionId &&
-      previous.stage.anchorStoryMessageId === anchorStoryMessageId
-    ) {
-      previous.messageIds.push(message.message_id);
-      previous.representativeMessageId = message.message_id;
-      previous.stage.turnCount += 1;
-      previous.stage.engine = metadata.engine ?? previous.stage.engine;
+    if (isLegacyDialogueMessage(message) || (previousMessage?.role === 'user' && isLegacyDialogueMessage(previousMessage))) {
       return;
     }
-
     entries.push({
       representativeMessageId: message.message_id,
       messageIds: [message.message_id],
-      stage: metadata
-        ? {
-            kind: 'dialogue',
-            sessionId: metadata.sessionId,
-            targetName: metadata.targetName,
-            canonicalName: metadata.canonicalName,
-            channel: metadata.channel,
-            turnCount: 1,
-            engine: metadata.engine,
-            ...(anchorStoryMessageId !== undefined ? { anchorStoryMessageId } : {}),
-          }
-        : { kind: 'story' },
+      stage: { kind: 'story' },
     });
-    if (!metadata) latestStoryMessageId = message.message_id;
   });
   return entries;
 };
@@ -790,7 +620,9 @@ const getStageSnapshot = (): StageSnapshot => {
   let messages: ChatMessage[];
   let assistantMessages: ChatMessage[];
   try {
-    messages = [...getAllMessages()].sort((left, right) => left.message_id - right.message_id);
+    messages = [...getAllMessages()]
+      .filter(message => !isLegacyDialogueMessage(message))
+      .sort((left, right) => left.message_id - right.message_id);
     assistantMessages = messages.filter(message => message.role === 'assistant');
   } catch (error) {
     console.warn('[灯火阑珊·伪同层] 读取完整聊天楼层失败，暂时使用页面楼层', error);
@@ -955,8 +787,8 @@ const readMessageTokenCount = (message: ChatMessage | undefined) => {
   return Number.isFinite(value) && value >= 0 ? Math.round(value) : undefined;
 };
 
-const readTimelineUserText = (message: ChatMessage | undefined, metadata: PseudoLayerInteractionMetadata | null) => {
-  return readPlayerInput(message, metadata?.rawUserText);
+const readTimelineUserText = (message: ChatMessage | undefined) => {
+  return readPlayerInput(message);
 };
 
 const hydrateStageTurns = (
@@ -970,13 +802,7 @@ const hydrateStageTurns = (
     const assistant = snapshot.messagesById.get(assistantMessageId);
     if (!assistant) return [];
     const previous = snapshot.previousMessages.get(assistantMessageId);
-    const inherited = previous?.role === 'user' ? readInteractionMetadata(previous) : null;
-    const metadata =
-      readInteractionMetadata(assistant) ?? (inherited ? { ...inherited, userMessageId: previous!.message_id } : null);
-    const linkedUser =
-      (metadata?.userMessageId !== undefined ? snapshot.messagesById.get(metadata.userMessageId) : undefined) ??
-      (previous?.role === 'user' ? previous : undefined);
-    const visibleDialogue = metadata ? extractDialogueContent(String(assistant.message ?? '')) : null;
+    const linkedUser = previous?.role === 'user' ? previous : undefined;
     const reasoning = readTimelineReasoning(assistant);
     const responseDuration = readMessageResponseDuration(assistant);
     const tokenCount = readMessageTokenCount(assistant);
@@ -984,21 +810,11 @@ const hydrateStageTurns = (
       {
         assistantMessageId,
         ...(linkedUser ? { userMessageId: linkedUser.message_id } : {}),
-        userText: readTimelineUserText(linkedUser, metadata),
+        userText: readTimelineUserText(linkedUser),
         assistantText: String(assistant.message ?? ''),
         generationNotice: String(
           assistant.extra?.[GENERATION_NOTICE_KEY] ?? assistant.extra?.extra?.[GENERATION_NOTICE_KEY] ?? '',
         ),
-        ...(metadata
-          ? {
-              reaction:
-                String(metadata.reaction ?? visibleDialogue?.reaction ?? '')
-                  .replace(/<\/?(?:反应|正文|会话状态)(?=[\s/>])[^>]*>/gi, '')
-                  .trim() || undefined,
-              ...(metadata.visualCard ? { visualCard: { ...metadata.visualCard } } : {}),
-              ...(metadata.variableEffects ? { variableEffects: { ...metadata.variableEffects } } : {}),
-            }
-          : {}),
         ...reasoning,
         ...(responseDuration !== undefined ? { responseDuration } : {}),
         ...(tokenCount !== undefined ? { tokenCount } : {}),
@@ -1012,51 +828,14 @@ const hydrateStageTurns = (
 // 索引只包含楼层关系；正文、思考和图卡在当前页被请求时才解析。
 const hydrateTimelineEntries = (snapshot: StageSnapshot): PseudoLayerTimelineEntry[] => {
   if (snapshot.timelineEntries) return snapshot.timelineEntries;
-  const historyIndexes: Record<PseudoLayerHistoryKind, number> = { story: 0, dialogue: 0 };
-  const hydratedEntries = snapshot.entries.map<PseudoLayerTimelineEntry>(entry => {
-    const history = entry.stage.kind;
-    historyIndexes[history] += 1;
-
-    return {
-      representativeMessageId: entry.representativeMessageId,
-      messageIds: [...entry.messageIds],
-      index: historyIndexes[history],
-      historyIndex: historyIndexes[history],
-      stage: { ...entry.stage },
-      turns: [],
-    };
-  });
-
-  const storyEntries = hydratedEntries.filter(entry => entry.stage.kind === 'story');
-  const storiesById = new Map(storyEntries.map(entry => [entry.representativeMessageId, entry]));
-  let previousStory: PseudoLayerTimelineEntry | undefined;
-  hydratedEntries.forEach(dialogueEntry => {
-    if (dialogueEntry.stage.kind !== 'dialogue') {
-      previousStory = dialogueEntry;
-      return;
-    }
-    const requestedAnchor = dialogueEntry.stage.anchorStoryMessageId;
-    const anchor = (requestedAnchor !== undefined ? storiesById.get(requestedAnchor) : undefined) ?? previousStory;
-    if (!anchor) return;
-    const thread: PseudoLayerDialogueThread = {
-      sessionId: dialogueEntry.stage.sessionId,
-      anchorStoryMessageId: anchor.representativeMessageId,
-      representativeMessageId: dialogueEntry.representativeMessageId,
-      messageIds: [...dialogueEntry.messageIds],
-      targetName: dialogueEntry.stage.targetName,
-      canonicalName: dialogueEntry.stage.canonicalName,
-      channel: dialogueEntry.stage.channel,
-      turnCount: dialogueEntry.stage.turnCount,
-      engine: dialogueEntry.stage.engine,
-      turns: dialogueEntry.turns,
-    };
-    (anchor.dialogueThreads ??= []).push(thread);
-  });
-
-  storyEntries.forEach((entry, index) => {
-    entry.index = index + 1;
-    entry.historyIndex = index + 1;
-  });
+  const storyEntries = snapshot.entries.map<PseudoLayerTimelineEntry>((entry, index) => ({
+    representativeMessageId: entry.representativeMessageId,
+    messageIds: [...entry.messageIds],
+    index: index + 1,
+    historyIndex: index + 1,
+    stage: { kind: 'story' },
+    turns: [],
+  }));
   snapshot.timelineEntries = storyEntries;
   return storyEntries;
 };
@@ -1067,26 +846,13 @@ const hydrateTimelinePageEntry = (
 ): PseudoLayerTimelineEntry => ({
   ...entry,
   turns: hydrateStageTurns(snapshot, entry),
-  ...(entry.dialogueThreads
-    ? {
-        dialogueThreads: entry.dialogueThreads.map(thread => ({
-          ...thread,
-          turns: hydrateStageTurns(snapshot, thread),
-        })),
-      }
-    : {}),
 });
 
 const findTimelineEntryIndex = (entries: PseudoLayerTimelineEntry[], messageId: number | undefined) => {
   if (!Number.isFinite(messageId)) return entries.length - 1;
   const normalized = Math.trunc(messageId!);
   const exact = entries.findIndex(
-    entry =>
-      entry.representativeMessageId === normalized ||
-      entry.messageIds.includes(normalized) ||
-      entry.dialogueThreads?.some(
-        thread => thread.representativeMessageId === normalized || thread.messageIds.includes(normalized),
-      ),
+    entry => entry.representativeMessageId === normalized || entry.messageIds.includes(normalized),
   );
   return exact >= 0 ? exact : entries.length - 1;
 };
@@ -1376,7 +1142,7 @@ const makeView = (entries = getStageEntries()): PseudoLayerView => {
       detached: detachedMode,
       // The lock freezes navigation, not the pending-input status from before reroll.
       pendingInput,
-      activeInteraction: activeInteraction.mode === 'dialogue' ? { ...activeInteraction } : STORY_INTERACTION,
+      activeInteraction: STORY_INTERACTION,
     };
   }
 
@@ -1404,18 +1170,11 @@ const makeView = (entries = getStageEntries()): PseudoLayerView => {
     detached: detachedMode,
     ...(pendingInput ? { pendingInput } : {}),
     ...(tokenCount !== undefined ? { tokenCount } : {}),
-    stage: selectedEntry?.stage ?? { kind: 'story' },
-    dialogueThreads: detachedMode
-      ? []
-      : (hydrateTimelineEntries(getStageSnapshot())
-          .find(entry => entry.representativeMessageId === selected)
-          ?.dialogueThreads?.map(thread => ({ ...thread, turns: hydrateStageTurns(getStageSnapshot(), thread) })) ??
-        []),
+    stage: { kind: 'story' },
     histories: {
       story: makeHistoryState(entries, 'story'),
-      dialogue: makeHistoryState(entries, 'dialogue'),
     },
-    activeInteraction: activeInteraction.mode === 'dialogue' ? { ...activeInteraction } : STORY_INTERACTION,
+    activeInteraction: STORY_INTERACTION,
   };
 };
 
@@ -1554,11 +1313,9 @@ const setDetachedMode = (detached: boolean, source?: ReplyTarget) => {
   if (detached) rememberStageReadingPosition();
   detachedMode = detached;
   localStorage.setItem(PSEUDO_LAYER_DETACHED_STORAGE_KEY, String(detached));
-  activeInteraction = STORY_INTERACTION;
   selectedMessageId = null;
   selectedHistoryKind = null;
   browsingHistory = false;
-  clearDialogueCarryoverPrompt();
   viewRevision += 1;
   if (detached) {
     frameObserver?.disconnect();
@@ -1694,43 +1451,6 @@ const ensurePseudoMarker = async (messageId: number, refresh: ChatRefreshMode = 
   await setChatMessages([{ message_id: messageId, message: nextContent }], { refresh });
 };
 
-const writeInteractionMetadata = async (
-  messageId: number,
-  context: DialogueContext,
-  options: { rawUserText?: string; userMessageId?: number } = {},
-) => {
-  const message = getChatMessages(messageId)[0];
-  if (!message) return;
-  const existing = readInteractionMetadata(message);
-  const metadata: PseudoLayerInteractionMetadata = {
-    ...existing,
-    version: 3,
-    kind: 'dialogue',
-    ...context,
-    engine: existing?.engine ?? 'native',
-    ...(options.rawUserText ? { rawUserText: options.rawUserText } : {}),
-    ...(Number.isFinite(options.userMessageId) ? { userMessageId: options.userMessageId } : {}),
-  };
-  await setChatMessages(
-    [
-      {
-        message_id: messageId,
-        extra: {
-          ...(message.extra ?? {}),
-          [INTERACTION_KEY]: metadata,
-        },
-      },
-    ],
-    { refresh: 'none' },
-  );
-};
-
-const decorateDialogueInput = (text: string, context: DialogueContext) => {
-  const value = text.trim();
-  const prefix = context.channel === 'present' ? `（对${context.targetName}说）` : `（向${context.targetName}传讯）`;
-  return value.startsWith(prefix) ? value : `${prefix}${value}`;
-};
-
 const triggerNativeSend = (prompt: string) => {
   const textarea = tavernDocument.querySelector<HTMLTextAreaElement>('#send_textarea');
   const sendButton = tavernDocument.querySelector<HTMLElement>('#send_but');
@@ -1739,88 +1459,6 @@ const triggerNativeSend = (prompt: string) => {
   textarea.dispatchEvent(new Event('input', { bubbles: true }));
   textarea.dispatchEvent(new Event('change', { bubbles: true }));
   sendButton.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-};
-
-const setDialogueCarryoverPrompt = async (content = '') => {
-  const context = (
-    tavernWindow as typeof tavernWindow & {
-      SillyTavern?: {
-        getContext?: () => {
-          setExtensionPrompt?: (
-            id: string,
-            content: string,
-            position: -1 | 1,
-            depth: number,
-            scan?: boolean,
-            role?: number,
-          ) => Promise<void> | void;
-        };
-      };
-    }
-  ).SillyTavern?.getContext?.();
-  if (typeof context?.setExtensionPrompt !== 'function') return;
-  await context.setExtensionPrompt(DIALOGUE_CARRYOVER_PROMPT_ID, content, content ? 1 : -1, 1, false, 0);
-};
-
-const buildDialogueCarryoverPrompt = (anchorStoryMessageId: number) => {
-  const snapshot = getStageSnapshot();
-  const storyIndexEntry = hydrateTimelineEntries(snapshot).find(
-    entry => entry.representativeMessageId === anchorStoryMessageId,
-  );
-  const storyEntry = storyIndexEntry ? hydrateTimelinePageEntry(snapshot, storyIndexEntry) : undefined;
-  const threads = storyEntry?.dialogueThreads ?? [];
-  if (threads.length === 0) return '';
-
-  const significantLines: string[] = [];
-  const recentTurns = threads
-    .flatMap(thread =>
-      thread.turns.map(turn => ({
-        ...turn,
-        targetName: thread.targetName,
-      })),
-    )
-    .sort((left, right) => left.assistantMessageId - right.assistantMessageId);
-
-  recentTurns.forEach(turn => {
-    const metadata = readInteractionMetadata(snapshot.messagesById.get(turn.assistantMessageId));
-    metadata?.memoryEvents?.forEach(event => {
-      if (event.status === 'open') significantLines.push(`${metadata.targetName}记住：${event.summary}`);
-    });
-    metadata?.relationEvents?.forEach(event => {
-      if (event.applied) significantLines.push(`${metadata.targetName}关系变化：${event.summary}`);
-    });
-    if (metadata?.sessionState?.unresolvedThreads?.length) {
-      significantLines.push(`${metadata.targetName}未了话题：${metadata.sessionState.unresolvedThreads.join('；')}`);
-    }
-  });
-
-  const quoteLines = recentTurns.slice(-4).flatMap(turn => {
-    const visible = extractDialogueContent(turn.assistantText);
-    return [
-      turn.userText && `{{user}}：${turn.userText}`,
-      visible.dialogue && `${turn.targetName}：${visible.dialogue}`,
-    ].filter(Boolean) as string[];
-  });
-  const content = [
-    '【刚刚发生的幕间交谈】',
-    '以下交谈已经发生，是本轮正文的既成事实。自然承接其关系、承诺和情绪，不要机械复述整段对白。',
-    ...[...new Set(significantLines)].slice(-8),
-    quoteLines.length ? '【近期原话】' : '',
-    ...quoteLines,
-  ]
-    .filter(Boolean)
-    .join('\n');
-  return content.slice(0, 1200);
-};
-
-const prepareDialogueCarryoverPrompt = async (anchorStoryMessageId: number) => {
-  await setDialogueCarryoverPrompt(buildDialogueCarryoverPrompt(anchorStoryMessageId));
-};
-
-const clearDialogueCarryoverPrompt = () => {
-  void setDialogueCarryoverPrompt().catch(error => {
-    console.warn('[灯火阑珊·幕间交谈] 清理正文承接提示失败', error);
-  });
 };
 
 const triggerNativeReroll = async (messageId: number) => {
@@ -1878,7 +1516,7 @@ const isUsableNativeSwipeCandidate = (value: unknown) => {
 function getPendingInput(): PseudoLayerPendingInput | undefined {
   // 正常生成中的 user 楼层由流式视图承载；这里只暴露控制器已失去事务状态的孤立输入。
   if (activeGeneration) return undefined;
-  const messages = getAllMessages();
+  const messages = getAllMessages().filter(message => !isLegacyDialogueMessage(message));
   const latestAssistantId = messages
     .filter(message => message.role === 'assistant' && isUsableNativeSwipeCandidate(message.message))
     .at(-1)?.message_id;
@@ -1893,7 +1531,7 @@ function getPendingInput(): PseudoLayerPendingInput | undefined {
   return {
     messageIds: pendingUsers.map(message => message.message_id),
     latestMessageId: latest.message_id,
-    text: readTimelineUserText(latest, readInteractionMetadata(latest)),
+    text: readTimelineUserText(latest),
     count: pendingUsers.length,
   };
 }
@@ -1916,7 +1554,7 @@ const resolveNativeGenerationUserMessage = (generation: ActiveGeneration): ChatM
 };
 
 const isNativeGenerationAssistant = (generation: ActiveGeneration, messageId: number) => {
-  if (generation.engine !== 'native' || generation.operation !== 'generate') return false;
+  if (generation.operation !== 'generate') return false;
   const message = getChatMessages(messageId)[0];
   if (message?.role !== 'assistant' || !isUsableNativeSwipeCandidate(message.message)) return false;
   const userMessage = resolveNativeGenerationUserMessage(generation);
@@ -2076,7 +1714,6 @@ const writePendingNativeRerolls = (records: PendingNativeRerollRecord[]) => {
 const persistPendingNativeReroll = (generation: ActiveGeneration) => {
   if (
     generation.operation !== 'reroll' ||
-    generation.engine !== 'native' ||
     !generation.chatId ||
     !generation.rerollOriginal ||
     !generation.nativeSwipeOriginal
@@ -2180,7 +1817,6 @@ const rollbackNativeReroll = (generation: ActiveGeneration): Promise<boolean> =>
   if (generation.rerollRollback) return generation.rerollRollback;
   if (
     generation.operation !== 'reroll' ||
-    generation.engine !== 'native' ||
     !generation.rerollOriginal ||
     !generation.nativeSwipeOriginal ||
     !generation.chatId
@@ -2195,7 +1831,7 @@ const rollbackNativeReroll = (generation: ActiveGeneration): Promise<boolean> =>
     clearPendingNativeReroll(generation.chatId, original.messageId);
     invalidateStageSnapshot();
     selectedMessageId = original.messageId;
-    selectedHistoryKind = generation.interaction.mode;
+    selectedHistoryKind = 'story';
     rememberStageSelection(original.messageId);
     browsingHistory = false;
     viewRevision += 1;
@@ -2250,7 +1886,7 @@ const schedulePostRerollRecoverySync = (generation: ActiveGeneration) => {
       const ids = entries.map(entry => entry.representativeMessageId);
       if (!browsingHistory && ids.includes(messageId!)) {
         selectedMessageId = messageId!;
-        selectedHistoryKind = generation.interaction.mode;
+        selectedHistoryKind = 'story';
         rememberStageSelection(messageId!, entries);
       }
       viewRevision += 1;
@@ -2272,7 +1908,6 @@ const failNativeReroll = (generation: ActiveGeneration, error: unknown): Promise
       console.error('[灯火阑珊·伪同层] 原生重生成回滚失败', rollbackError);
     }
     if (activeGeneration !== generation) return;
-    clearDialogueCarryoverPrompt();
     discardQueuedStream();
     send(generation.source, {
       type: 'error',
@@ -2290,7 +1925,7 @@ const failNativeReroll = (generation: ActiveGeneration, error: unknown): Promise
 };
 
 const rollbackNativeGenerationInput = async (generation: ActiveGeneration) => {
-  if (generation.engine !== 'native' || generation.operation !== 'generate') return false;
+  if (generation.operation !== 'generate') return false;
   if (generation.chatId && getCurrentChatId() !== generation.chatId) return false;
   if (findNativeGenerationAssistant(generation)) return false;
 
@@ -2320,7 +1955,7 @@ const rollbackNativeGenerationInput = async (generation: ActiveGeneration) => {
   invalidateStageSnapshot();
   const fallbackMessageId = latestStageId() ?? generation.baseMessageId;
   selectedMessageId = fallbackMessageId;
-  selectedHistoryKind = generation.interaction.mode;
+  selectedHistoryKind = 'story';
   rememberStageSelection(fallbackMessageId);
   browsingHistory = false;
   viewRevision += 1;
@@ -2339,7 +1974,6 @@ const failNativeGeneration = (generation: ActiveGeneration, error: unknown): Pro
       console.error('[灯火阑珊·伪同层] 失败推演的临时输入回滚失败', rollbackError);
     }
     if (activeGeneration !== generation) return;
-    clearDialogueCarryoverPrompt();
     if (!rolledBack) {
       const lateAssistant = findNativeGenerationAssistant(generation);
       if (lateAssistant) {
@@ -2386,7 +2020,7 @@ const recoverFailedNativeRerolls = async () => {
     }
 
     for (const message of getAllMessages()) {
-      if (message.role !== 'assistant') continue;
+      if (message.role !== 'assistant' || isLegacyDialogueMessage(message)) continue;
       const nativeMessage = getNativeSwipeMessage(message.message_id);
       if (!nativeMessage) continue;
       try {
@@ -2422,311 +2056,6 @@ const recoverFailedNativeRerolls = async () => {
   }
 };
 
-const getDialogueMvuSnapshot = (messageId: number): Record<string, any> => {
-  let snapshot: unknown;
-  try {
-    if (typeof Mvu !== 'undefined') {
-      snapshot = Mvu.getMvuData({ type: 'message', message_id: messageId });
-    }
-  } catch (error) {
-    console.warn('[灯火阑珊·短对话] 读取 MVU 快照失败，改用楼层数据', error);
-  }
-  if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
-    snapshot = getChatMessages(messageId)[0]?.data ?? {};
-  }
-  return _.cloneDeep(snapshot as Record<string, any>);
-};
-
-const stripDialogueStructureTags = (text: string) =>
-  text
-    .replace(/<\/?(?:反应|正文|会话状态|visual_cards|pseudo_layer|UpdateVariable|JSONPatch)(?=[\s/>])[^>]*>/gi, '')
-    .trim();
-
-const buildDedicatedDialogueMessage = (result: ParsedDialogueGeneration) => {
-  const reaction = stripDialogueStructureTags(result.reaction);
-  const dialogue = stripDialogueStructureTags(result.dialogue);
-  return [
-    `<反应>${reaction}</反应>`,
-    `<正文>${dialogue}</正文>`,
-    `<visual_cards>${JSON.stringify([result.visualCard])}</visual_cards>`,
-    result.variableUpdateBlock,
-    '<pseudo_layer>',
-    '灯火阑珊',
-    '</pseudo_layer>',
-  ]
-    .filter(Boolean)
-    .join('\n');
-};
-
-const applyDialogueVariableUpdate = async (
-  result: ParsedDialogueGeneration,
-  mvuSnapshot: Record<string, any>,
-): Promise<Record<string, any>> => {
-  const baseline = _.cloneDeep(mvuSnapshot);
-  if (!result.variableUpdateBlock) return baseline;
-  try {
-    await waitGlobalInitialized('Mvu');
-    const updated = await Mvu.parseMessage(result.variableUpdateBlock, baseline as Mvu.MvuData);
-    const statData = _.get(updated, 'stat_data');
-    if (statData && typeof statData === 'object') {
-      _.set(updated, 'stat_data', Schema.parse(statData));
-    }
-    return updated;
-  } catch (error) {
-    console.warn('[灯火阑珊·短对话] 受限变量更新未能通过 MVU/Schema 校验，已保留对白并沿用旧快照', error);
-    result.variableEffects = {};
-    result.variableUpdateBlock = '';
-    return baseline;
-  }
-};
-
-const buildDedicatedMetadata = (
-  generation: ActiveGeneration,
-  context: DialogueContext,
-  userMessageId: number,
-  result?: ParsedDialogueGeneration,
-): PseudoLayerInteractionMetadata => {
-  const reaction = result ? stripDialogueStructureTags(result.reaction) : '';
-  return {
-    version: 3,
-    kind: 'dialogue',
-    ...context,
-    engine: 'dedicated',
-    operationId: generation.operationId,
-    rawUserText: generation.rawUserText,
-    userMessageId,
-    ...(reaction ? { reaction } : {}),
-    ...(result?.sessionState ? { sessionState: result.sessionState } : {}),
-    ...(result?.memoryEvents.length ? { memoryEvents: result.memoryEvents } : {}),
-    ...(result?.relationEvents.length
-      ? {
-          relationEvents: result.relationEvents.map(event => ({
-            ...event,
-            applied: Object.values(result.variableEffects).some(Boolean),
-          })),
-        }
-      : {}),
-    ...(result?.visualCard ? { visualCard: { ...result.visualCard } } : {}),
-    ...(result && Object.values(result.variableEffects).some(Boolean)
-      ? { variableEffects: { ...result.variableEffects } }
-      : {}),
-  };
-};
-
-const getDialogueOperationMessages = (operationId: string) =>
-  getAllMessages().filter(message => readInteractionMetadata(message)?.operationId === operationId);
-
-const rollbackDialogueOperation = async (generation: ActiveGeneration) => {
-  if (!generation.operationId || getCurrentChatId() !== generation.chatId) return;
-  if (generation.operation === 'reroll' && generation.rerollOriginal) {
-    const original = generation.rerollOriginal;
-    await setChatMessages(
-      [
-        {
-          message_id: original.messageId,
-          message: original.message,
-          data: _.cloneDeep(original.data),
-          extra: _.cloneDeep(original.extra),
-        },
-      ],
-      { refresh: 'affected' },
-    );
-    return;
-  }
-  const ids = getDialogueOperationMessages(generation.operationId).map(message => message.message_id);
-  if (ids.length === 0) return;
-  const previousDeletingMessageId = deletingMessageId;
-  deletingMessageId = Math.max(...ids);
-  try {
-    await deleteChatMessagesSafely(ids, 'affected');
-  } finally {
-    deletingMessageId = previousDeletingMessageId;
-  }
-};
-
-const commitDedicatedDialogue = async (
-  generation: ActiveGeneration,
-  context: DialogueContext,
-  result: ParsedDialogueGeneration,
-  mvuSnapshot: Record<string, any>,
-  updatedMvuData: Record<string, any>,
-) => {
-  const baseline = generation.baselineLastMessageId;
-  if (
-    baseline === undefined ||
-    generation.cancelled ||
-    getCurrentChatId() !== generation.chatId ||
-    getLastMessageId() !== baseline
-  ) {
-    throw new Error('生成期间聊天记录已经变化，本轮短对话未写入。');
-  }
-
-  const userMessageId = baseline + 1;
-  const assistantMessageId = baseline + 2;
-  const userMetadata = buildDedicatedMetadata(generation, context, userMessageId);
-  const assistantMetadata = buildDedicatedMetadata(generation, context, userMessageId, result);
-  await createChatMessages(
-    [
-      {
-        role: 'user',
-        is_hidden: true,
-        message: decorateDialogueInput(generation.rawUserText, context),
-        data: _.cloneDeep(mvuSnapshot),
-        extra: { [INTERACTION_KEY]: userMetadata },
-      },
-      {
-        role: 'assistant',
-        is_hidden: true,
-        message: buildDedicatedDialogueMessage(result),
-        data: _.cloneDeep(updatedMvuData),
-        extra: { [INTERACTION_KEY]: assistantMetadata },
-      },
-    ],
-    { refresh: 'affected' },
-  );
-
-  const created = getDialogueOperationMessages(generation.operationId ?? '');
-  const user = created.find(message => message.role === 'user');
-  const assistant = created.find(message => message.role === 'assistant');
-  if (
-    generation.cancelled ||
-    getCurrentChatId() !== generation.chatId ||
-    getLastMessageId() !== assistantMessageId ||
-    user?.message_id !== userMessageId ||
-    assistant?.message_id !== assistantMessageId
-  ) {
-    throw new Error('写入短对话时聊天记录发生并发变化，已撤销本轮写入。');
-  }
-  return assistantMessageId;
-};
-
-const commitDedicatedDialogueReroll = async (
-  generation: ActiveGeneration,
-  context: DialogueContext,
-  result: ParsedDialogueGeneration,
-  updatedMvuData: Record<string, any>,
-) => {
-  const baseline = generation.baselineLastMessageId;
-  const userMessageId = generation.userMessageId;
-  const targetMessageId = generation.baseMessageId;
-  if (
-    baseline === undefined ||
-    userMessageId === undefined ||
-    generation.cancelled ||
-    getCurrentChatId() !== generation.chatId ||
-    getLastMessageId() !== baseline
-  ) {
-    throw new Error('生成期间聊天记录已经变化，本次重答未写入。');
-  }
-
-  const current = getChatMessages(targetMessageId)[0];
-  if (!current || current.role !== 'assistant') throw new Error('没有找到需要重答的角色回复。');
-  const metadata = buildDedicatedMetadata(generation, context, userMessageId, result);
-  await setChatMessages(
-    [
-      {
-        message_id: targetMessageId,
-        is_hidden: true,
-        message: buildDedicatedDialogueMessage(result),
-        data: _.cloneDeep(updatedMvuData),
-        extra: {
-          ...(current.extra ?? {}),
-          [INTERACTION_KEY]: metadata,
-        },
-      },
-    ],
-    { refresh: 'affected' },
-  );
-
-  const updated = getChatMessages(targetMessageId)[0];
-  if (
-    generation.cancelled ||
-    getCurrentChatId() !== generation.chatId ||
-    getLastMessageId() !== baseline ||
-    readInteractionMetadata(updated)?.operationId !== generation.operationId
-  ) {
-    throw new Error('写入重答时聊天记录发生并发变化，已恢复原回复。');
-  }
-  return targetMessageId;
-};
-
-const finishDedicatedGeneration = (generation: ActiveGeneration, messageId: number) => {
-  invalidateStageSnapshot();
-  selectedMessageId =
-    generation.interaction.mode === 'dialogue'
-      ? (generation.interaction.anchorStoryMessageId ?? latestStoryStageId() ?? messageId)
-      : messageId;
-  selectedHistoryKind = 'story';
-  if (selectedMessageId !== null) rememberStageSelection(selectedMessageId);
-  browsingHistory = false;
-  viewRevision += 1;
-  flushQueuedStream(generation);
-  send(generation.source, { type: 'complete', requestId: generation.requestId, messageId });
-  if (activeGeneration === generation) activeGeneration = null;
-  broadcastView();
-};
-
-const runDedicatedDialogueGeneration = async (
-  generation: ActiveGeneration,
-  context: DialogueContext,
-  messages: ChatMessage[],
-  mvuSnapshot: Record<string, any>,
-) => {
-  try {
-    generation.sent = true;
-    sendGenerationState(generation, 'generating');
-    const result = await generateDialogueReply({
-      generationId: generation.generationId!,
-      operationId: generation.operationId!,
-      baseMessageId:
-        generation.operation === 'reroll' && generation.userMessageId !== undefined
-          ? generation.userMessageId
-          : generation.baseMessageId,
-      prompt: generation.rawUserText,
-      context,
-      messages,
-      mvuData: mvuSnapshot,
-      getStreamFallback: () => ({
-        reaction: generation.streamReaction,
-        dialogue: generation.streamText,
-      }),
-    });
-    if (activeGeneration !== generation) return;
-    if (generation.cancelled) throw new Error('本轮短对话已停止。');
-    sendGenerationState(generation, 'saving');
-    const updatedMvuData = await applyDialogueVariableUpdate(result, mvuSnapshot);
-    const messageId =
-      generation.operation === 'reroll'
-        ? await commitDedicatedDialogueReroll(generation, context, result, updatedMvuData)
-        : await commitDedicatedDialogue(generation, context, result, mvuSnapshot, updatedMvuData);
-    if (activeGeneration !== generation) return;
-    finishDedicatedGeneration(generation, messageId);
-  } catch (error) {
-    try {
-      await rollbackDialogueOperation(generation);
-    } catch (rollbackError) {
-      console.error('[灯火阑珊·短对话] 回滚未完成，请检查本轮 operationId', rollbackError);
-    }
-    if (activeGeneration !== generation) return;
-    discardQueuedStream();
-    if (generation.cancelled) {
-      send(generation.source, {
-        type: 'error',
-        requestId: generation.requestId,
-        message: '交谈已停止，输入已保留，可以修改后重试。',
-      });
-    } else {
-      send(generation.source, {
-        type: 'error',
-        requestId: generation.requestId,
-        message: error instanceof Error ? error.message : String(error),
-      });
-    }
-    activeGeneration = null;
-    broadcastView();
-  }
-};
-
 const beginGeneration = (request: Extract<PseudoLayerRequest, { type: 'generate' }>, source: ReplyTarget) => {
   if (activeGeneration || deletingMessageId !== null || updatingMessageId !== null) {
     send(source, { type: 'error', requestId: request.requestId, message: '已有一场生成正在进行。' });
@@ -2734,8 +2063,7 @@ const beginGeneration = (request: Extract<PseudoLayerRequest, { type: 'generate'
   }
   const prompt = request.prompt.trim();
   const entries = getStageEntries();
-  const requestedHistory: PseudoLayerHistoryKind = request.interaction.mode;
-  const anchor = getGenerationAnchor(requestedHistory, entries);
+  const anchor = getGenerationAnchor('story', entries);
   if (!prompt) {
     send(source, { type: 'error', requestId: request.requestId, message: '输入内容不能为空。' });
     return;
@@ -2744,63 +2072,8 @@ const beginGeneration = (request: Extract<PseudoLayerRequest, { type: 'generate'
     send(source, {
       type: 'error',
       requestId: request.requestId,
-      message:
-        requestedHistory === 'dialogue'
-          ? '这不是最新一段交谈，请先返回最新交谈。'
-          : '这不是最新正文，请先返回最新正文。',
+      message: '这不是最新正文，请先返回最新正文。',
     });
-    return;
-  }
-
-  const normalizedDialogue =
-    request.interaction.mode === 'dialogue' ? normalizeDialogueContext(request.interaction) : null;
-  const dialogue =
-    normalizedDialogue && normalizedDialogue.anchorStoryMessageId === undefined
-      ? { ...normalizedDialogue, anchorStoryMessageId: latestStoryStageId(entries) }
-      : normalizedDialogue;
-  const interaction: PseudoLayerInteraction = dialogue ?? STORY_INTERACTION;
-  setActiveInteraction(interaction);
-
-  if (dialogue) {
-    try {
-      const baselineLastMessageId = getLastMessageId();
-      const baseMessageId = latestStageId() ?? request.messageId;
-      const messages = getAllMessages();
-      const mvuSnapshot = getDialogueMvuSnapshot(baseMessageId);
-      const nonce = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-      const generation: ActiveGeneration = {
-        requestId: request.requestId,
-        source,
-        operation: 'generate',
-        state: 'preparing',
-        baseMessageId,
-        interaction: dialogue,
-        rawUserText: prompt,
-        engine: 'dedicated',
-        generationId: `dhl-dialogue-${nonce}`,
-        operationId: `dhl-dialogue-write-${nonce}`,
-        chatId: getCurrentChatId(),
-        baselineLastMessageId,
-        sent: false,
-        received: false,
-        streamText: '',
-        streamReaction: '',
-      };
-      activeGeneration = generation;
-      selectedHistoryKind = 'dialogue';
-      browsingHistory = false;
-      sendGenerationState(generation, 'preparing');
-      applyStageVisibility();
-      void runDedicatedDialogueGeneration(generation, dialogue, messages, mvuSnapshot);
-    } catch (error) {
-      send(source, {
-        type: 'error',
-        requestId: request.requestId,
-        message: error instanceof Error ? error.message : String(error),
-      });
-      activeGeneration = null;
-      broadcastView();
-    }
     return;
   }
 
@@ -2810,15 +2083,12 @@ const beginGeneration = (request: Extract<PseudoLayerRequest, { type: 'generate'
     operation: 'generate',
     state: 'preparing',
     baseMessageId: request.messageId,
-    interaction,
     rawUserText: prompt,
-    engine: 'native',
     chatId: getCurrentChatId(),
     baselineLastMessageId: getLastMessageId(),
     sent: false,
     received: false,
     streamText: '',
-    streamReaction: '',
   };
   selectedHistoryKind = 'story';
   browsingHistory = false;
@@ -2826,18 +2096,15 @@ const beginGeneration = (request: Extract<PseudoLayerRequest, { type: 'generate'
   applyStageVisibility();
 
   const generation = activeGeneration;
-  void prepareDialogueCarryoverPrompt(request.messageId)
-    .then(() => {
-      if (activeGeneration !== generation || generation.cancelled) return;
-      triggerNativeSend(prompt);
-      window.setTimeout(() => {
-        if (!activeGeneration || activeGeneration.requestId !== request.requestId || activeGeneration.sent) return;
-        void failNativeGeneration(activeGeneration, new Error('酒馆没有开始生成，请检查连接和发送按钮状态'));
-      }, 10000);
-    })
-    .catch(error => {
-      if (activeGeneration === generation) void failNativeGeneration(generation, error);
-    });
+  try {
+    triggerNativeSend(prompt);
+    window.setTimeout(() => {
+      if (!activeGeneration || activeGeneration.requestId !== request.requestId || activeGeneration.sent) return;
+      void failNativeGeneration(activeGeneration, new Error('酒馆没有开始生成，请检查连接和发送按钮状态'));
+    }, 10000);
+  } catch (error) {
+    if (activeGeneration === generation) void failNativeGeneration(generation, error);
+  }
 };
 
 const beginReroll = async (request: Extract<PseudoLayerRequest, { type: 'reroll' }>, source: ReplyTarget) => {
@@ -2845,111 +2112,19 @@ const beginReroll = async (request: Extract<PseudoLayerRequest, { type: 'reroll'
     send(source, { type: 'error', requestId: request.requestId, message: '已有一场生成正在进行。' });
     return;
   }
-  let messages = getAllMessages();
-  let message = messages.find(item => item.message_id === request.messageId);
-  let metadata = resolveAssistantInteractionMetadata(message, messages);
+  const messages = getAllMessages();
+  const message = messages.find(item => item.message_id === request.messageId);
   const entries = getStageEntries();
-  const latest = latestStageId();
   const latestStory = latestStoryStageId(entries);
-  if ((metadata && request.messageId !== latest) || (!metadata && request.messageId !== latestStory)) {
+  if (request.messageId !== latestStory) {
     send(source, {
       type: 'error',
       requestId: request.requestId,
-      message: metadata ? '只能重答最新一轮幕间回复。' : '只能重推最新正文。',
+      message: '只能重推最新正文。',
     });
     return;
   }
 
-  if (!metadata) {
-    const dependentEntries = entries.filter(
-      entry => entry.stage.kind === 'dialogue' && entry.stage.anchorStoryMessageId === request.messageId,
-    );
-    const dependentIds = dependentEntries.flatMap(entry =>
-      entry.messageIds.flatMap(assistantMessageId => {
-        const dialogueAssistant = messages.find(candidate => candidate.message_id === assistantMessageId);
-        const dialogueMetadata = resolveAssistantInteractionMetadata(dialogueAssistant, messages);
-        const dialogueUser = Number.isFinite(dialogueMetadata?.userMessageId)
-          ? messages.find(candidate => candidate.message_id === dialogueMetadata?.userMessageId)
-          : findPreviousUserMessage(messages, assistantMessageId);
-        return [assistantMessageId, ...(dialogueUser ? [dialogueUser.message_id] : [])];
-      }),
-    );
-    if (dependentIds.length > 0) {
-      deletingMessageId = Math.max(...dependentIds);
-      try {
-        await deleteChatMessagesSafely(dependentIds, 'affected');
-      } catch (error) {
-        send(source, {
-          type: 'error',
-          requestId: request.requestId,
-          message: `移除依赖幕间交谈失败：${error instanceof Error ? error.message : String(error)}`,
-        });
-        return;
-      } finally {
-        deletingMessageId = null;
-      }
-      invalidateStageSnapshot();
-      messages = getAllMessages();
-      message = messages.find(item => item.message_id === request.messageId);
-      metadata = resolveAssistantInteractionMetadata(message, messages);
-    }
-  }
-
-  if (metadata) {
-    try {
-      if (!message || message.role !== 'assistant') throw new Error('没有找到需要重答的角色回复。');
-      const context = toDialogueContext(metadata);
-      const linkedUser =
-        (metadata.userMessageId !== undefined
-          ? messages.find(item => item.role === 'user' && item.message_id === metadata.userMessageId)
-          : undefined) ?? findPreviousUserMessage(messages, request.messageId);
-      if (!linkedUser) throw new Error('没有找到这条角色回复对应的玩家发言。');
-      const rerollUserText = readTimelineUserText(linkedUser, metadata);
-      if (!rerollUserText) throw new Error('这轮交谈没有可用于重答的玩家发言。');
-
-      const mvuSnapshot = getDialogueMvuSnapshot(linkedUser.message_id);
-      const nonce = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-      setActiveInteraction(context);
-      const lockedView = makeView();
-      const generation: ActiveGeneration = {
-        requestId: request.requestId,
-        source,
-        operation: 'reroll',
-        state: 'preparing',
-        baseMessageId: request.messageId,
-        interaction: context,
-        rawUserText: rerollUserText,
-        engine: 'dedicated',
-        generationId: `dhl-dialogue-reroll-${nonce}`,
-        operationId: `dhl-dialogue-reroll-write-${nonce}`,
-        chatId: getCurrentChatId(),
-        baselineLastMessageId: getLastMessageId(),
-        userMessageId: linkedUser.message_id,
-        sent: false,
-        received: false,
-        streamText: '',
-        streamReaction: '',
-        lockedView,
-        rerollOriginal: captureNativeRerollOriginal(message),
-      };
-      activeGeneration = generation;
-      parkSourceFrame(source);
-      selectedHistoryKind = 'dialogue';
-      browsingHistory = false;
-      sendGenerationState(generation, 'preparing');
-      applyStageVisibility();
-      void runDedicatedDialogueGeneration(generation, context, messages, mvuSnapshot);
-    } catch (error) {
-      send(source, {
-        type: 'error',
-        requestId: request.requestId,
-        message: error instanceof Error ? error.message : String(error),
-      });
-      activeGeneration = null;
-      broadcastView();
-    }
-    return;
-  }
   const previousUser = findPreviousUserMessage(messages, request.messageId);
   if (!message || message.role !== 'assistant') {
     send(source, { type: 'error', requestId: request.requestId, message: '没有找到需要重答的正文。' });
@@ -2959,7 +2134,7 @@ const beginReroll = async (request: Extract<PseudoLayerRequest, { type: 'reroll'
     send(source, { type: 'error', requestId: request.requestId, message: '没有找到这条正文对应的玩家发言。' });
     return;
   }
-  const rerollUserText = readTimelineUserText(previousUser, null);
+  const rerollUserText = readTimelineUserText(previousUser);
   if (!rerollUserText) {
     send(source, { type: 'error', requestId: request.requestId, message: '这轮正文没有可用于重答的玩家发言。' });
     return;
@@ -2979,8 +2154,6 @@ const beginReroll = async (request: Extract<PseudoLayerRequest, { type: 'reroll'
     });
     return;
   }
-  const interaction: PseudoLayerInteraction = STORY_INTERACTION;
-  setActiveInteraction(interaction);
   const lockedView = makeView();
   const generation: ActiveGeneration = {
     requestId: request.requestId,
@@ -2988,15 +2161,12 @@ const beginReroll = async (request: Extract<PseudoLayerRequest, { type: 'reroll'
     operation: 'reroll',
     state: 'preparing',
     baseMessageId: request.messageId,
-    interaction,
     rawUserText: rerollUserText,
-    engine: 'native',
     userMessageId: previousUser?.message_id,
     chatId: getCurrentChatId(),
     sent: false,
     received: false,
     streamText: '',
-    streamReaction: '',
     lockedView,
     rerollOriginal: captureNativeRerollOriginal(message),
     nativeSwipeOriginal: _.cloneDeep(nativeSwipeMessage),
@@ -3035,8 +2205,7 @@ const beginReroll = async (request: Extract<PseudoLayerRequest, { type: 'reroll'
       if (
         !stalledGeneration ||
         stalledGeneration.requestId !== request.requestId ||
-        stalledGeneration.operation !== 'reroll' ||
-        stalledGeneration.engine !== 'native'
+        stalledGeneration.operation !== 'reroll'
       ) {
         return;
       }
@@ -3053,22 +2222,20 @@ const FINISH_DEDUP_WINDOW_MS = 2500;
 const finishMessageInternal = async (messageId: number) => {
   const generation = activeGeneration;
   if (
-    generation?.engine === 'native' &&
-    generation.operation === 'reroll' &&
+    generation?.operation === 'reroll' &&
     (generation.cancelled || messageId !== generation.baseMessageId)
   ) {
     return false;
   }
   const targetMessage = getChatMessages(messageId)[0];
-  if (!targetMessage || targetMessage.role !== 'assistant') {
-    if (generation?.engine === 'native' && generation.operation === 'generate') {
+  if (!targetMessage || targetMessage.role !== 'assistant' || isLegacyDialogueMessage(targetMessage)) {
+    if (generation?.operation === 'generate') {
       await failNativeGeneration(generation, new Error('生成结束但没有形成有效的 AI 回复'));
     }
     return false;
   }
   if (
-    generation?.engine === 'native' &&
-    generation.operation === 'generate' &&
+    generation?.operation === 'generate' &&
     !isNativeGenerationAssistant(generation, messageId)
   ) {
     await failNativeGeneration(generation, new Error('生成结束但回复楼层与本轮输入不匹配'));
@@ -3080,7 +2247,7 @@ const finishMessageInternal = async (messageId: number) => {
   }
 
   try {
-    if (generation?.engine === 'native' && generation.operation === 'reroll') {
+    if (generation?.operation === 'reroll') {
       if (!(await waitForNativeSwipeMaterialized(messageId, 5000, generation))) {
         throw new Error('酒馆尚未完成重生成候选的写入，请稍后再试。');
       }
@@ -3091,29 +2258,12 @@ const finishMessageInternal = async (messageId: number) => {
         throw new Error('重答在完成前被终止');
       }
     }
-    if (generation?.engine === 'native') clearDialogueCarryoverPrompt();
-    if (generation?.interaction.mode === 'dialogue') {
-      await writeInteractionMetadata(messageId, generation.interaction, {
-        rawUserText: generation.rawUserText,
-        userMessageId: generation.userMessageId,
-      });
-    } else if (!generation) {
-      const messages = getAdjacentMessages(messageId);
-      const message = messages.find(item => item.message_id === messageId);
-      const metadata = resolveAssistantInteractionMetadata(message, messages);
-      if (metadata) {
-        await writeInteractionMetadata(messageId, toDialogueContext(metadata), {
-          rawUserText: metadata.rawUserText,
-          userMessageId: metadata.userMessageId,
-        });
-      }
-    }
-    await ensurePseudoMarker(messageId, generation?.engine === 'native' ? 'none' : 'affected');
+    await ensurePseudoMarker(messageId, generation ? 'none' : 'affected');
     const processor = (tavernWindow as TavernRuntimeWindow).SillyTavern?.getContext?.().streamingProcessor;
     const savedMessage = getChatMessages(messageId)[0];
     const hasNarrative = Boolean(parseMessageContent(String(savedMessage?.message ?? '')).narrative.trim());
     const notice =
-      generation?.cancelled || (generation?.engine === 'native' && processor?.isStopped)
+      generation?.cancelled || (generation && processor?.isStopped)
         ? '本回回复已中断，已保留输入和收到的内容。可以重新生成，或删除本回。'
         : !hasNarrative
           ? '本回没有形成可显示的正文。输入与回复原文已保留，可以重新生成或删除本回。'
@@ -3124,12 +2274,12 @@ const finishMessageInternal = async (messageId: number) => {
         { refresh: 'none' },
       );
     }
-    if (generation?.engine === 'native' && generation.operation === 'reroll') {
+    if (generation?.operation === 'reroll') {
       clearPendingNativeReroll(generation.chatId, generation.rerollOriginal?.messageId);
     }
     invalidateStageSnapshot();
     selectedMessageId = messageId;
-    selectedHistoryKind = generation?.interaction.mode ?? null;
+    selectedHistoryKind = 'story';
     rememberStageSelection(messageId);
     browsingHistory = false;
     viewRevision += 1;
@@ -3143,7 +2293,7 @@ const finishMessageInternal = async (messageId: number) => {
   } catch (error) {
     console.error('[灯火阑珊·伪同层] 回复收尾失败', error);
     if (generation) {
-      if (generation.engine === 'native' && generation.operation === 'reroll') {
+      if (generation.operation === 'reroll') {
         await failNativeReroll(generation, error);
         return false;
       }
@@ -3220,7 +2370,7 @@ const settleNativeGeneration = (
 };
 
 const settleStoppedNativeGeneration = (generation: ActiveGeneration) => {
-  if (activeGeneration !== generation || generation.engine !== 'native') return;
+  if (activeGeneration !== generation) return;
   generation.cancelled = true;
   if (generation.operation === 'reroll') {
     void failNativeReroll(generation, new Error('重答在完成前被终止'));
@@ -3237,7 +2387,7 @@ const settleStoppedNativeGeneration = (generation: ActiveGeneration) => {
 // after the native UI and processor both report inactivity; never time out a live stream.
 const reconcileNativeGeneration = () => {
   const generation = activeGeneration;
-  if (!generation || generation.engine !== 'native' || !generation.sent || generation.received) return;
+  if (!generation || !generation.sent || generation.received) return;
   if (generation.generationFailure || generation.rerollFailure) return;
   const processor = (tavernWindow as TavernRuntimeWindow).SillyTavern?.getContext?.().streamingProcessor;
   const stopButton = tavernDocument.querySelector<HTMLElement>('#mes_stop');
@@ -3258,21 +2408,6 @@ const reconcileNativeGeneration = () => {
   } else {
     settleNativeGeneration(generation, Number.NaN, '本次回复中断，模型未返回正文', 0);
   }
-};
-
-const repairDialogueMetadata = async (messageId: number) => {
-  const messages = getAdjacentMessages(messageId);
-  const message = messages.find(item => item.message_id === messageId);
-  if (!message || readInteractionMetadata(message)) return;
-  const metadata = resolveAssistantInteractionMetadata(message, messages);
-  if (!metadata) return;
-  await writeInteractionMetadata(messageId, toDialogueContext(metadata), {
-    rawUserText: metadata.rawUserText,
-    userMessageId: metadata.userMessageId,
-  });
-  invalidateStageSnapshot();
-  viewRevision += 1;
-  broadcastView();
 };
 
 const selectStage = (target: number, history?: PseudoLayerHistoryKind) => {
@@ -3327,19 +2462,16 @@ const deleteLatestTurn = async (
 
   const entries = getStageEntries();
   const target = entries.find(entry => entry.representativeMessageId === request.messageId);
-  const latest = entries.at(-1);
   const latestStory = getHistoryEntries(entries, 'story').at(-1);
-  const isLatestDialogue = target?.stage.kind === 'dialogue' && target === latest;
-  const isLatestStory = target?.stage.kind === 'story' && target === latestStory;
-  if (!target || (!isLatestDialogue && !isLatestStory)) {
+  if (!target || target !== latestStory) {
     send(source, {
       type: 'error',
       requestId: request.requestId,
-      message: '只能删除最新正文或最新一轮幕间交谈。',
+      message: '只能删除最新正文。',
     });
     return;
   }
-  if (target.stage.kind === 'story' && getHistoryEntries(entries, 'story').length <= 1) {
+  if (getHistoryEntries(entries, 'story').length <= 1) {
     send(source, {
       type: 'error',
       requestId: request.requestId,
@@ -3357,31 +2489,11 @@ const deleteLatestTurn = async (
     return;
   }
 
-  const metadata = resolveAssistantInteractionMetadata(assistant, messages);
-  const explicitUser = Number.isFinite(metadata?.userMessageId)
-    ? messages.find(message => message.role === 'user' && message.message_id === metadata?.userMessageId)
-    : undefined;
   const previousUser = findPreviousUserMessage(messages, assistant.message_id);
-  const linkedUser = explicitUser ?? (previousUser?.message_id === assistant.message_id - 1 ? previousUser : undefined);
-  const messageIds = new Set([assistant.message_id, ...(linkedUser ? [linkedUser.message_id] : [])]);
-  if (target.stage.kind === 'story') {
-    entries
-      .filter(
-        entry => entry.stage.kind === 'dialogue' && entry.stage.anchorStoryMessageId === target.representativeMessageId,
-      )
-      .forEach(entry => {
-        entry.messageIds.forEach(assistantMessageId => {
-          messageIds.add(assistantMessageId);
-          const dialogueAssistant = messages.find(message => message.message_id === assistantMessageId);
-          const dialogueMetadata = resolveAssistantInteractionMetadata(dialogueAssistant, messages);
-          const dialogueUser = Number.isFinite(dialogueMetadata?.userMessageId)
-            ? messages.find(message => message.message_id === dialogueMetadata?.userMessageId)
-            : findPreviousUserMessage(messages, assistantMessageId);
-          if (dialogueUser) messageIds.add(dialogueUser.message_id);
-        });
-      });
-  }
-  const sortedMessageIds = [...messageIds].sort((left, right) => left - right);
+  const linkedUser = previousUser?.message_id === assistant.message_id - 1 ? previousUser : undefined;
+  const sortedMessageIds = [assistant.message_id, ...(linkedUser ? [linkedUser.message_id] : [])].sort(
+    (left, right) => left - right,
+  );
 
   deletingMessageId = Math.max(...sortedMessageIds);
   try {
@@ -3623,11 +2735,8 @@ const updateUserMessageContent = async (
   const snapshot = getStageSnapshot();
   const entry = snapshot.entries.find(candidate => candidate.messageIds.includes(messageId));
   const assistant = snapshot.messagesById.get(messageId);
-  const metadata = resolveAssistantInteractionMetadata(assistant, snapshot.messages);
   const previous = snapshot.previousMessages.get(messageId);
-  const linkedUser =
-    (metadata?.userMessageId !== undefined ? snapshot.messagesById.get(metadata.userMessageId) : undefined) ??
-    (previous?.role === 'user' ? previous : undefined);
+  const linkedUser = previous?.role === 'user' ? previous : undefined;
 
   if (!Number.isFinite(messageId) || !Number.isFinite(userMessageId) || !entry || assistant?.role !== 'assistant') {
     send(source, {
@@ -3649,48 +2758,7 @@ const updateUserMessageContent = async (
   const chatId = getCurrentChatId();
   updatingMessageId = userMessageId;
   try {
-    const updates: Parameters<typeof setChatMessages>[0] = [{ message_id: userMessageId, message: content }];
-    if (metadata) {
-      const context = toDialogueContext(metadata);
-      const existingUserMetadata = readInteractionMetadata(linkedUser);
-      const userMetadata: PseudoLayerInteractionMetadata = {
-        ...existingUserMetadata,
-        version: 3,
-        kind: 'dialogue',
-        ...context,
-        engine: existingUserMetadata?.engine ?? metadata.engine ?? 'native',
-        ...((existingUserMetadata?.operationId ?? metadata.operationId)
-          ? { operationId: existingUserMetadata?.operationId ?? metadata.operationId }
-          : {}),
-        rawUserText: content,
-        userMessageId,
-      };
-      const assistantMetadata: PseudoLayerInteractionMetadata = {
-        ...metadata,
-        version: 3,
-        kind: 'dialogue',
-        ...context,
-        rawUserText: content,
-        userMessageId,
-      };
-      updates[0] = {
-        message_id: userMessageId,
-        message: decorateDialogueInput(content, context),
-        extra: {
-          ...(linkedUser.extra ?? {}),
-          [INTERACTION_KEY]: userMetadata,
-        },
-      };
-      updates.push({
-        message_id: messageId,
-        extra: {
-          ...(assistant.extra ?? {}),
-          [INTERACTION_KEY]: assistantMetadata,
-        },
-      });
-    }
-
-    await setChatMessages(updates, { refresh: 'affected' });
+    await setChatMessages([{ message_id: userMessageId, message: content }], { refresh: 'affected' });
     if (getCurrentChatId() !== chatId) throw new Error('保存期间聊天已经切换，本次编辑未完成。');
 
     // setChatMessages emits render events, not the native edit event. Let the
@@ -3836,27 +2904,12 @@ const handleMessage = (event: MessageEvent<unknown>) => {
     if (generation.cancelled || generation.state === 'saving') return;
     generation.cancelled = true;
     sendGenerationState(generation, 'stopping', source);
-    if (generation.engine === 'dedicated') {
-      if (generation.generationId) stopGenerationById(generation.generationId);
-      window.setTimeout(() => {
-        if (activeGeneration !== generation || !generation.cancelled) return;
-        discardQueuedStream();
-        send(generation.source, {
-          type: 'error',
-          requestId: generation.requestId,
-          message: '交谈已停止，输入已保留，可以修改后重试。',
-        });
-        activeGeneration = null;
-        broadcastView();
-      }, 3000);
-    } else {
-      try {
-        SillyTavern.stopGeneration();
-      } catch (error) {
-        console.warn('[灯火阑珊·伪同层] 酒馆停止生成接口抛出异常，转入本地收尾', error);
-      }
-      settleStoppedNativeGeneration(generation);
+    try {
+      SillyTavern.stopGeneration();
+    } catch (error) {
+      console.warn('[灯火阑珊·伪同层] 酒馆停止生成接口抛出异常，转入本地收尾', error);
     }
+    settleStoppedNativeGeneration(generation);
     return;
   }
 
@@ -3901,27 +2954,6 @@ const handleMessage = (event: MessageEvent<unknown>) => {
     return;
   }
 
-  if (request.type === 'set_interaction') {
-    if (activeGeneration || deletingMessageId !== null || updatingMessageId !== null) return;
-    const interaction = normalizeDialogueContext(request.interaction);
-    if (!interaction) {
-      send(source, { type: 'error', message: '交谈目标无效，请重新选择。' });
-      return;
-    }
-    setActiveInteraction(interaction);
-    viewRevision += 1;
-    broadcastView();
-    return;
-  }
-
-  if (request.type === 'end_interaction') {
-    if (deletingMessageId !== null || updatingMessageId !== null) return;
-    setActiveInteraction(STORY_INTERACTION);
-    viewRevision += 1;
-    broadcastView();
-    return;
-  }
-
   nativeInputFollowsViewport = false;
   nativeInputCollapsed = !nativeInputCollapsed;
   localStorage.setItem(INPUT_STORAGE_KEY, String(nativeInputCollapsed));
@@ -3935,57 +2967,27 @@ const handleMessageSent = async (messageId: number) => {
     scheduleViewRefresh(100, true);
     return;
   }
-  if (activeGeneration?.engine === 'dedicated') return;
   const source = getActiveSource();
   if (!source) return;
   const message = getChatMessages(messageId)[0];
   if (!activeGeneration) {
-    const interaction = activeInteraction.mode === 'dialogue' ? { ...activeInteraction } : STORY_INTERACTION;
     activeGeneration = {
       requestId: `native-${Date.now()}`,
       source,
       operation: 'generate',
       state: 'generating',
       baseMessageId: latestStageId() ?? messageId - 1,
-      interaction,
-      rawUserText: readTimelineUserText(message, readInteractionMetadata(message)),
-      engine: 'native',
+      rawUserText: readTimelineUserText(message),
       chatId: getCurrentChatId(),
       baselineLastMessageId: messageId - 1,
       userMessageId: messageId,
       sent: true,
       received: false,
       streamText: '',
-      streamReaction: '',
     };
   } else {
     activeGeneration.sent = true;
     activeGeneration.userMessageId = messageId;
-  }
-
-  if (activeGeneration.interaction.mode === 'dialogue' && message) {
-    const rawUserText = activeGeneration.rawUserText || String(message.message ?? '').trim();
-    activeGeneration.rawUserText = rawUserText;
-    const decorated = decorateDialogueInput(rawUserText, activeGeneration.interaction);
-    await setChatMessages(
-      [
-        {
-          message_id: messageId,
-          message: decorated,
-          extra: {
-            ...(message.extra ?? {}),
-            [INTERACTION_KEY]: {
-              version: 3,
-              kind: 'dialogue',
-              ...activeGeneration.interaction,
-              engine: 'native',
-              rawUserText,
-            } satisfies PseudoLayerInteractionMetadata,
-          },
-        },
-      ],
-      { refresh: 'none' },
-    );
   }
 
   invalidateStageSnapshot();
@@ -4063,12 +3065,8 @@ const disposeController = () => {
   controllerDisposed = true;
   if (generationHealthTimer !== null) window.clearInterval(generationHealthTimer);
   generationHealthTimer = null;
-  clearDialogueCarryoverPrompt();
 
-  if (disposingGeneration?.engine === 'dedicated') {
-    disposingGeneration.cancelled = true;
-    if (disposingGeneration.generationId) stopGenerationById(disposingGeneration.generationId);
-  } else if (disposingGeneration?.engine === 'native' && disposingGeneration.operation === 'reroll') {
+  if (disposingGeneration?.operation === 'reroll') {
     disposingGeneration.cancelled = true;
     try {
       SillyTavern.stopGeneration();
@@ -4119,7 +3117,7 @@ const disposeController = () => {
 
 const syncJourneyPrompt = () => {
   uninjectPrompts([JOURNEY_PROMPT_ID]);
-  if (controllerDisposed || activeInteraction.mode === 'dialogue' || typeof Mvu === 'undefined') return;
+  if (controllerDisposed || typeof Mvu === 'undefined') return;
   try {
     const messageId = latestStoryStageId();
     if (messageId === undefined) return;
@@ -4156,7 +3154,7 @@ controllerEventStops.push(
 controllerEventStops.push(
   eventOn(tavern_events.MESSAGE_SENT, messageId => {
     void handleMessageSent(Number(messageId)).catch(error => {
-      console.error('[灯火阑珊·伪同层] 写入交谈楼层元数据失败', error);
+      console.error('[灯火阑珊·伪同层] 处理玩家消息发送事件失败', error);
     });
   }),
 );
@@ -4165,7 +3163,7 @@ controllerEventStops.push(
   eventOn(tavern_events.GENERATION_STARTED, (type, _options, dryRun) => {
     if (detachedMode) return;
     if (dryRun || type === 'quiet' || type === 'impersonate') return;
-    if (!activeGeneration || activeGeneration.engine !== 'native') return;
+    if (!activeGeneration) return;
     activeGeneration.sent = true;
     sendGenerationState(activeGeneration, 'generating');
   }),
@@ -4175,33 +3173,10 @@ controllerEventStops.push(
   eventOn(tavern_events.STREAM_TOKEN_RECEIVED, text => {
     if (detachedMode) return;
     const generation = activeGeneration;
-    if (!generation || generation.engine !== 'native' || generation.cancelled) return;
+    if (!generation || generation.cancelled) return;
     generation.streamText = text;
     const reasoning = updateGenerationReasoning(generation, readNativeLiveReasoning(generation));
-    queueStream(generation, text, '', reasoning);
-  }),
-);
-
-controllerEventStops.push(
-  eventOn(iframe_events.STREAM_TOKEN_RECEIVED_FULLY, (text, generationId) => {
-    const generation = activeGeneration;
-    if (
-      !generation ||
-      generation.engine !== 'dedicated' ||
-      generation.cancelled ||
-      generation.generationId !== generationId ||
-      generation.interaction.mode !== 'dialogue'
-    ) {
-      return;
-    }
-    const parsed = parseDialogueGeneration(
-      text,
-      generation.interaction,
-      generation.operationId ?? generation.requestId,
-    );
-    generation.streamText = parsed.dialogue;
-    generation.streamReaction = parsed.reaction;
-    queueStream(generation, parsed.dialogue, parsed.reaction);
+    queueStream(generation, text, reasoning);
   }),
 );
 
@@ -4209,7 +3184,7 @@ controllerEventStops.push(
   eventOn(tavern_events.STREAM_REASONING_DONE, (reasoning, duration, messageId, state) => {
     if (detachedMode) return;
     const generation = activeGeneration;
-    if (!generation || generation.engine !== 'native' || generation.cancelled) return;
+    if (!generation || generation.cancelled) return;
     const targetMessageId = Number(messageId);
     const belongsToGeneration =
       generation.operation === 'reroll'
@@ -4242,8 +3217,7 @@ controllerEventStops.push(
       scheduleViewRefresh(120, true);
       return;
     }
-    if (activeGeneration?.engine === 'dedicated') return;
-    if (activeGeneration?.engine === 'native') {
+    if (activeGeneration) {
       const targetId = Number(messageId);
       if (activeGeneration.operation === 'reroll' && targetId !== activeGeneration.baseMessageId) return;
       if (activeGeneration.operation === 'generate' && !isNativeGenerationAssistant(activeGeneration, targetId)) return;
@@ -4258,37 +3232,28 @@ controllerEventStops.push(
       scheduleViewRefresh(200, true);
       return;
     }
-    if (activeGeneration?.engine === 'dedicated') return;
     const generation = activeGeneration;
-    if (generation?.engine === 'native' && generation.operation === 'reroll') {
+    if (generation?.operation === 'reroll') {
       // hideStopButton 发出的是 chat.length，且早于正文最终写入/MVU 后处理完成。
       // 重答目标以本次事务为准，再由 finishMessage 等待候选落盘；不能据此误判失败并回滚。
       if (!generation.cancelled) void finishMessage(generation.baseMessageId);
       return;
     }
     const reportedMessageId = Number(messageId);
-    if (generation?.engine === 'native' && generation.operation === 'generate') {
+    if (generation?.operation === 'generate') {
       settleNativeGeneration(generation, reportedMessageId, '生成结束但模型没有返回有效回复', 800);
       return;
     }
     const lastMessageId = getLastMessageId();
     const targetMessageId = reportedMessageId === lastMessageId + 1 ? lastMessageId : reportedMessageId;
-    const shouldRepairDialogueMetadata = activeGeneration?.interaction.mode === 'dialogue';
     void finishMessage(targetMessageId);
-    if (shouldRepairDialogueMetadata) {
-      window.setTimeout(() => {
-        void repairDialogueMetadata(targetMessageId).catch(error => {
-          console.warn('[灯火阑珊·伪同层] 交谈楼层元数据补写失败', error);
-        });
-      }, 500);
-    }
   }),
 );
 
 controllerEventStops.push(
   eventOn(tavern_events.GENERATION_STOPPED, () => {
     const generation = activeGeneration;
-    if (!generation || generation.engine !== 'native') return;
+    if (!generation) return;
     settleStoppedNativeGeneration(generation);
   }),
 );
@@ -4353,11 +3318,6 @@ void waitGlobalInitialized('Mvu')
 controllerEventStops.push(
   eventOn(tavern_events.CHAT_CHANGED, () => {
     uninjectPrompts([JOURNEY_PROMPT_ID]);
-    clearDialogueCarryoverPrompt();
-    if (activeGeneration?.engine === 'dedicated') {
-      activeGeneration.cancelled = true;
-      if (activeGeneration.generationId) stopGenerationById(activeGeneration.generationId);
-    }
     getStageRoot(false)?.remove();
     tavernDocument.body.classList.remove(ROOT_ACTIVE_CLASS);
     registrations.clear();
@@ -4371,19 +3331,15 @@ controllerEventStops.push(
     activeGeneration = null;
     deletingMessageId = null;
     updatingMessageId = null;
-    activeInteraction = STORY_INTERACTION;
     selectedMessageId = null;
     selectedHistoryKind = null;
     selectedHistoryMessageIds.story = null;
-    selectedHistoryMessageIds.dialogue = null;
     browsingHistory = false;
     viewRevision += 1;
     tavernDocument.body.classList.remove('dhl-pseudo-layer-active');
     scheduleViewRefresh(50);
     window.setTimeout(() => {
-      void migrateLegacyDialogueMessages()
-        .catch(error => console.warn('[灯火阑珊·幕间交谈] 旧交谈归档失败', error))
-        .finally(() => recoverFailedNativeRerolls().finally(parkLatestStageFrame));
+      void recoverFailedNativeRerolls().finally(parkLatestStageFrame);
     }, 300);
   }),
 );
@@ -4403,9 +3359,7 @@ nativeInputMedia.addEventListener('change', handleNativeInputViewportChange);
 installFrameObserver();
 window.setTimeout(reconcileStageFrame, 0);
 window.setTimeout(() => {
-  void migrateLegacyDialogueMessages()
-    .catch(error => console.warn('[灯火阑珊·幕间交谈] 旧交谈归档失败', error))
-    .finally(() => recoverFailedNativeRerolls().finally(parkLatestStageFrame));
+  void recoverFailedNativeRerolls().finally(parkLatestStageFrame);
 }, 600);
 duplicatePruneTimers.push(
   window.setTimeout(() => {

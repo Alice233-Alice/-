@@ -94,32 +94,11 @@
     <section v-if="variableOpen && view.diagnostics" class="context-detail variable-detail">
       <VariableDiagnosticsPanel :diagnostics="view.diagnostics" :dense="variant === 'timeline'" />
     </section>
-
-    <section v-if="dialogueThreads.length" class="interlude-thread-list">
-      <span v-if="variant === 'page'" class="interlude-heading"><i class="fa-solid fa-bookmark"></i> 此回幕间</span>
-      <button
-        v-for="thread in dialogueThreads"
-        :key="thread.sessionId"
-        type="button"
-        class="interlude-thread-trigger"
-        @click="emit('open-dialogue', thread)"
-      >
-        <span class="interlude-icon">
-          <i class="fa-solid" :class="thread.channel === 'transmission' ? 'fa-feather-pointed' : 'fa-comments'"></i>
-        </span>
-        <span class="interlude-copy">
-          <small>{{ thread.channel === 'transmission' ? '远程传讯' : '当面交谈' }}</small>
-          <strong>与{{ thread.targetName }}交谈 · {{ thread.turnCount }}轮</strong>
-        </span>
-        <i class="fa-solid fa-chevron-right"></i>
-      </button>
-    </section>
   </div>
 </template>
 
 <script setup lang="ts">
 import type { StoryTurnView } from '../composables/use-story-turn-view';
-import type { PseudoLayerDialogueThread } from '../pseudo-layer-protocol';
 import AffairsActions from './AffairsActions.vue';
 import BranchChoicePanel from './BranchChoicePanel.vue';
 import GenerationRecoveryPanel from './GenerationRecoveryPanel.vue';
@@ -144,7 +123,6 @@ withDefaults(
     recoveryRawMessage?: string;
     recoveryNotice?: string;
     showInlineAffairs?: boolean;
-    dialogueThreads?: PseudoLayerDialogueThread[];
   }>(),
   {
     variant: 'timeline',
@@ -158,14 +136,12 @@ withDefaults(
     recoveryRawMessage: undefined,
     recoveryNotice: undefined,
     showInlineAffairs: false,
-    dialogueThreads: () => [],
   },
 );
 
 const emit = defineEmits<{
   (event: 'toggle-reasoning'): void;
   (event: 'toggle-variable'): void;
-  (event: 'open-dialogue', thread: PseudoLayerDialogueThread): void;
 }>();
 </script>
 
@@ -610,72 +586,6 @@ const emit = defineEmits<{
   border-radius: 0;
   color: inherit;
   background: transparent;
-}
-
-.interlude-thread-list {
-  width: 100%;
-  margin: 20px auto 2px;
-  display: grid;
-  gap: 7px;
-}
-
-.interlude-heading {
-  padding: 0 3px 3px;
-  color: var(--gold-soft);
-  font-size: 9px;
-  letter-spacing: 0.12em;
-}
-
-.interlude-thread-trigger {
-  width: 100%;
-  min-height: 48px;
-  padding: 7px 10px;
-  display: grid;
-  grid-template-columns: 31px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 9px;
-  border: 1px solid color-mix(in srgb, var(--jade) 25%, var(--line-subtle));
-  border-radius: 6px;
-  color: var(--text-secondary);
-  background: color-mix(in srgb, var(--jade) 5%, var(--surface-inset));
-  text-align: left;
-  cursor: pointer;
-
-  &:hover {
-    color: var(--gold);
-    border-color: var(--line-strong);
-    background: var(--button-hover);
-  }
-}
-
-.interlude-icon {
-  width: 31px;
-  height: 31px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--line-subtle);
-  border-radius: 50%;
-  color: var(--jade);
-  background: var(--surface-raised);
-}
-
-.interlude-copy {
-  min-width: 0;
-  display: grid;
-  gap: 2px;
-
-  small {
-    color: var(--text-secondary);
-    font-size: 8px;
-  }
-
-  strong {
-    overflow: hidden;
-    color: var(--text-accent);
-    font-size: 11px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
 }
 
 @media screen and (max-width: 760px) {

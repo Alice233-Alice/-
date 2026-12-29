@@ -31,6 +31,16 @@
 
       <div class="turn-bar-actions">
         <button
+          v-if="!userPrompt && storyMessageId <= 0"
+          type="button"
+          class="turn-creator-btn"
+          title="开启山海入世命册，定制出身道途与开局一"
+          @click="emit('open-creator')"
+        >
+          <i class="fa-solid fa-scroll"></i>
+          <span>入世命册</span>
+        </button>
+        <button
           type="button"
           class="turn-reroll-btn"
           title="重新推演本回正文"
@@ -123,10 +133,8 @@
               :recovery-raw-message="currentRawMessage"
               :recovery-notice="pseudo.storyFloorNotice"
               :show-inline-affairs="!isStoryGenerating"
-              :dialogue-threads="!isStoryGenerating ? pseudo.dialogueThreads : []"
               @toggle-reasoning="toggleContext('reasoning')"
               @toggle-variable="toggleContext('variable')"
-              @open-dialogue="pseudo.openDialogueThread($event)"
             />
           </div>
         </div>
@@ -162,7 +170,10 @@ import ScenePortraitRail from './ScenePortraitRail.vue';
 import StoryTurnBody from './StoryTurnBody.vue';
 
 const props = defineProps<{ immersive?: boolean; mobileLayout?: boolean; initialPosition?: ReadingPosition | null }>();
-const emit = defineEmits<{ (event: 'open-editor'): void }>();
+const emit = defineEmits<{
+  (event: 'open-editor'): void;
+  (event: 'open-creator'): void;
+}>();
 let pendingInitialPosition = props.initialPosition?.view === 'story' ? props.initialPosition : null;
 const pseudo = usePseudoLayerStore();
 const data = useDataStore();
@@ -195,7 +206,7 @@ const showPortrait = computed(
 const storyMessageId = computed(() =>
   pseudo.storyFloorMessageId >= 0 ? pseudo.storyFloorMessageId : pseudo.view.selectedMessageId,
 );
-const isStoryGenerating = computed(() => pseudo.isGenerating && !pseudo.activeDialogue);
+const isStoryGenerating = computed(() => pseudo.isGenerating);
 
 const displayedStreamText = ref('');
 let pendingStreamText = '';
@@ -442,6 +453,7 @@ defineExpose({ scrollElement: scrollRef });
   gap: 5px;
 }
 
+.turn-creator-btn,
 .turn-reroll-btn,
 .turn-raw-btn {
   height: 26px;
@@ -478,6 +490,16 @@ defineExpose({ scrollElement: scrollRef });
   &:disabled {
     opacity: 0.34;
     cursor: not-allowed;
+  }
+}
+
+.turn-creator-btn {
+  border-color: color-mix(in srgb, var(--jade) 48%, var(--line-subtle));
+  color: var(--jade);
+  background: color-mix(in srgb, var(--jade) 12%, var(--surface-raised));
+
+  i {
+    color: var(--jade);
   }
 }
 

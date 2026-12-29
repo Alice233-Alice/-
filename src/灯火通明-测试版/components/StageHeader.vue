@@ -50,8 +50,8 @@
         <button
           v-if="!history.isLatest"
           type="button"
-          :title="historyKind === 'dialogue' ? '返回最新交谈' : '返回最新正文'"
-          @click="pseudo.returnHistoryLatest(historyKind)"
+          title="返回最新正文"
+          @click="pseudo.returnHistoryLatest('story')"
         >
           <i class="fa-solid fa-forward-step"></i>
         </button>
@@ -149,6 +149,16 @@
       </button>
 
       <button
+        v-if="isOpeningFloor"
+        class="utility-pill opening-creator-pill"
+        type="button"
+        title="开启山海入世命册，自定义出身道途与开局一"
+        @click="$emit('open-creator')"
+      >
+        <i class="fa-solid fa-scroll"></i><span class="pill-label">入世命册</span>
+      </button>
+
+      <button
         v-if="!isStatusSummary"
         class="utility-pill appearance-pill"
         type="button"
@@ -202,6 +212,11 @@
             <button type="button" role="menuitem" class="popover-item" @click="runMenu(() => $emit('open-greeting-index'))">
               <span class="item-icon"><i class="fa-solid fa-book-bookmark"></i></span>
               <span class="item-copy"><strong>开场白索引</strong><small>红颜画卷与切换开局</small></span>
+            </button>
+
+            <button type="button" role="menuitem" class="popover-item" @click="runMenu(() => $emit('open-creator'))">
+              <span class="item-icon"><i class="fa-solid fa-scroll"></i></span>
+              <span class="item-copy"><strong>山海入世命册</strong><small>四折择命与司命生成开局一</small></span>
             </button>
 
             <button type="button" role="menuitem" class="popover-item" @click="runMenu(() => $emit('open-preset'))">
@@ -292,14 +307,8 @@
     <section class="delete-dialog" role="alertdialog" aria-modal="true">
       <span class="delete-dialog-mark"><i class="fa-solid fa-trash-can"></i></span>
       <div class="delete-dialog-copy">
-        <h2>{{ pseudo.view.stage.kind === 'dialogue' ? '删除最后一轮交谈？' : '删除本回剧情？' }}</h2>
-        <p>
-          {{
-            pseudo.view.stage.kind === 'dialogue'
-              ? '将同时删除最后一条用户发言与角色回应；会话中的其余轮次会保留。此操作无法恢复。'
-              : '将同时删除本回起念与正文，避免留下无法看见的用户楼层。此操作无法恢复。'
-          }}
-        </p>
+        <h2>删除本回剧情？</h2>
+        <p>将同时删除本回起念与正文，避免留下无法看见的用户楼层。此操作无法恢复。</p>
       </div>
       <div class="delete-dialog-actions">
         <button type="button" :disabled="pseudo.isDeleting" @click="deleteDialogOpen = false">取消</button>
@@ -314,7 +323,6 @@
 
 <script setup lang="ts">
 import { useDataStore, usePseudoLayerStore } from '../store';
-import type { PseudoLayerHistoryKind } from '../pseudo-layer-protocol';
 import type { ReadingMode } from '../stores/theme-store';
 
 const props = defineProps<{
@@ -329,6 +337,7 @@ const props = defineProps<{
 defineEmits<{
   (event: 'open-map'): void;
   (event: 'open-greeting-index'): void;
+  (event: 'open-creator'): void;
   (event: 'open-preset'): void;
   (event: 'open-settings'): void;
   (event: 'open-editor'): void;
@@ -363,18 +372,13 @@ const isOpeningFloor = computed(() => {
   return lastFloorId.value === 0;
 });
 
-const historyKind = computed<PseudoLayerHistoryKind>(() =>
-  props.activeView === 'story' ? 'story' : pseudo.view.stage.kind,
-);
-const history = computed(() => pseudo.view.histories[historyKind.value]);
+const historyKind = 'story' as const;
+const history = computed(() => pseudo.view.histories.story);
 
 const stageTitle = computed(() => {
   if (props.detached) return `第 ${pseudo.messageId} 层 · ${data.本尊.境界描述}`;
   if (props.readingMode === 'scroll' && props.activeView === 'timeline') return `历程 · ${pseudo.view.total || 1} 段`;
-  if (props.activeView === 'story') return `第 ${history.value.index || 1} 回`;
-  return pseudo.view.stage.kind === 'dialogue'
-    ? `与${pseudo.view.stage.targetName} · ${pseudo.view.stage.turnCount}轮`
-    : `第 ${pseudo.view.histories.story.index || pseudo.view.index || 1} 回`;
+  return `第 ${pseudo.view.histories.story.index || pseudo.view.index || 1} 回`;
 });
 
 const currentLocation = computed(() => String(data.本尊.行踪.当前区域 || '').trim() || '未知之地');
@@ -884,6 +888,19 @@ onUnmounted(() => {
   }
 }
 
+.opening-creator-pill {
+  border-color: color-mix(in srgb, var(--jade) 52%, var(--line-strong));
+  color: var(--jade);
+  background: color-mix(in srgb, var(--jade) 13%, var(--surface-inset));
+  i {
+    color: var(--jade);
+  }
+  &:hover:not(:disabled) {
+    border-color: var(--jade);
+    background: var(--button-hover);
+  }
+}
+
 .icon-only-pill {
   width: 29px;
   padding: 0;
@@ -1279,7 +1296,8 @@ onUnmounted(() => {
   .stage-header.native-status-header {
     gap: 4px;
     padding: 5px 6px;
-    .opening-pick-pill {
+    .opening-pick-pill,
+    .opening-creator-pill {
       display: none;
     }
     .stage-utilities {

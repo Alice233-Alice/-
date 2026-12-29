@@ -13,8 +13,13 @@ const LOCAL_GREETING_SCRIPT_NAME = `${GREETING_INDEX_SCRIPT_NAME}-实时更新`;
 const LOCAL_GREETING_SCRIPT_NAMES = new Set([GREETING_INDEX_SCRIPT_NAME, LOCAL_GREETING_SCRIPT_NAME]);
 const LOCAL_GREETING_SCRIPT_CONTENT_PATTERN =
   /dist\/(?:开场白索引|%E5%BC%80%E5%9C%BA%E7%99%BD%E7%B4%A2%E5%BC%95)\/index\.js/i;
+const LOCAL_MIN_API_VERSION = 4;
 const LOCAL_READY_TIMEOUT_MS = 4500;
 const LOCAL_READY_POLL_MS = 50;
+
+function isUpToDateLocalApi(api: GreetingIndexGlobalApi | null | undefined): api is GreetingIndexGlobalApi {
+  return Boolean(api && api.source === 'local' && (api.version ?? 0) >= LOCAL_MIN_API_VERSION);
+}
 
 function getReadyGlobalApi(): GreetingIndexGlobalApi | null {
   try {
@@ -125,18 +130,18 @@ async function waitForLocalGreetingApi(timeoutMs = LOCAL_READY_TIMEOUT_MS): Prom
   const deadline = Date.now() + timeoutMs;
   while (Date.now() <= deadline) {
     const api = getReadyGlobalApi();
-    if (api?.source === 'local') {
+    if (isUpToDateLocalApi(api)) {
       return api;
     }
     await new Promise(resolve => window.setTimeout(resolve, LOCAL_READY_POLL_MS));
   }
   const finalApi = getReadyGlobalApi();
-  return finalApi?.source === 'local' ? finalApi : null;
+  return isUpToDateLocalApi(finalApi) ? finalApi : null;
 }
 
 async function ensureLocalGreetingIndexScriptRunning(): Promise<GreetingIndexGlobalApi | null> {
   const existing = getReadyGlobalApi();
-  if (existing?.source === 'local') return existing;
+  if (isUpToDateLocalApi(existing)) return existing;
 
   enableOrCreateLocalScriptInGlobalTree();
   return waitForLocalGreetingApi();
@@ -181,7 +186,7 @@ async function ensureRemoteGreetingIndexScriptRunning(): Promise<GreetingIndexGl
 
 export async function openStandaloneGreetingIndex(options?: GreetingIndexOpenOptions): Promise<void> {
   const existing = getReadyGlobalApi();
-  if (existing?.source === 'local') {
+  if (isUpToDateLocalApi(existing)) {
     await existing.open(options);
     return;
   }

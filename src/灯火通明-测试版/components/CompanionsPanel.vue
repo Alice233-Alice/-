@@ -123,27 +123,6 @@
                 <span :style="{ width: `${selectedFavor / 2}%` }"></span>
               </div>
             </div>
-            <div class="talk-actions">
-              <button
-                v-for="target in dialogueTargets"
-                :key="`${target.channel}-${target.targetName}`"
-                type="button"
-                class="talk-btn"
-                :disabled="interactionDisabled"
-                :title="
-                  interactionStatus ||
-                  (target.channel === 'present'
-                    ? '开始当面交谈'
-                    : usesMortalCorrespondence
-                      ? '向她传书'
-                      : '向她传讯')
-                "
-                @click="startDialogue(target)"
-              >
-                <span>{{ getDialogueButtonLabel(target) }}</span>
-                <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
-              </button>
-            </div>
           </div>
         </div>
 
@@ -361,14 +340,12 @@ import { focusStageElement } from '../affairs';
 import { canonicalizeCompanionName, resolveCompanionPortrait } from '../character-assets';
 import { resolveMortalMartialProfile } from '../mortal-profile';
 import { describeRealmByLevel, getRealmColor, type SchemaType } from '../schema';
-import { useDataStore, usePseudoLayerStore } from '../store';
-import type { DialogueTarget } from '../store';
+import { useDataStore } from '../store';
 import { useAffairsStore } from '../stores/affairs-store';
 
 const companionsRoot = ref<HTMLElement>();
 
 const store = useDataStore();
-const pseudo = usePseudoLayerStore();
 const affairs = useAffairsStore();
 const selectedName = ref('');
 const activeLedger = ref<'companions' | 'npcs'>('companions');
@@ -419,9 +396,6 @@ const selectedCompanionMortal = computed(() =>
         根基描述: selectedCompanion.value.修炼状态.根基描述,
       })
     : null,
-);
-const usesMortalCorrespondence = computed(
-  () => store.本尊.等级 <= 0 || Boolean(selectedCompanionMortal.value?.isMortal),
 );
 const subTabs = computed(
   () =>
@@ -487,31 +461,6 @@ const companionStats = computed(() => {
   }));
 });
 
-const interactionDisabled = computed(
-  () => pseudo.isGenerating || (!pseudo.isDetachedMode && !pseudo.isStoryHistoryLatest),
-);
-const interactionStatus = computed(() => {
-  if (pseudo.isGenerating) return '推演尚未结束';
-  if (pseudo.isDetachedMode) return '交谈起念将填入酒馆输入框';
-  if (!pseudo.isStoryHistoryLatest) return '阅览旧章时不可交谈';
-  return '';
-});
-
-const dialogueTargets = computed<DialogueTarget[]>(() => {
-  const canonicalName = selectedName.value;
-  if (!canonicalName) return [];
-  const sceneCard = getSceneCard(canonicalName);
-  const names =
-    canonicalName === '虞汐颜'
-      ? [sceneCard?.frontName || '虞汐', sceneCard?.backName || '虞颜']
-      : [sceneCard?.frontName || canonicalName];
-  return [...new Set(names)].map(targetName => ({
-    targetName,
-    canonicalName,
-    channel: sceneCard ? 'present' : 'transmission',
-  }));
-});
-
 watch(
   [companionNames, npcEntries],
   ([names, entries]) => {
@@ -566,11 +515,6 @@ function getCompanion(name: string): SchemaType['红颜'][string] | null {
   return store.红颜[name] ?? null;
 }
 
-function getSceneCard(name: string) {
-  const canonicalName = canonicalizeCompanionName(name);
-  return store.galleryCards.find(card => canonicalizeCompanionName(card.name) === canonicalName);
-}
-
 function getPortrait(name: string): string {
   if (!name) return '';
   const canonicalName = canonicalizeCompanionName(name);
@@ -589,23 +533,6 @@ function formatNpcRealm(level: number): string {
 function getCultivationProgress(companion: SchemaType['红颜'][string]): number {
   if (companion.突破阈值 <= 0) return 0;
   return _.clamp((companion.修为 / companion.突破阈值) * 100, 0, 100);
-}
-
-function startDialogue(target: DialogueTarget): void {
-  if (interactionDisabled.value) return;
-  pseudo.beginDialogue(target);
-}
-
-function getDialogueButtonLabel(target: DialogueTarget): string {
-  const mortalMail = usesMortalCorrespondence.value;
-  if (dialogueTargets.value.length > 1) {
-    return target.channel === 'present'
-      ? `与${target.targetName}交谈`
-      : mortalMail
-        ? `寄信给${target.targetName}`
-        : `传讯给${target.targetName}`;
-  }
-  return target.channel === 'present' ? '此刻在场 · 与她交谈' : mortalMail ? '传书联络' : '传讯联络';
 }
 
 function isCustomCompanion(name: string): boolean {
@@ -966,39 +893,6 @@ button:focus-visible,
   border-radius: inherit;
   background: linear-gradient(90deg, color-mix(in srgb, var(--romance) 60%, var(--gold)), var(--romance));
   transition: width 0.3s ease;
-}
-.talk-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 14px;
-}
-.talk-btn {
-  min-width: 0;
-  flex: 1;
-  min-height: 36px;
-  padding: 7px 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  border: 1px solid var(--romance-line);
-  border-radius: var(--radius-sm, 8px);
-  color: var(--text-primary);
-  background: var(--romance-faint);
-  font-size: 12px;
-  line-height: 1.5;
-  text-align: left;
-  transition:
-    border-color 0.18s,
-    background 0.18s;
-}
-.talk-btn:hover:enabled {
-  border-color: var(--romance);
-  background: color-mix(in srgb, var(--romance) 12%, transparent);
-}
-.talk-btn i {
-  color: var(--romance);
-  font-size: 10px;
 }
 
 .scroll-right-column {
@@ -1514,13 +1408,6 @@ button:focus-visible,
   }
   .current-mood {
     margin: 6px 0 10px;
-  }
-  .talk-actions {
-    margin-top: 10px;
-  }
-  .talk-btn {
-    padding: 6px 8px;
-    font-size: 11px;
   }
   .scroll-tabs {
     gap: 30px;

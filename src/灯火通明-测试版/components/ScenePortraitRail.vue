@@ -122,17 +122,7 @@
         </p>
       </div>
 
-      <div class="portrait-controls">
-        <button
-          type="button"
-          class="talk-primary-btn"
-          :title="`与${cardDisplay.displayName}交谈`"
-          :disabled="!pseudo.isStoryHistoryLatest || pseudo.isGenerating"
-          @click="startDialogue"
-        >
-          <i class="fa-solid fa-comment-dots"></i>
-          <span>与她交谈</span>
-        </button>
+      <div v-if="companionRecord || cardDisplay.visibleCandidates.length > 1" class="portrait-controls">
         <button
           v-if="companionRecord"
           type="button"
@@ -142,6 +132,7 @@
           @click="openCompanionDetail"
         >
           <i class="fa-solid fa-book-bookmark"></i>
+          <span>红尘详卷</span>
         </button>
         <div v-if="cardDisplay.visibleCandidates.length > 1" class="scroll-tool-group" role="group" aria-label="切换立绘">
           <button type="button" title="上一张立绘" @click="browse(-1)">
@@ -276,12 +267,6 @@ const browse = (direction: GalleryBrowseDirection) => {
   void data.changeGalleryCardImage(selectedIndex.value, direction);
 };
 const toggleFlip = () => data.toggleCardFlip(selectedIndex.value);
-const startDialogue = () => {
-  const value = card.value;
-  const targetName = cardDisplay.value.displayName.trim();
-  if (!value || !targetName) return;
-  pseudo.beginDialogue({ targetName, canonicalName: canonicalName.value, channel: 'present' });
-};
 const openCompanionDetail = () => {
   if (!canonicalName.value) return;
   affairs.navigate('person', canonicalName.value);
@@ -687,7 +672,7 @@ watch(() => cardDisplay.value.visibleImage, () => {
   gap: 6px;
 }
 
-.talk-primary-btn {
+.companion-jump-btn {
   flex: 1;
   min-width: 0;
   height: 32px;
@@ -696,41 +681,13 @@ watch(() => cardDisplay.value.visibleImage, () => {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border: 1px solid color-mix(in srgb, var(--jade) 48%, var(--line-strong));
-  border-radius: 999px;
-  color: var(--jade);
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--jade) 16%, transparent), transparent 75%),
-    color-mix(in srgb, var(--surface-inset) 88%, transparent);
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: all 0.18s ease;
-
-  &:hover:not(:disabled) {
-    border-color: var(--gold);
-    color: var(--gold);
-    background: var(--button-active);
-  }
-  &:disabled {
-    opacity: 0.36;
-    cursor: not-allowed;
-  }
-}
-
-.companion-jump-btn {
-  flex: none;
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  padding: 0;
   border: 1px solid color-mix(in srgb, var(--semantic-relation) 34%, var(--line-subtle));
-  border-radius: 50%;
+  border-radius: 999px;
   color: var(--semantic-relation);
   background: color-mix(in srgb, var(--surface-inset) 86%, transparent);
   font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   transition: all 0.16s ease;
 

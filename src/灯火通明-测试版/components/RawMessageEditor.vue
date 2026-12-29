@@ -101,14 +101,7 @@ const isDirty = computed(() => draft.value !== original.value);
 const floorLabel = computed(() => {
   if (props.targetLabel) return props.targetLabel;
   const timelineEntry = pseudo.timelineEntries.find(entry => entry.messageIds.includes(editingMessageId.value));
-  if (timelineEntry?.stage.kind === 'dialogue') {
-    return `与${timelineEntry.stage.targetName}交谈`;
-  }
   if (timelineEntry) return `第 ${timelineEntry.historyIndex} 回`;
-  const stage = pseudo.view.stage;
-  if (stage.kind === 'dialogue') {
-    return `与${stage.targetName}交谈 · ${stage.turnCount}轮`;
-  }
   return `第 ${pseudo.view.histories?.story.index || pseudo.view.index || 1} 回`;
 });
 

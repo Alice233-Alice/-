@@ -1,6 +1,6 @@
 import type { JourneyLength } from '../灯火阑珊/schema/journeys';
 import { JOURNEY_INSPIRATIONS, JOURNEY_PROPOSAL_PROMPT } from './journey';
-import { extractDialogueContent, extractNarrative } from './message-content';
+import { extractNarrative } from './message-content';
 import { readPlayerInput } from './player-input';
 import { inferLayerFromTrack } from './region-utils';
 import type { SchemaType } from './schema';
@@ -24,7 +24,7 @@ export type JourneyHistoryRow = {
   id: number;
   role: 'user' | 'assistant';
   name: string;
-  kind: '正文' | '交谈';
+  kind: '正文';
   hidden: boolean;
   defaultSelected: boolean;
   content: string;
@@ -310,38 +310,20 @@ export function readJourneyHistory(messages: ChatMessage[]): JourneyHistoryRow[]
     if (message.role !== 'user' && message.role !== 'assistant') return [];
     const extra = message.extra ?? {};
     const candidate = extra.dhl_pseudo_interaction ?? extra.extra?.dhl_pseudo_interaction;
-    const dialogue =
-      candidate &&
-      [1, 2, 3].includes(candidate.version) &&
-      candidate.kind === 'dialogue' &&
-      ['present', 'transmission'].includes(candidate.channel) &&
-      typeof candidate.sessionId === 'string' &&
-      candidate.sessionId.trim() &&
-      typeof candidate.targetName === 'string' &&
-      candidate.targetName.trim()
-        ? candidate
-        : undefined;
-    let content: string;
-    if (message.role === 'user') {
-      content = readPlayerInput(message, typeof dialogue?.rawUserText === 'string' ? dialogue.rawUserText : undefined);
-    } else if (dialogue) {
-      const visible = extractDialogueContent(message.message);
-      const reaction = visible.reaction || extractNarrative(String(dialogue.reaction ?? ''));
-      content = [reaction, visible.dialogue].filter(Boolean).join('\n\n');
-    } else {
-      content = extractNarrative(message.message);
-    }
+    // 旧存档中的隐藏交谈楼层直接静默跳过，不混入寻途剧情历史。
+    if (candidate && typeof candidate === 'object' && candidate.kind === 'dialogue') return [];
+    const content = message.role === 'user' ? readPlayerInput(message) : extractNarrative(message.message);
     if (!content.trim()) return [];
     return [
       {
         id: message.message_id,
         role: message.role,
-        name: message.role === 'assistant' && dialogue ? dialogue.targetName : message.name,
-        kind: dialogue ? ('交谈' as const) : ('正文' as const),
+        name: message.name,
+        kind: '正文' as const,
         hidden: message.is_hidden,
-        defaultSelected: !message.is_hidden || Boolean(dialogue),
+        defaultSelected: !message.is_hidden,
         content,
-        version: JSON.stringify([message.message, extra.izumi_advice, dialogue]),
+        version: JSON.stringify([message.message, extra.izumi_advice]),
       },
     ];
   });

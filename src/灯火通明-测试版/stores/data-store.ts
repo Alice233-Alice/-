@@ -637,11 +637,6 @@ export const useDataStore = defineStore(
         toastr.warning(`解析角色卡片失败: ${e instanceof Error ? e.message : '未知错误'}`, '图鉴');
       }
     };
-    // 幕间对话使用隐藏楼层，不切换正文阅读锚点；抽屉打开时临时让图鉴与该轮图卡保持一致。
-    const showTransientGalleryCards = (cards: GalleryCard[]) => {
-      galleryCards.value = cards;
-      if (galleryPreloadEnabled && cards.length > 0) preloadGalleryCardImages(cards);
-    };
     // 翻转卡片
     const toggleCardFlip = (index: number) => {
       if (galleryCards.value[index]) {
@@ -1041,7 +1036,6 @@ export const useDataStore = defineStore(
       changeGalleryCardImage,
       parseCurrentMessageCards,
       setGalleryPreloadEnabled,
-      showTransientGalleryCards,
       // 行动提示系统
       可参与机遇,
       当前处境,

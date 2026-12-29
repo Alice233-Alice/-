@@ -2,7 +2,6 @@ import { readPlayerInput } from '../player-input';
 import {
   PSEUDO_LAYER_CHANNEL,
   PSEUDO_LAYER_DETACHED_VERSION,
-  PSEUDO_LAYER_DIALOGUE_DRAWER_VERSION,
   PSEUDO_LAYER_MESSAGE_EDITING_VERSION,
   PSEUDO_LAYER_PENDING_INPUT_RECOVERY_VERSION,
   PSEUDO_LAYER_REASONING_EDITING_VERSION,
@@ -14,53 +13,22 @@ import {
   isPseudoLayerResponse,
 } from '../pseudo-layer-protocol';
 import {
-  extractDialogueContent,
   extractInlineReasoning,
   parseMessageContent,
   sanitizeReasoningText,
   selectReasoningText,
 } from '../message-content';
 import type {
-  DialogueChannel,
-  DialogueContext,
-  DialogueVariableEffects,
-  DialogueVisualCard,
-  InteractionMode,
   PseudoLayerGenerationOperation,
   PseudoLayerGenerationState,
-  PseudoLayerDialogueThread,
   PseudoLayerHistoryKind,
   PseudoLayerHistoryState,
-  PseudoLayerInteraction,
-  PseudoLayerInteractionMetadata,
   PseudoLayerReasoningState,
   PseudoLayerRequest,
   PseudoLayerTimelineDirection,
   PseudoLayerTimelineEntry,
   PseudoLayerView,
 } from '../pseudo-layer-protocol';
-
-export type DialogueTurn = {
-  assistantMessageId: number;
-  userMessageId: number | null;
-  userText: string;
-  reaction: string;
-  replyText: string;
-  reasoning: string;
-  rawMessage: string;
-  reasoningDuration: number | null;
-  reasoningEditable: boolean;
-  responseDuration: number | null;
-  tokenCount: number | null;
-  visualCard?: DialogueVisualCard;
-  variableEffects?: DialogueVariableEffects;
-};
-
-export type DialogueTarget = {
-  targetName: string;
-  canonicalName: string;
-  channel: DialogueChannel;
-};
 
 const INTERACTION_KEY = 'dhl_pseudo_interaction';
 const STORY_INTERACTION = { mode: 'story' } as const;
@@ -84,7 +52,6 @@ const EMPTY_VIEW: PseudoLayerView = {
   stage: { kind: 'story' },
   histories: {
     story: { ...EMPTY_HISTORY },
-    dialogue: { ...EMPTY_HISTORY },
   },
   activeInteraction: STORY_INTERACTION,
 };
@@ -127,11 +94,7 @@ const normalizePseudoLayerView = (value: PseudoLayerView): PseudoLayerView => {
   const raw = value as Partial<PseudoLayerView> & {
     histories?: Partial<Record<PseudoLayerHistoryKind, Partial<PseudoLayerHistoryState>>>;
   };
-  const stage = raw.stage ?? ({ kind: 'story' } as const);
   const legacyHistory = normalizeHistoryState(raw, EMPTY_HISTORY);
-  const emptyHistory = { ...EMPTY_HISTORY };
-  const storyFallback = stage.kind === 'story' ? legacyHistory : emptyHistory;
-  const dialogueFallback = stage.kind === 'dialogue' ? legacyHistory : emptyHistory;
   const tokenCount = Number(raw.tokenCount);
   const pendingInput = normalizePendingInput(raw.pendingInput);
   return {
@@ -148,57 +111,22 @@ const normalizePseudoLayerView = (value: PseudoLayerView): PseudoLayerView => {
     detached: Boolean(raw.detached),
     ...(pendingInput ? { pendingInput } : {}),
     ...(Number.isFinite(tokenCount) ? { tokenCount } : {}),
-    stage,
+    stage: { kind: 'story' },
     histories: {
-      story: normalizeHistoryState(raw.histories?.story, storyFallback),
-      dialogue: normalizeHistoryState(raw.histories?.dialogue, dialogueFallback),
+      story: normalizeHistoryState(raw.histories?.story, legacyHistory),
     },
-    activeInteraction: raw.activeInteraction ?? STORY_INTERACTION,
+    activeInteraction: STORY_INTERACTION,
     ...(Number.isFinite(Number(raw.latestStoryMessageId))
       ? { latestStoryMessageId: Number(raw.latestStoryMessageId) }
       : {}),
     ...(Number.isFinite(Number(raw.latestStateMessageId))
       ? { latestStateMessageId: Number(raw.latestStateMessageId) }
       : {}),
-    ...(Array.isArray(raw.dialogueThreads) ? { dialogueThreads: raw.dialogueThreads } : {}),
   };
 };
-const cleanStoredReaction = (value: unknown) =>
-  String(value ?? '')
-    .replace(/<正文(?=[\s/>])[\s\S]*$/i, '')
-    .replace(/<\/?(?:反应|正文|会话状态)(?=[\s/>])[^>]*>/gi, '')
-    .replace(/<[^>]*$/g, '')
-    .trim();
-const readMetadata = (message: ChatMessage | undefined): PseudoLayerInteractionMetadata | null => {
-  if (!message) return null;
-  const value = (message.extra?.[INTERACTION_KEY] ?? message.extra?.extra?.[INTERACTION_KEY]) as
-    Partial<PseudoLayerInteractionMetadata> | undefined;
-  if (
-    !value ||
-    (value.version !== 1 && value.version !== 2 && value.version !== 3) ||
-    value.kind !== 'dialogue' ||
-    (value.channel !== 'present' && value.channel !== 'transmission')
-  ) {
-    return null;
-  }
-  const sessionId = String(value.sessionId ?? '').trim();
-  const targetName = String(value.targetName ?? '').trim();
-  const canonicalName = String(value.canonicalName ?? '').trim();
-  if (!sessionId || !targetName || !canonicalName) return null;
-  const userMessageId = Number(value.userMessageId);
-  const reaction = cleanStoredReaction(value.reaction);
-  return {
-    ...value,
-    version: value.version,
-    kind: 'dialogue',
-    sessionId,
-    targetName,
-    canonicalName,
-    channel: value.channel,
-    ...(typeof value.rawUserText === 'string' ? { rawUserText: value.rawUserText } : {}),
-    ...(Number.isFinite(userMessageId) ? { userMessageId } : {}),
-    ...(reaction ? { reaction } : {}),
-  } as PseudoLayerInteractionMetadata;
+const isLegacyDialogueMessage = (message: ChatMessage | undefined) => {
+  const value = message?.extra?.[INTERACTION_KEY] ?? message?.extra?.extra?.[INTERACTION_KEY];
+  return Boolean(value && typeof value === 'object' && value.kind === 'dialogue');
 };
 const readReasoning = (message: ChatMessage | undefined) => {
   const direct = message?.extra ?? {};
@@ -229,8 +157,7 @@ const readTokenCount = (message: ChatMessage | undefined) => {
 };
 const rawUserText = (message: ChatMessage | undefined) => {
   if (!message) return '';
-  const metadata = readMetadata(message);
-  return readPlayerInput(message, metadata?.rawUserText);
+  return readPlayerInput(message);
 };
 export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
   const parkedMessageId = Number((window.frameElement as HTMLIFrameElement | null)?.dataset.dhlMessageId);
@@ -263,15 +190,10 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
   };
   const selectedTitle = ref('');
   const draftPrompt = ref('');
-  const dialogueDraftPrompt = ref('');
-  const dialogueDrawerOpen = ref(false);
-  const drawerDialogue = ref<DialogueContext | null>(null);
-  const dialogueReadOnly = ref(false);
   const generationState = ref<PseudoLayerGenerationState>('idle');
   const generationOperation = ref<PseudoLayerGenerationOperation | null>(null);
   const rerollTargetMessageId = ref(-1);
   const streamText = ref('');
-  const streamReaction = ref('');
   const liveReasoning = ref('');
   const liveReasoningState = ref<PseudoLayerReasoningState>('none');
   const reasoningDuration = ref<number | null>(null);
@@ -296,18 +218,14 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
   const storyFloorReasoningDuration = ref<number | null>(null);
   const storyFloorReasoningEditable = ref(false);
   const storyFloorNotice = ref('');
-  const dialogueTurns = shallowRef<DialogueTurn[]>([]);
   const timelineEntries = shallowRef<PseudoLayerTimelineEntry[]>([]);
   const timelineHasOlder = ref(false);
   const timelineHasNewer = ref(false);
   const timelineLoading = ref(false);
   const timelineRevision = ref(-1);
   const timelineError = ref('');
-  const recentDialogue = ref<DialogueContext | null>(null);
   const focusNonce = ref(0);
-  const dialogueFocusNonce = ref(0);
-  const generationInteractionMode = ref<InteractionMode | null>(null);
-  let submittedDraft: { prompt: string; title: string; mode: InteractionMode } | undefined;
+  let submittedDraft: { prompt: string; title: string } | undefined;
   const settledRequestIds = new Set<string>();
   let timelineTimeout: number | null = null;
   let generationAcknowledged = false;
@@ -340,7 +258,6 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
     if (generationState.value === 'preparing') return '正在发送';
     if (generationState.value === 'saving') return '正在保存';
     if (generationState.value === 'stopping') return '正在停止';
-    if (generationInteractionMode.value === 'dialogue') return streamText.value ? '回应中' : '等待回应';
     if (generationContent.value.narrative.trim()) return '正文落笔中';
     if (liveReasoningState.value === 'thinking' || generationContent.value.reasoning?.isComplete === false) {
       return '推演中';
@@ -370,9 +287,6 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
   const supportsReasoningEditing = computed(
     () => (controllerProtocolVersion.value ?? 0) >= PSEUDO_LAYER_REASONING_EDITING_VERSION,
   );
-  const supportsDialogueDrawer = computed(
-    () => (controllerProtocolVersion.value ?? 0) >= PSEUDO_LAYER_DIALOGUE_DRAWER_VERSION,
-  );
   const controllerCompatibilityMode = computed(
     () =>
       controllerReady.value &&
@@ -395,33 +309,6 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
       ? isNativeLatest.value
       : isSelected.value && (view.value.histories.story.total === 0 || view.value.histories.story.isLatest),
   );
-  const isDialogueHistoryLatest = computed(
-    () => isSelected.value && (view.value.histories.dialogue.total === 0 || view.value.histories.dialogue.isLatest),
-  );
-  const isCurrentHistoryLatest = computed(() =>
-    view.value.stage.kind === 'dialogue' ? isDialogueHistoryLatest.value : isStoryHistoryLatest.value,
-  );
-  const activeDialogue = computed<DialogueContext | null>(() =>
-    view.value.activeInteraction.mode === 'dialogue' ? view.value.activeInteraction : null,
-  );
-  const selectedDialogue = computed<DialogueContext | null>(() =>
-    view.value.stage.kind === 'dialogue'
-      ? {
-          mode: 'dialogue',
-          sessionId: view.value.stage.sessionId,
-          targetName: view.value.stage.targetName,
-          canonicalName: view.value.stage.canonicalName,
-          channel: view.value.stage.channel,
-          ...(view.value.stage.anchorStoryMessageId !== undefined
-            ? { anchorStoryMessageId: view.value.stage.anchorStoryMessageId }
-            : {}),
-        }
-      : null,
-  );
-  const dialogueContext = computed(
-    () => drawerDialogue.value ?? activeDialogue.value ?? selectedDialogue.value ?? recentDialogue.value,
-  );
-  const dialogueThreads = computed<PseudoLayerDialogueThread[]>(() => view.value.dialogueThreads ?? []);
   const latestStoryMessageId = computed(
     () => view.value.latestStoryMessageId ?? view.value.histories.story.latestMessageId ?? view.value.latestMessageId,
   );
@@ -432,15 +319,6 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
       ? Math.max(view.value.latestMessageId, runtimeLastMessageId)
       : view.value.latestMessageId;
   });
-  const isDialogueActive = computed(() => activeDialogue.value !== null);
-  const isDialogueView = computed(() => dialogueDrawerOpen.value);
-  const isDialogueWritable = computed(
-    () =>
-      !dialogueReadOnly.value &&
-      drawerDialogue.value !== null &&
-      activeDialogue.value?.sessionId === drawerDialogue.value.sessionId &&
-      (drawerDialogue.value.anchorStoryMessageId ?? latestStoryMessageId.value) === latestStoryMessageId.value,
-  );
   const canSubmitBase = computed(
     () =>
       !isDetachedMode.value &&
@@ -450,17 +328,7 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
       !isUpdatingMessage.value,
   );
   const canSubmitStory = computed(() => canSubmitBase.value && isStoryHistoryLatest.value);
-  const canSubmitDialogue = computed(
-    () =>
-      !isDetachedMode.value &&
-      dialogueDraftPrompt.value.trim().length > 0 &&
-      isDialogueWritable.value &&
-      !isGenerating.value &&
-      !isDeleting.value &&
-      !isUpdatingMessage.value,
-  );
   const canSubmitLatestStory = computed(() => canSubmitBase.value);
-  const canSubmitLatestDialogue = computed(() => canSubmitDialogue.value);
   const canSubmit = computed(() => canSubmitStory.value);
   const canReroll = computed(
     () =>
@@ -523,11 +391,7 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
   );
   const turnUserMessage = computed(() =>
     isGenerating.value
-      ? generationUserMessage.value ||
-        (generationInteractionMode.value === 'dialogue'
-          ? dialogueDraftPrompt.value.trim()
-          : draftPrompt.value.trim()) ||
-        floorUserMessage.value
+      ? generationUserMessage.value || draftPrompt.value.trim() || floorUserMessage.value
       : floorUserMessage.value,
   );
   const post = (request: PseudoLayerRequest) =>
@@ -558,63 +422,7 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
     return '';
   };
   const refreshGenerationUserMessage = () => {
-    generationUserMessage.value =
-      (generationInteractionMode.value === 'dialogue' ? dialogueDraftPrompt.value.trim() : draftPrompt.value.trim()) ||
-      findLatestUserMessage();
-  };
-  const refreshDialogueTurns = (
-    targetMessageId: number,
-    sessionId: string,
-    messages = getMessageRange(targetMessageId),
-  ) => {
-    const byId = new Map(messages.map(message => [message.message_id, message]));
-    dialogueTurns.value = messages
-      .filter(message => message.role === 'assistant')
-      .flatMap(message => {
-        const previousMessage = findImmediatePreviousMessage(messages, message.message_id);
-        const adjacentUser = previousMessage?.role === 'user' ? previousMessage : undefined;
-        const metadata = readMetadata(message) ?? readMetadata(adjacentUser);
-        if (!metadata || metadata.sessionId !== sessionId) return [];
-        const linkedUser =
-          (metadata.userMessageId !== undefined ? byId.get(metadata.userMessageId) : undefined) ?? adjacentUser;
-        const reasoning = readReasoning(message);
-        const visible = extractDialogueContent(String(message.message ?? ''));
-        return [
-          {
-            assistantMessageId: message.message_id,
-            userMessageId: linkedUser?.message_id ?? null,
-            userText: rawUserText(linkedUser),
-            reaction: metadata.reaction ?? visible.reaction,
-            replyText: visible.dialogue,
-            reasoning: reasoning.text,
-            rawMessage: String(message.message ?? ''),
-            reasoningDuration: reasoning.duration,
-            reasoningEditable: reasoning.editable,
-            responseDuration: readResponseDuration(message),
-            tokenCount: readTokenCount(message),
-            ...(metadata.visualCard ? { visualCard: metadata.visualCard } : {}),
-            ...(metadata.variableEffects ? { variableEffects: metadata.variableEffects } : {}),
-          },
-        ];
-      });
-  };
-  const findLatestDialogue = (
-    targetMessageId: number,
-    messages = getMessageRange(targetMessageId),
-  ): DialogueContext | null => {
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
-      const metadata = readMetadata(messages[index]);
-      if (!metadata) continue;
-      return {
-        mode: 'dialogue',
-        sessionId: metadata.sessionId,
-        targetName: metadata.targetName,
-        canonicalName: metadata.canonicalName,
-        channel: metadata.channel,
-        ...(metadata.anchorStoryMessageId !== undefined ? { anchorStoryMessageId: metadata.anchorStoryMessageId } : {}),
-      };
-    }
-    return null;
+    generationUserMessage.value = draftPrompt.value.trim() || findLatestUserMessage();
   };
   const refreshStoryFloor = (targetMessageId: number, messages = getMessageRange(targetMessageId)) => {
     let storyMessage: ChatMessage | undefined;
@@ -624,7 +432,7 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
       if (message.role !== 'assistant' || message.message_id > targetMessageId) continue;
       const previousMessage = messages[index - 1];
       const adjacentUser = previousMessage?.role === 'user' ? previousMessage : undefined;
-      if (readMetadata(message) ?? readMetadata(adjacentUser)) continue;
+      if (isLegacyDialogueMessage(message) || isLegacyDialogueMessage(adjacentUser)) continue;
       storyMessage = message;
       storyUserMessage = adjacentUser;
       break;
@@ -656,10 +464,6 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
       floorReasoning.value = reasoning.text;
       floorReasoningDuration.value = reasoning.duration;
       refreshStoryFloor(targetMessageId, messages);
-      const archivedDialogue = findLatestDialogue(Math.max(targetMessageId, latestStateMessageId.value), messages);
-      recentDialogue.value = archivedDialogue;
-      const currentDialogue = drawerDialogue.value ?? activeDialogue.value;
-      if (currentDialogue) refreshDialogueTurns(latestStateMessageId.value, currentDialogue.sessionId, messages);
     } catch (error) {
       console.warn('[灯火阑珊·伪同层] 读取楼层正文失败', error);
     }
@@ -674,52 +478,31 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
       return;
     }
     refreshFloor(selectedMessageId);
-    const stage = view.value.stage;
-    const history = stage.kind;
-    const historyState = view.value.histories[history];
-    const dialogueTimelineTurns =
-      stage.kind === 'dialogue'
-        ? dialogueTurns.value.map(turn => ({
-            assistantMessageId: turn.assistantMessageId,
-            ...(turn.userMessageId !== null ? { userMessageId: turn.userMessageId } : {}),
-            userText: turn.userText,
-            assistantText: turn.rawMessage,
-            ...(turn.reaction ? { reaction: turn.reaction } : {}),
-            reasoning: turn.reasoning,
-            reasoningDuration: turn.reasoningDuration,
-            reasoningEditable: turn.reasoningEditable,
-            ...(turn.responseDuration !== null ? { responseDuration: turn.responseDuration } : {}),
-            ...(turn.tokenCount !== null ? { tokenCount: turn.tokenCount } : {}),
-          }))
-        : [];
+    const historyState = view.value.histories.story;
     const selectedMessage = getChatMessages(selectedMessageId)[0];
     const storyTokenCount = readTokenCount(selectedMessage);
     const storyResponseDuration = readResponseDuration(selectedMessage);
-    const turns =
-      dialogueTimelineTurns.length > 0
-        ? dialogueTimelineTurns
-        : [
-            {
-              assistantMessageId: selectedMessageId,
-              ...(floorUserMessageId.value >= 0 ? { userMessageId: floorUserMessageId.value } : {}),
-              userText: floorUserMessage.value,
-              assistantText: floorMessage.value,
-              generationNotice: String(selectedMessage?.extra?.dhl_pseudo_generation_notice ?? ''),
-              reasoning: floorReasoning.value,
-              reasoningDuration: floorReasoningDuration.value,
-              reasoningEditable: readReasoning(selectedMessage).editable,
-              ...(storyResponseDuration !== null ? { responseDuration: storyResponseDuration } : {}),
-              ...(storyTokenCount !== null ? { tokenCount: storyTokenCount } : {}),
-            },
-          ];
-    const messageIds = turns.map(turn => turn.assistantMessageId);
+    const turns = [
+      {
+        assistantMessageId: selectedMessageId,
+        ...(floorUserMessageId.value >= 0 ? { userMessageId: floorUserMessageId.value } : {}),
+        userText: floorUserMessage.value,
+        assistantText: floorMessage.value,
+        generationNotice: String(selectedMessage?.extra?.dhl_pseudo_generation_notice ?? ''),
+        reasoning: floorReasoning.value,
+        reasoningDuration: floorReasoningDuration.value,
+        reasoningEditable: readReasoning(selectedMessage).editable,
+        ...(storyResponseDuration !== null ? { responseDuration: storyResponseDuration } : {}),
+        ...(storyTokenCount !== null ? { tokenCount: storyTokenCount } : {}),
+      },
+    ];
     const entries = [
       {
         representativeMessageId: selectedMessageId,
-        messageIds: messageIds.length > 0 ? messageIds : [selectedMessageId],
+        messageIds: [selectedMessageId],
         index: Math.max(1, view.value.index),
         historyIndex: Math.max(1, historyState.index || view.value.index),
-        stage: { ...stage },
+        stage: { kind: 'story' as const },
         turns,
       },
     ];
@@ -884,11 +667,9 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
     rerollTargetMessageId.value = -1;
     generationUserMessage.value = '';
     streamText.value = '';
-    streamReaction.value = '';
     liveReasoning.value = '';
     liveReasoningState.value = 'none';
     reasoningDuration.value = null;
-    generationInteractionMode.value = null;
   };
   const selectTimelineEntry = (targetMessageId: number) => {
     if (!Number.isFinite(targetMessageId) || isGenerating.value) return;
@@ -987,7 +768,6 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
           !floorMessage.value);
       view.value = normalizedView;
       if (isDetachedMode.value) {
-        dialogueDrawerOpen.value = false;
         refreshHostState();
         return;
       }
@@ -996,9 +776,6 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
         rerollTargetMessageId.value = normalizedView.latestMessageId;
       }
       if (shouldRefreshFloor) refreshFloor(normalizedView.selectedMessageId);
-      if (!shouldRefreshFloor && drawerDialogue.value && previousRevision !== normalizedView.revision) {
-        refreshDialogueTurns(normalizedView.latestStateMessageId ?? getLastMessageId(), drawerDialogue.value.sessionId);
-      }
       if (!supportsTimelinePaging.value) hydrateCompatibleTimelineEntry(normalizedView.selectedMessageId);
       if (
         (previousRevision !== normalizedView.revision || previousLatestMessageId !== normalizedView.latestMessageId) &&
@@ -1031,11 +808,7 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
       const completionMessageId = pendingGenerationCompletionMessageId;
       if (
         completionMessageId !== undefined &&
-        response.entries.some(
-          entry =>
-            entry.messageIds.includes(completionMessageId) ||
-            entry.dialogueThreads?.some(thread => thread.messageIds.includes(completionMessageId)),
-        )
+        response.entries.some(entry => entry.messageIds.includes(completionMessageId))
       ) {
         finalizeGenerationCompletion();
       }
@@ -1056,12 +829,6 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
       if (response.requestId !== deleteRequestId.value) return;
       deleteRequestId.value = '';
       generationError.value = '';
-      if (drawerDialogue.value) {
-        window.setTimeout(() => {
-          const dialogue = drawerDialogue.value;
-          if (dialogue) refreshDialogueTurns(view.value.latestStateMessageId ?? getLastMessageId(), dialogue.sessionId);
-        }, 80);
-      }
       window.setTimeout(() => resetTimeline(), 160);
       return;
     }
@@ -1115,7 +882,6 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
       if (generationState.value === 'saving' && response.state !== 'saving') return;
       generationState.value = response.state;
       generationOperation.value = response.operation;
-      generationInteractionMode.value ??= activeDialogue.value ? 'dialogue' : 'story';
       if (response.userText) generationUserMessage.value = response.userText;
       generationError.value = '';
       if (response.state === 'generating' && !generationUserMessage.value) {
@@ -1134,7 +900,6 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
       }
       if (!generationUserMessage.value) refreshGenerationUserMessage();
       streamText.value = response.text;
-      streamReaction.value = response.reaction ?? '';
       return;
     }
     if (response.type === 'reasoning') {
@@ -1284,156 +1049,44 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
     draftPrompt.value = '';
     generationError.value = '';
   };
-  function beginDialogue(target: DialogueTarget | DialogueContext, sessionId?: string) {
-    if (isDetachedMode.value) {
-      const name = target.targetName.trim();
-      if (!name) return;
-      fillNativeInput(
-        target.channel === 'transmission' ? `以传讯向${name}问候，询问近况。` : `与${name}交谈，询问近况。`,
-      );
-      return;
-    }
-    if (isGenerating.value) return;
-    const targetAnchor = 'anchorStoryMessageId' in target ? target.anchorStoryMessageId : undefined;
-    const interaction: DialogueContext = {
-      mode: 'dialogue',
-      sessionId: sessionId ?? `dialogue-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      targetName: target.targetName.trim(),
-      canonicalName: target.canonicalName.trim(),
-      channel: target.channel,
-      anchorStoryMessageId: targetAnchor ?? latestStoryMessageId.value,
-    };
-    if (!interaction.targetName || !interaction.canonicalName) return;
-    if (interaction.anchorStoryMessageId !== latestStoryMessageId.value) {
-      drawerDialogue.value = interaction;
-      dialogueReadOnly.value = true;
-      dialogueDrawerOpen.value = true;
-      refreshDialogueTurns(latestStateMessageId.value, interaction.sessionId);
-      return;
-    }
-    if (dialogueContext.value?.sessionId !== interaction.sessionId) {
-      refreshDialogueTurns(latestStateMessageId.value, interaction.sessionId);
-    }
-    recentDialogue.value = interaction;
-    drawerDialogue.value = interaction;
-    dialogueReadOnly.value = false;
-    dialogueDrawerOpen.value = true;
-    view.value = { ...view.value, activeInteraction: interaction };
-    generationError.value = '';
-    dialogueFocusNonce.value += 1;
-    post({
-      channel: PSEUDO_LAYER_CHANNEL,
-      version: PSEUDO_LAYER_VERSION,
-      type: 'set_interaction',
-      interaction,
-    });
-  }
-  const continueDialogue = () => {
-    const context = dialogueContext.value;
-    if (!context) return;
-    beginDialogue(context, context.sessionId);
-  };
-  const openDialogueThread = (thread: PseudoLayerDialogueThread) => {
-    const context: DialogueContext = {
-      mode: 'dialogue',
-      sessionId: thread.sessionId,
-      targetName: thread.targetName,
-      canonicalName: thread.canonicalName,
-      channel: thread.channel,
-      anchorStoryMessageId: thread.anchorStoryMessageId,
-    };
-    drawerDialogue.value = context;
-    dialogueDrawerOpen.value = true;
-    dialogueReadOnly.value = thread.anchorStoryMessageId !== latestStoryMessageId.value;
-    recentDialogue.value = context;
-    refreshDialogueTurns(latestStateMessageId.value, thread.sessionId);
-    if (!dialogueReadOnly.value) beginDialogue(context, context.sessionId);
-  };
-  const resetDialogue = () => {
-    const context = dialogueContext.value;
-    if (!context || isGenerating.value || dialogueReadOnly.value) return;
-    dialogueDraftPrompt.value = '';
-    generationError.value = '';
-    dialogueTurns.value = [];
-    beginDialogue({
-      targetName: context.targetName,
-      canonicalName: context.canonicalName,
-      channel: context.channel,
-    });
-  };
-  const closeDialogueDrawer = () => {
-    if (isGenerating.value && generationInteractionMode.value === 'dialogue') return;
-    dialogueDrawerOpen.value = false;
-    view.value = { ...view.value, activeInteraction: STORY_INTERACTION };
-    generationError.value = '';
-    post({ channel: PSEUDO_LAYER_CHANNEL, version: PSEUDO_LAYER_VERSION, type: 'end_interaction' });
-  };
-  const endDialogue = closeDialogueDrawer;
   const restoreSubmittedDraft = () => {
     if (generationOperation.value !== 'generate') return;
     const draft = submittedDraft ?? {
       prompt: generationUserMessage.value,
       title: '',
-      mode: generationInteractionMode.value ?? 'story',
     };
     if (!draft.prompt) return;
-    if (draft.mode === 'dialogue') {
-      if (!dialogueDraftPrompt.value) dialogueDraftPrompt.value = draft.prompt;
-    } else if (!draftPrompt.value) {
+    if (!draftPrompt.value) {
       draftPrompt.value = draft.prompt;
       selectedTitle.value = draft.title;
     }
   };
-  const submit = (mode?: InteractionMode, useLatestAnchor = false) => {
-    const requestedMode = mode ?? 'story';
-    const prompt = requestedMode === 'dialogue' ? dialogueDraftPrompt.value.trim() : draftPrompt.value.trim();
+  const submit = (_mode: 'story' = 'story', useLatestAnchor = false) => {
+    const prompt = draftPrompt.value.trim();
     if (isDetachedMode.value) {
       if (fillNativeInput(prompt, true)) clearDraft();
       return;
     }
-    const maySubmit = useLatestAnchor
-      ? requestedMode === 'dialogue'
-        ? canSubmitLatestDialogue.value
-        : canSubmitLatestStory.value
-      : requestedMode === 'dialogue'
-        ? canSubmitDialogue.value
-        : canSubmitStory.value;
+    const maySubmit = useLatestAnchor ? canSubmitLatestStory.value : canSubmitStory.value;
     if (!prompt || !maySubmit || !Number.isFinite(messageId)) return;
     const requestId = `action-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const interaction: PseudoLayerInteraction =
-      requestedMode === 'dialogue' && activeDialogue.value ? { ...activeDialogue.value } : STORY_INTERACTION;
-    const history = view.value.histories[requestedMode];
-    const anchorMessageId =
-      requestedMode === 'dialogue'
-        ? history.latestMessageId >= 0
-          ? history.latestMessageId
-          : latestStateMessageId.value
-        : useLatestAnchor
-          ? latestStoryMessageId.value
-          : history.selectedMessageId >= 0
-            ? history.selectedMessageId
-            : latestStoryMessageId.value;
-    if (interaction.mode === 'story' && activeDialogue.value) {
-      view.value = { ...view.value, activeInteraction: STORY_INTERACTION };
-      dialogueDrawerOpen.value = false;
-      post({ channel: PSEUDO_LAYER_CHANNEL, version: PSEUDO_LAYER_VERSION, type: 'end_interaction' });
-    }
+    const history = view.value.histories.story;
+    const anchorMessageId = useLatestAnchor
+      ? latestStoryMessageId.value
+      : history.selectedMessageId >= 0
+        ? history.selectedMessageId
+        : latestStoryMessageId.value;
     activeRequestId.value = requestId;
     generationAcknowledged = false;
     generationRequestedAt = Date.now();
     generationState.value = 'preparing';
     generationOperation.value = 'generate';
-    generationInteractionMode.value = requestedMode;
     rerollTargetMessageId.value = -1;
     generationUserMessage.value = prompt;
-    submittedDraft = { prompt, title: selectedTitle.value, mode: requestedMode };
-    if (requestedMode === 'dialogue') dialogueDraftPrompt.value = '';
-    else {
-      draftPrompt.value = '';
-      selectedTitle.value = '';
-    }
+    submittedDraft = { prompt, title: selectedTitle.value };
+    draftPrompt.value = '';
+    selectedTitle.value = '';
     streamText.value = '';
-    streamReaction.value = '';
     liveReasoning.value = '';
     liveReasoningState.value = 'none';
     reasoningDuration.value = null;
@@ -1445,7 +1098,7 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
       requestId,
       messageId: anchorMessageId,
       prompt,
-      interaction,
+      interaction: STORY_INTERACTION,
     });
   };
   const stop = () => {
@@ -1459,35 +1112,22 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
     });
   };
   const reroll = (targetMessageId = view.value.selectedMessageId) => {
-    const latestDialogueTurn = dialogueTurns.value[dialogueTurns.value.length - 1];
-    const rerollsDialogue = latestDialogueTurn?.assistantMessageId === targetMessageId;
-    const rerollsStory = targetMessageId === latestStoryMessageId.value;
     const mayReroll =
       controllerReady.value &&
       !isGenerating.value &&
       !isDeleting.value &&
       !isUpdatingMessage.value &&
-      (rerollsDialogue || rerollsStory);
+      targetMessageId === latestStoryMessageId.value;
     if (!mayReroll || !Number.isFinite(messageId)) return;
-    const dependentThreads =
-      timelineEntries.value.find(entry => entry.representativeMessageId === targetMessageId)?.dialogueThreads ??
-      dialogueThreads.value;
-    if (rerollsStory && dependentThreads.length > 0) {
-      const count = dependentThreads.length;
-      if (!window.confirm(`重推这段正文将同时删除挂靠其下的 ${count} 个幕间会话。确定继续吗？`)) return;
-    }
     const requestId = `reroll-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     activeRequestId.value = requestId;
     generationAcknowledged = false;
     generationRequestedAt = Date.now();
     generationState.value = 'preparing';
     generationOperation.value = 'reroll';
-    generationInteractionMode.value = rerollsDialogue ? 'dialogue' : 'story';
     rerollTargetMessageId.value = targetMessageId;
-    generationUserMessage.value =
-      (rerollsDialogue ? latestDialogueTurn?.userText : storyFloorUserMessage.value) ?? floorUserMessage.value;
+    generationUserMessage.value = storyFloorUserMessage.value || floorUserMessage.value;
     streamText.value = '';
-    streamReaction.value = '';
     liveReasoning.value = '';
     liveReasoningState.value = 'none';
     reasoningDuration.value = null;
@@ -1501,23 +1141,14 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
     });
   };
   const deleteCurrent = (targetMessageId = view.value.selectedMessageId) => {
-    const latestDialogueTurn = dialogueTurns.value[dialogueTurns.value.length - 1];
-    const deletesDialogue = latestDialogueTurn?.assistantMessageId === targetMessageId;
-    const deletesStory = targetMessageId === latestStoryMessageId.value;
     const mayDelete =
       controllerReady.value &&
       !isGenerating.value &&
       !isDeleting.value &&
       !isUpdatingMessage.value &&
-      (deletesDialogue || (deletesStory && view.value.histories.story.total > 1));
+      targetMessageId === latestStoryMessageId.value &&
+      view.value.histories.story.total > 1;
     if (!mayDelete || !Number.isFinite(messageId)) return;
-    const dependentThreads =
-      timelineEntries.value.find(entry => entry.representativeMessageId === targetMessageId)?.dialogueThreads ??
-      dialogueThreads.value;
-    if (deletesStory && dependentThreads.length > 0) {
-      const count = dependentThreads.length;
-      if (!window.confirm(`删除这段正文将同时删除挂靠其下的 ${count} 个幕间会话，且无法撤销。确定继续吗？`)) return;
-    }
     const requestId = `delete-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     deleteRequestId.value = requestId;
     generationError.value = '';
@@ -1705,20 +1336,13 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
     supportsUserMessageEditing,
     supportsPendingInputRecovery,
     supportsReasoningEditing,
-    supportsDialogueDrawer,
     view,
     selectedTitle,
     draftPrompt,
-    dialogueDraftPrompt,
-    dialogueDrawerOpen,
-    drawerDialogue,
-    dialogueReadOnly,
     generationState,
     generationOperation,
-    generationInteractionMode,
     rerollTargetMessageId,
     streamText,
-    streamReaction,
     liveReasoning,
     liveReasoningState,
     reasoningDuration,
@@ -1743,17 +1367,13 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
     storyFloorReasoningDuration,
     storyFloorReasoningEditable,
     storyFloorNotice,
-    dialogueTurns,
-    dialogueThreads,
     timelineEntries,
     timelineHasOlder,
     timelineHasNewer,
     timelineLoading,
     timelineRevision,
     timelineError,
-    recentDialogue,
     focusNonce,
-    dialogueFocusNonce,
     isGenerating,
     canStop,
     generationLabel,
@@ -1764,21 +1384,11 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
     isUpdatingMessage,
     isLatest,
     isStoryHistoryLatest,
-    isDialogueHistoryLatest,
-    isCurrentHistoryLatest,
     isSelected,
-    activeDialogue,
     latestStoryMessageId,
-    selectedDialogue,
-    dialogueContext,
-    isDialogueActive,
-    isDialogueView,
-    isDialogueWritable,
     canSubmit,
     canSubmitStory,
-    canSubmitDialogue,
     canSubmitLatestStory,
-    canSubmitLatestDialogue,
     canReroll,
     canRerollLatest,
     canDelete,
@@ -1800,12 +1410,6 @@ export const usePseudoLayerStore = defineStore('pseudo_layer', () => {
     selectTimelineEntry,
     selectDraft,
     clearDraft,
-    beginDialogue,
-    openDialogueThread,
-    continueDialogue,
-    resetDialogue,
-    endDialogue,
-    closeDialogueDrawer,
     submit,
     stop,
     reroll,

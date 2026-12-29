@@ -14,20 +14,21 @@ const HOST_IFRAME_ID = 'dhl-greeting-index-host';
 const NATIVE_FLOOR0_TRIGGER_ID = 'dhl-native-floor0-greeting-btn';
 const BUTTON_RETRY_INTERVAL_MS = 1500;
 const BUTTON_RETRY_MAX_ATTEMPTS = 12;
-const LOCAL_HOST_PATTERN = /https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\//i;
-const GREETING_INDEX_PATH_PATTERN = /(?:开场白索引|%E5%BC%80%E5%9C%BA%E7%99%BD%E7%B4%A2%E5%BC%95)/i;
+const LOCAL_GREETING_API_VERSION = 4;
+const LOCAL_GREETING_URL_PATTERN =
+  /https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/[^\s'"<>)]*(?:开场白索引|%E5%BC%80%E5%9C%BA%E7%99%BD%E7%B4%A2%E5%BC%95)/i;
 const LOCAL_GREETING_IMPORT_PATTERN =
   /import\s*(?:\(\s*|(?:[^'"]+\s+from\s+)?)['"]https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/[^'"]*(?:开场白索引|%E5%BC%80%E5%9C%BA%E7%99%BD%E7%B4%A2%E5%BC%95)[^'"]*['"]/i;
 
 function isLocalGreetingScriptUrl(raw: string | null | undefined): boolean {
   if (!raw) return false;
-  let text = raw;
+  if (LOCAL_GREETING_URL_PATTERN.test(raw)) return true;
   try {
-    text = `${raw}\n${decodeURIComponent(raw)}`;
+    const decoded = decodeURIComponent(raw);
+    return LOCAL_GREETING_URL_PATTERN.test(decoded);
   } catch {
-    // ignore malformed URI sequences
+    return false;
   }
-  return LOCAL_HOST_PATTERN.test(text) && GREETING_INDEX_PATH_PATTERN.test(text);
 }
 
 function detectGreetingIndexSource(): GreetingIndexSource {
@@ -175,7 +176,7 @@ $(() => {
     const isLocal = source === 'local';
     const existingApi = parentRecord[GREETING_INDEX_GLOBAL_KEY] as Partial<GreetingIndexGlobalApi> | undefined;
 
-    if (!isLocal && existingApi?.source === 'local') {
+    if (!isLocal && existingApi?.source === 'local' && (existingApi?.version ?? 0) >= LOCAL_GREETING_API_VERSION) {
       console.info('[开场白索引] 检测到本地预览实例已就绪，线上实例让位退出');
       return;
     }
@@ -420,7 +421,7 @@ $(() => {
     };
 
     const api: GreetingIndexGlobalApi = {
-      version: 3,
+      version: LOCAL_GREETING_API_VERSION,
       source,
       open: options => store.open(options),
       close: () => store.close(),

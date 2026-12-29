@@ -24,7 +24,7 @@
         <span class="reference-mode">{{ journeys.historyMode === 'all' ? '全部历史' : '手动选择' }}</span>
       </summary>
       <p class="reference-hint">系统规则与图片表已自动剔除，红颜档案随蓝灯或所选同行人按需载入。</p>
-      <p class="reference-hint">按区间载入，再逐楼取舍。已归档的幕间交谈一并承接，普通隐藏楼层可自行勾选。</p>
+      <p class="reference-hint">按区间载入，再逐楼取舍。隐藏楼层默认不选，可按需自行勾选。</p>
       <div class="reference-range">
         <label
           >从第
@@ -81,7 +81,7 @@
             <span>第 {{ row.id }} 楼</span>
             <span class="history-name">{{ row.role === 'user' ? '玩家' : row.name }}</span>
             <small>{{ row.kind }}</small>
-            <small v-if="row.hidden">{{ row.kind === '交谈' ? '已归档' : '已隐藏' }}</small>
+            <small v-if="row.hidden">已隐藏</small>
           </label>
           <details class="history-content">
             <summary>

@@ -28,26 +28,6 @@
       </div>
 
       <div class="command-row">
-        <div class="interaction-segments" role="group" aria-label="交互模式">
-          <button
-            type="button"
-            class="active"
-            :disabled="pseudo.isGenerating || journeys.seeking || journeys.saving"
-            title="普通剧情推演"
-            @click="chooseStory"
-          >
-            <i class="fa-solid fa-feather"></i><span>推演</span>
-          </button>
-          <button
-            type="button"
-            :class="{ active: pseudo.dialogueDrawerOpen }"
-            :disabled="pseudo.isGenerating || journeys.seeking || journeys.saving"
-            title="与角色直接交谈"
-            @click="chooseDialogue"
-          >
-            <i class="fa-solid fa-comments"></i><span>交谈</span>
-          </button>
-        </div>
         <span
           class="connection-dot"
           :class="pseudo.controllerReady ? 'connected' : 'disconnected'"
@@ -110,15 +90,12 @@
         <i class="fa-solid fa-forward-step"></i> 返回最新正文
       </button>
     </div>
-
-    <DialogueTargetPicker :visible="showTargetPicker" @close="showTargetPicker = false" />
   </section>
 </template>
 
 <script setup lang="ts">
 import { useDataStore, usePseudoLayerStore, useThemeStore } from '../store';
 import type { ReadingMode } from '../stores/theme-store';
-import DialogueTargetPicker from './DialogueTargetPicker.vue';
 import MobilePortraitButton from './MobilePortraitButton.vue';
 import { useJourneyStore } from '../stores/journey-store';
 
@@ -128,14 +105,12 @@ const props = defineProps<{
   immersive?: boolean;
   readingMode: ReadingMode;
 }>();
-const emit = defineEmits<{ (event: 'open-view', view: 'story'): void }>();
 const pseudo = usePseudoLayerStore();
 const data = useDataStore();
 const appearance = useThemeStore();
 const journeys = useJourneyStore();
 const textareaRef = ref<HTMLTextAreaElement>();
 const isFocused = ref(false);
-const showTargetPicker = ref(false);
 const showDockPortrait = computed(
   () =>
     Boolean(props.mobileLayout) &&
@@ -154,7 +129,6 @@ const isExpanded = computed(
   () =>
     !pseudo.isGenerating &&
     (isFocused.value ||
-      pseudo.dialogueDrawerOpen ||
       Boolean(pseudo.draftPrompt.trim() || pseudo.selectedTitle || pseudo.generationError || pseudo.view.pendingInput)),
 );
 const connectionLabel = computed(() =>
@@ -170,16 +144,6 @@ const primaryDisabled = computed(
     journeys.saving ||
     (props.readingMode === 'scroll' ? !pseudo.canSubmitLatestStory : !pseudo.canSubmitStory),
 );
-
-const chooseStory = () => {
-  if (pseudo.isGenerating) return;
-  if (props.readingMode !== 'scroll') emit('open-view', 'story');
-};
-
-const chooseDialogue = () => {
-  if (pseudo.isGenerating) return;
-  showTargetPicker.value = true;
-};
 
 const submitCurrent = () => {
   if (primaryDisabled.value) return;
@@ -261,41 +225,6 @@ watch(
 }
 .pending-input-alert button:disabled {
   opacity: 0.45;
-  cursor: not-allowed;
-}
-.interaction-segments {
-  flex: none;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(52px, 1fr));
-  padding: 2px;
-  gap: 2px;
-  overflow: hidden;
-  border: 1px solid var(--line-subtle);
-  border-radius: var(--radius-pill, 999px);
-  background: var(--surface-inset);
-}
-.interaction-segments button {
-  min-width: 0;
-  padding: 0 10px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  border: 0;
-  border-radius: var(--radius-pill, 999px);
-  color: var(--text-secondary);
-  background: transparent;
-  font-size: 11px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.16s ease;
-}
-.interaction-segments button.active {
-  color: var(--gold);
-  background: var(--button-active);
-}
-.interaction-segments button:disabled {
-  opacity: 0.42;
   cursor: not-allowed;
 }
 .connection-dot {
@@ -389,16 +318,6 @@ textarea {
     background: var(--button-hover);
   }
 }
-.dialogue-intent > i {
-  color: var(--jade);
-}
-.dialogue-intent button:hover:not(:disabled) {
-  color: var(--gold);
-}
-.dialogue-intent button:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
 
 .primary-command,
 .history-command button {
@@ -475,15 +394,6 @@ textarea {
   .command-row {
     min-height: 44px;
     gap: 6px;
-  }
-  .interaction-segments {
-    grid-template-columns: repeat(2, 30px);
-  }
-  .interaction-segments button {
-    padding: 0;
-  }
-  .interaction-segments button span {
-    display: none;
   }
   .connection-dot {
     width: 24px;

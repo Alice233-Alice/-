@@ -203,13 +203,34 @@
 
           <!-- 自定义开局专页 -->
           <div v-if="store.selectedRoster === '__custom__'" class="special-showcase-pane">
-            <div class="special-banner-card">
+            <div class="special-banner-card special-custom-banner">
               <div class="special-banner-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
-              <div>
-                <h2>自定命格 · 专属仙途起点</h2>
+              <div class="special-banner-copy">
+                <h2>自定命格 · 山海入世命册</h2>
                 <p>
-                  选定「开局一 · 自定义」后，打开舞台右上角「局设 → 开局预设」，即可自由编写开场场景正文，并随心调配本尊初始境界、灵根、体质、功法、灵石及宗门出身。
+                  点开下方按钮，即刻切入开局一并唤醒舞台内的山海入世命册：六域四界任选落点、三十宗门与五域凡俗列国任择出身，可摇签试命，亦可令司命直笔成篇，或手定境界灵根、凡武路数与初逢红颜。
                 </p>
+                <div class="custom-creator-cta-row">
+                  <button
+                    type="button"
+                    class="custom-creator-cta-btn"
+                    :disabled="store.switchingIndex !== null"
+                    @click="store.enterCustomCreator(store.catalog.customOpenings[0])"
+                  >
+                    <i
+                      class="fa-solid"
+                      :class="store.switchingIndex !== null ? 'fa-circle-notch fa-spin' : 'fa-scroll'"
+                    ></i>
+                    <span>展卷定命 · 开启山海入世命册</span>
+                  </button>
+                  <span class="custom-creator-cta-hint">
+                    {{
+                      store.runtime.laterMessageCount > 0
+                        ? `当前已推演 ${store.runtime.laterMessageCount} 层，展卷前会先请确认重置`
+                        : '第 0 层无损切换，自动唤起命册浮层'
+                    }}
+                  </span>
+                </div>
               </div>
             </div>
             <div class="openings-stack">
@@ -222,7 +243,7 @@
                 :disabled="store.switchingIndex !== null"
                 :later-count="store.runtime.laterMessageCount"
                 @preview="store.previewOpening = $event"
-                @select="store.requestSwitchOpening($event)"
+                @select="store.enterCustomCreator($event)"
               />
             </div>
           </div>
@@ -415,21 +436,29 @@
                   <button
                     type="button"
                     class="mini-btn primary"
-                    :class="{ current: store.runtime.currentIndex === item.index }"
+                    :class="{ current: store.runtime.currentIndex === item.index && item.kind !== 'custom' }"
                     :disabled="store.switchingIndex !== null"
-                    @click="store.requestSwitchOpening(item)"
+                    @click="item.kind === 'custom' ? store.enterCustomCreator(item) : store.requestSwitchOpening(item)"
                   >
                     <i
                       class="fa-solid"
                       :class="
                         store.switchingIndex === item.index
                           ? 'fa-circle-notch fa-spin'
-                          : store.runtime.currentIndex === item.index
-                            ? 'fa-check'
-                            : 'fa-play'
+                          : item.kind === 'custom'
+                            ? 'fa-scroll'
+                            : store.runtime.currentIndex === item.index
+                              ? 'fa-check'
+                              : 'fa-play'
                       "
                     ></i>
-                    {{ store.runtime.currentIndex === item.index && store.runtime.laterMessageCount === 0 ? '当前' : '选定' }}
+                    {{
+                      item.kind === 'custom'
+                        ? '展卷定命'
+                        : store.runtime.currentIndex === item.index && store.runtime.laterMessageCount === 0
+                          ? '当前'
+                          : '选定'
+                    }}
                   </button>
                 </div>
               </div>
@@ -475,7 +504,7 @@
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="confirm-switch-title"
-            @click.self="store.pendingConfirmOpening = null"
+            @click.self="store.cancelMidChatSwitch()"
           >
             <section class="confirm-dialog">
               <span class="confirm-icon"><i class="fa-solid fa-triangle-exclamation"></i></span>
@@ -491,7 +520,7 @@
                   type="button"
                   class="utility-btn"
                   :disabled="store.switchingIndex !== null"
-                  @click="store.pendingConfirmOpening = null"
+                  @click="store.cancelMidChatSwitch()"
                 >
                   取消并保留当前进度
                 </button>
@@ -578,7 +607,7 @@ const handleKeydown = (event: KeyboardEvent) => {
       return;
     }
     if (store.pendingConfirmOpening) {
-      store.pendingConfirmOpening = null;
+      store.cancelMidChatSwitch();
       return;
     }
     if (store.previewOpening) {
@@ -1068,6 +1097,71 @@ watch(
     font-size: 12.5px;
     line-height: 1.7;
   }
+}
+
+.special-custom-banner {
+  border-color: color-mix(in srgb, var(--gold) 52%, var(--line-strong));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--gold) 11%, var(--surface)),
+    color-mix(in srgb, var(--surface-inset) 86%, var(--surface))
+  );
+}
+
+.special-banner-copy {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.custom-creator-cta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding-top: 4px;
+}
+
+.custom-creator-cta-btn {
+  min-height: 40px;
+  padding: 0 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid color-mix(in srgb, var(--gold) 68%, var(--line-strong));
+  border-radius: 999px;
+  color: var(--text-accent);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--gold) 26%, var(--button-active)),
+    color-mix(in srgb, var(--jade) 14%, var(--button-active))
+  );
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--stage-shadow) 42%, transparent);
+  transition: transform 0.15s ease, filter 0.15s ease, border-color 0.15s ease;
+
+  i {
+    color: var(--gold);
+  }
+
+  &:hover:not(:disabled) {
+    border-color: var(--gold);
+    filter: brightness(1.07);
+    transform: translateY(-1px);
+  }
+
+  &:disabled {
+    opacity: 0.58;
+    cursor: wait;
+  }
+}
+
+.custom-creator-cta-hint {
+  color: var(--text-secondary);
+  font-size: 11.5px;
 }
 
 .column-head {

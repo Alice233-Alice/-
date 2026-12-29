@@ -103,11 +103,6 @@ const closeTagPattern = (tag: string) => `<\\/${escapeRegExp(tag)}\\s*>`;
 const maskMarkdownCode = (text: string) =>
   text.replace(/(`+)[\s\S]*?\1(?!`)/g, block => block.replace(/[^\r\n]/g, ' '));
 
-const DIALOGUE_REACTION_TAGS = ['反应', 'reaction', 'emotion', 'stage_direction'] as const;
-const DIALOGUE_BODY_TAGS = ['正文', 'dialogue', 'reply', 'speech', 'response'] as const;
-const DIALOGUE_STATE_TAGS = ['会话状态', 'dialogue_state', 'conversation_state'] as const;
-const DIALOGUE_TAGS = [...DIALOGUE_REACTION_TAGS, ...DIALOGUE_BODY_TAGS, ...DIALOGUE_STATE_TAGS] as const;
-
 const REASONING_TAG_ROOT_SOURCE =
   'think(?:ing)?|plan(?:ning)?|thoughts?|reason(?:ing)?|reflect(?:ion)?|monologue|scratchpad|cot|draft|brainstorm|deduc(?:tion)?|report';
 const REASONING_TAG_NAME_SOURCE = `(?:(?:[a-z0-9]+[_-])*(?:${REASONING_TAG_ROOT_SOURCE})(?:[_-][a-z0-9]+)*~?|think_?(?:fox|nya)~?|report_?nya~?|(?:inner|internal)[_-]?monologue|chain[_-]?of[_-]?thought|思考|思维链|推理|推演|构思|草稿|分析|内心独白)`;
@@ -193,7 +188,7 @@ const REASONING_BODY_AFTER_CLOSE_PATTERN = new RegExp(
 const STANDARD_HTML_TAG_PATTERN =
   /^(?:div|p|span|blockquote|details|summary|style|script|img|table|ul|ol|li|a|em|strong|b|i|u|s|q|ruby|rt|rp|pre|code|section|article|header|footer|aside|main|nav|figure|figcaption|h[1-6]|br|hr)$/i;
 const NON_REASONING_CUSTOM_TAGS = new Set(
-  [...PRIMARY_BODY_TAGS, ...STRUCTURAL_TAGS, ...DIALOGUE_TAGS].map(tag => tag.toLowerCase()),
+  [...PRIMARY_BODY_TAGS, ...STRUCTURAL_TAGS].map(tag => tag.toLowerCase()),
 );
 const TOPOLOGICAL_REASONING_PREFIX_PATTERN = new RegExp(
   `^\\s*<([a-z][a-z0-9_-]{1,31}~?|[\\u4e00-\\u9fa5]{2,12})>([\\s\\S]*?)<\\/\\1\\s*>${REASONING_BRIDGE_COMMENT_SOURCE}*`,
@@ -791,13 +786,7 @@ export type VariableUpdateDiagnostics = {
   parseError: string;
 };
 
-const stripDialogueTagFragments = (text: string) =>
-  DIALOGUE_TAGS.reduce(
-    (value, tag) => value.replace(new RegExp(`<\\/?${escapeRegExp(tag)}(?=[\\s/>])[^>]*>`, 'gi'), ''),
-    text,
-  )
-    .replace(/<[^>]*$/g, '')
-    .trim();
+const stripTrailingIncompleteTag = (text: string) => text.replace(/<[^>]*$/g, '').trim();
 
 const readBoundedTaggedContent = (text: string, tag: string, stopTags: readonly string[], preferLast = false) => {
   const searchable = maskMarkdownCode(text);
@@ -813,7 +802,7 @@ const readBoundedTaggedContent = (text: string, tag: string, stopTags: readonly 
     ...stopTags.map(stopTag => searchableRemainder.search(new RegExp(openTagPattern(stopTag), 'i'))),
   ].filter(index => index >= 0);
   const end = boundaries.length > 0 ? Math.min(...boundaries) : remainder.length;
-  return stripDialogueTagFragments(remainder.slice(0, end));
+  return stripTrailingIncompleteTag(remainder.slice(0, end));
 };
 
 const readFirstTaggedContent = (
@@ -847,23 +836,6 @@ const readNarrativeHeadingContent = (text: string) => {
   const structuralBoundary = remainder.search(new RegExp(`<(?:${STRUCTURAL_TAG_NAME_SOURCE})(?=[\\s/>])`, 'i'));
   const boundaries = [nextSection, structuralBoundary].filter(index => index >= 0);
   return remainder.slice(0, boundaries.length ? Math.min(...boundaries) : undefined).trim();
-};
-
-const unwrapDialogueQuotes = (text: string) => {
-  const pairs: Array<[string, string]> = [
-    ['“', '”'],
-    ['「', '」'],
-    ['『', '』'],
-    ['"', '"'],
-    ["'", "'"],
-  ];
-  let value = text.trim();
-  for (let pass = 0; pass < 3; pass += 1) {
-    const pair = pairs.find(([open, close]) => value.startsWith(open) && value.endsWith(close));
-    if (!pair || value.length <= pair[0].length + pair[1].length) break;
-    value = value.slice(pair[0].length, -pair[1].length).trim();
-  }
-  return value;
 };
 
 const readLooseTaggedContent = (text: string, tag: string, stopTags: readonly string[] = []) => {
@@ -1295,36 +1267,12 @@ export const extractNarrative = (text: string) => {
     .trim();
 };
 
-export const extractDialogueContent = (text: string) => {
-  const source = stripAuxiliaryPresentation(text);
-  const reactionBlock = readFirstTaggedContent(source, DIALOGUE_REACTION_TAGS, [
-    ...DIALOGUE_BODY_TAGS,
-    ...DIALOGUE_STATE_TAGS,
-  ]);
-  const dialogueBlock = readFirstTaggedContent(
-    source,
-    DIALOGUE_BODY_TAGS,
-    [...DIALOGUE_REACTION_TAGS, ...DIALOGUE_STATE_TAGS],
-    true,
-  );
-  const reaction = reactionBlock.found ? stripStructuredBlocks(reactionBlock.content) : '';
-  const dialogue = dialogueBlock.found ? dialogueBlock.content : reactionBlock.found ? '' : extractNarrative(source);
-  return {
-    reaction: stripDialogueTagFragments(reaction),
-    dialogue: unwrapDialogueQuotes(stripDialogueTagFragments(stripStructuredBlocks(dialogue))),
-  };
-};
-
 export type ParsedMessageContent = {
   reasoning: InlineReasoning | null;
   narrative: string;
   choices: BranchChoice[];
   commentary: string;
   summary: string;
-  dialogue: {
-    reaction: string;
-    dialogue: string;
-  };
 };
 
 const parsedMessageCache = new Map<string, ParsedMessageContent>();
@@ -1347,7 +1295,6 @@ export const parseMessageContent = (text: string): ParsedMessageContent => {
     choices: extractBranchChoices(text),
     commentary: notes.commentary,
     summary: notes.summary,
-    dialogue: extractDialogueContent(text),
   };
   parsedMessageCache.set(text, parsed);
   if (parsedMessageCache.size > PARSED_MESSAGE_CACHE_LIMIT) {
