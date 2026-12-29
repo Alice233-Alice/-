@@ -1,5 +1,20 @@
 <template>
-  <section class="story-reader" :class="{ streaming: isStoryGenerating }" :data-reader-message-id="storyMessageId">
+  <section
+    class="story-reader"
+    :class="{ streaming: isStoryGenerating, 'creator-embedded': showEmbeddedCreator }"
+    :data-reader-message-id="storyMessageId"
+  >
+    <div v-if="showEmbeddedCreator" class="embedded-creator-stage">
+      <OpeningCreatorWorkbench
+        :can-return-to-story="hasStampedCustomNarrative"
+        :embedded="true"
+        @applied="handleCreatorApplied"
+        @close-to-story="forceReopenCreator = false"
+        @open-expert="emit('open-preset')"
+      />
+    </div>
+
+    <template v-else>
     <div class="turn-context-bar">
       <template v-if="userPrompt">
         <button
@@ -31,14 +46,14 @@
 
       <div class="turn-bar-actions">
         <button
-          v-if="!userPrompt && storyMessageId <= 0"
+          v-if="canReopenCreator"
           type="button"
-          class="turn-creator-btn"
-          title="开启山海入世命册，定制出身道途与开局一"
-          @click="emit('open-creator')"
+          class="turn-reopen-creator-btn"
+          title="重新展开山海入世命册微调开局一"
+          @click="forceReopenCreator = true"
         >
-          <i class="fa-solid fa-scroll"></i>
-          <span>入世命册</span>
+          <span class="reopen-spark" aria-hidden="true">✦</span>
+          <span>重展命册</span>
         </button>
         <button
           type="button"
@@ -155,6 +170,7 @@
       <i class="fa-solid fa-circle-notch fa-spin"></i>
       <span>{{ generationLabel }}</span>
     </div>
+    </template>
   </section>
 </template>
 
@@ -163,16 +179,26 @@ import { formatDurationSeconds } from '../action-text';
 import { buildStoryTurnView, cleanUserActionPreview } from '../composables/use-story-turn-view';
 import { useStreamFollow } from '../composables/use-stream-follow';
 import { formatMessageHtml, stripStructuredBlocks } from '../message-content';
+import { hasCustomOpeningNarrative, isCustomOpeningMessage } from '../opening-creator';
 import { restoreReadingPosition, type ReadingPosition } from '../reading-position';
 import { useDataStore, usePseudoLayerStore, useThemeStore } from '../store';
 import InlineInputEditor from './InlineInputEditor.vue';
+import OpeningCreatorWorkbench from './OpeningCreatorWorkbench.vue';
 import ScenePortraitRail from './ScenePortraitRail.vue';
 import StoryTurnBody from './StoryTurnBody.vue';
 
-const props = defineProps<{ immersive?: boolean; mobileLayout?: boolean; initialPosition?: ReadingPosition | null }>();
+let lastConsumedCreatorNonce = 0;
+
+const props = defineProps<{
+  immersive?: boolean;
+  mobileLayout?: boolean;
+  initialPosition?: ReadingPosition | null;
+  creatorOpenNonce?: number;
+}>();
 const emit = defineEmits<{
   (event: 'open-editor'): void;
-  (event: 'open-creator'): void;
+  (event: 'opening-applied'): void;
+  (event: 'open-preset'): void;
 }>();
 let pendingInitialPosition = props.initialPosition?.view === 'story' ? props.initialPosition : null;
 const pseudo = usePseudoLayerStore();
@@ -207,6 +233,66 @@ const storyMessageId = computed(() =>
   pseudo.storyFloorMessageId >= 0 ? pseudo.storyFloorMessageId : pseudo.view.selectedMessageId,
 );
 const isStoryGenerating = computed(() => pseudo.isGenerating);
+const floorSyncNonce = ref(0);
+const forceReopenCreator = ref(false);
+
+const readFloorZeroFallback = (): string => {
+  try {
+    const g = globalThis as Record<string, any>;
+    return String(g.getChatMessages?.(0)?.[0]?.message ?? '');
+  } catch {
+    return '';
+  }
+};
+
+const latestFloorId = computed(() => {
+  void floorSyncNonce.value;
+  void pseudo.view.revision;
+  if (pseudo.view.latestMessageId >= 0) return pseudo.view.latestMessageId;
+  try {
+    const g = globalThis as Record<string, any>;
+    const id = Number(g.getLastMessageId?.());
+    return Number.isFinite(id) ? id : -1;
+  } catch {
+    return -1;
+  }
+});
+
+const floorZeroRawMessage = computed(() => {
+  void floorSyncNonce.value;
+  void pseudo.view.revision;
+  void props.creatorOpenNonce;
+  if (storyMessageId.value > 0) return '';
+  return pseudo.storyFloorMessage || readFloorZeroFallback();
+});
+
+const isOnlyFloorZero = computed(() => latestFloorId.value <= 0);
+const isCustomOpeningFloor = computed(
+  () => storyMessageId.value <= 0 && isCustomOpeningMessage(floorZeroRawMessage.value),
+);
+const hasStampedCustomNarrative = computed(
+  () => isCustomOpeningFloor.value && hasCustomOpeningNarrative(floorZeroRawMessage.value),
+);
+const showEmbeddedCreator = computed(() => {
+  if (isStoryGenerating.value) return false;
+  if (!isCustomOpeningFloor.value) return false;
+  if (!hasStampedCustomNarrative.value) return true;
+  return forceReopenCreator.value && isOnlyFloorZero.value;
+});
+const canReopenCreator = computed(
+  () =>
+    !showEmbeddedCreator.value &&
+    !isStoryGenerating.value &&
+    isCustomOpeningFloor.value &&
+    hasStampedCustomNarrative.value &&
+    isOnlyFloorZero.value,
+);
+
+const handleCreatorApplied = () => {
+  forceReopenCreator.value = false;
+  floorSyncNonce.value += 1;
+  emit('opening-applied');
+};
 
 const displayedStreamText = ref('');
 let pendingStreamText = '';
@@ -383,9 +469,55 @@ watch(
   },
 );
 
+watch(
+  () => [isCustomOpeningFloor.value, isOnlyFloorZero.value] as const,
+  ([isCustom, isFloorZero]) => {
+    if (!isCustom || !isFloorZero) {
+      forceReopenCreator.value = false;
+    }
+  },
+);
+
+watch(
+  () => props.creatorOpenNonce,
+  next => {
+    if (!next || next === lastConsumedCreatorNonce) return;
+    lastConsumedCreatorNonce = next;
+    floorSyncNonce.value += 1;
+    if (isCustomOpeningFloor.value && isOnlyFloorZero.value) {
+      forceReopenCreator.value = true;
+      return;
+    }
+    void nextTick(() => {
+      floorSyncNonce.value += 1;
+      if (isCustomOpeningFloor.value && isOnlyFloorZero.value) {
+        forceReopenCreator.value = true;
+      }
+    });
+  },
+  { immediate: true },
+);
+
+const floorSyncStops: Array<() => void> = [];
+if (typeof eventOn === 'function' && typeof tavern_events !== 'undefined') {
+  const bumpFloorSync = () => {
+    floorSyncNonce.value += 1;
+  };
+  for (const ev of [
+    tavern_events.MESSAGE_SWIPED,
+    tavern_events.MESSAGE_UPDATED,
+    tavern_events.MESSAGE_DELETED,
+    tavern_events.MESSAGE_RECEIVED,
+    tavern_events.CHAT_CHANGED,
+  ]) {
+    if (ev) floorSyncStops.push(eventOn(ev, bumpFloorSync).stop);
+  }
+}
+
 onMounted(() => window.addEventListener('keydown', closeContextOnEscape));
 onBeforeUnmount(() => {
   cancelStreamRender();
+  floorSyncStops.splice(0).forEach(stop => stop());
   window.removeEventListener('keydown', closeContextOnEscape);
 });
 
@@ -417,6 +549,16 @@ defineExpose({ scrollElement: scrollRef });
 .story-reader > * {
   position: relative;
   z-index: 1;
+}
+
+.embedded-creator-stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
 }
 
 .turn-context-bar {
@@ -453,7 +595,7 @@ defineExpose({ scrollElement: scrollRef });
   gap: 5px;
 }
 
-.turn-creator-btn,
+.turn-reopen-creator-btn,
 .turn-reroll-btn,
 .turn-raw-btn {
   height: 26px;
@@ -493,13 +635,23 @@ defineExpose({ scrollElement: scrollRef });
   }
 }
 
-.turn-creator-btn {
-  border-color: color-mix(in srgb, var(--jade) 48%, var(--line-subtle));
-  color: var(--jade);
-  background: color-mix(in srgb, var(--jade) 12%, var(--surface-raised));
+.turn-reopen-creator-btn {
+  border-color: color-mix(in srgb, var(--gold) 52%, var(--line-strong));
+  color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 13%, var(--surface-raised));
+  font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', STSong, serif;
+  font-weight: 600;
 
-  i {
-    color: var(--jade);
+  .reopen-spark {
+    color: var(--gold);
+    font-size: 11px;
+    line-height: 1;
+  }
+
+  &:hover:not(:disabled) {
+    border-color: var(--gold);
+    color: var(--gold);
+    background: var(--button-hover);
   }
 }
 
@@ -586,7 +738,7 @@ defineExpose({ scrollElement: scrollRef });
   top: 46px;
   left: clamp(12px, 3vw, 36px);
   right: clamp(12px, 3vw, 36px);
-  max-height: min(46vh, 360px);
+  max-height: min(46%, 360px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -686,7 +838,7 @@ defineExpose({ scrollElement: scrollRef });
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  padding: clamp(20px, 3.2vh, 38px) clamp(22px, 4.6vw, 68px) 44px;
+  padding: clamp(20px, 3vw, 38px) clamp(22px, 4.6vw, 68px) 44px;
   scrollbar-color: var(--line-strong) transparent;
   scrollbar-width: thin;
 }
@@ -779,7 +931,17 @@ defineExpose({ scrollElement: scrollRef });
     box-shadow: none;
   }
 
-  .turn-context-bar {
+  .embedded-creator-stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.turn-context-bar {
     min-height: 40px;
   }
 
@@ -808,7 +970,7 @@ defineExpose({ scrollElement: scrollRef });
     top: 42px;
     left: 8px;
     right: 8px;
-    max-height: min(56vh, 420px);
+    max-height: min(56%, 420px);
   }
 
   .context-popover-copy {

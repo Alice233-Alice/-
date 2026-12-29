@@ -103,7 +103,7 @@ export const OPENING_STORM_EYES: readonly OpeningStormEyeSpec[] = [
   {
     id: 'storm_chunming_stipend',
     name: '春明岁末冬饷暗案',
-    eventId: 'evt_chunming_stipend',
+    eventId: '春明岁末冬饷暗案',
     plane: 'surface',
     domain: '神州',
     poiId: 'chunming_jing',
@@ -118,7 +118,7 @@ export const OPENING_STORM_EYES: readonly OpeningStormEyeSpec[] = [
   {
     id: 'storm_yanyuan_tide',
     name: '外弧火山黑焰异潮',
-    eventId: 'evt_yanyuan_tide',
+    eventId: '外弧火山黑焰异潮',
     plane: 'surface',
     domain: '南炎',
     poiId: 'jiehui_shenci',
@@ -133,7 +133,7 @@ export const OPENING_STORM_EYES: readonly OpeningStormEyeSpec[] = [
   {
     id: 'storm_kuzhong_miasma',
     name: '神木枯冢灰瘴外溢',
-    eventId: 'evt_kuzhong_miasma',
+    eventId: '神木枯冢灰瘴外溢',
     plane: 'surface',
     domain: '神木枯冢',
     poiId: 'shenmu_kuzhong',
@@ -148,7 +148,7 @@ export const OPENING_STORM_EYES: readonly OpeningStormEyeSpec[] = [
   {
     id: 'storm_zheliu_raid',
     name: '赤金走廊商道魔潮',
-    eventId: 'evt_zheliu_raid',
+    eventId: '赤金走廊商道魔潮',
     plane: 'surface',
     domain: '赤金走廊',
     poiId: 'zheliuguan',
@@ -163,7 +163,7 @@ export const OPENING_STORM_EYES: readonly OpeningStormEyeSpec[] = [
   {
     id: 'storm_beiming_star',
     name: '封星冰窟寒汐异响',
-    eventId: 'evt_beiming_star',
+    eventId: '封星冰窟寒汐异响',
     plane: 'surface',
     domain: '北冥',
     poiId: 'fengxing_bingku',
@@ -178,7 +178,7 @@ export const OPENING_STORM_EYES: readonly OpeningStormEyeSpec[] = [
   {
     id: 'storm_huangquan_well',
     name: '黄泉古井冥脉漏浊',
-    eventId: 'evt_huangquan_well',
+    eventId: '黄泉古井冥脉漏浊',
     plane: 'underworld',
     domain: '黄泉古迹',
     poiId: 'uw_huangquan_guji',

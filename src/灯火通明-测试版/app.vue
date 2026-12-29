@@ -29,7 +29,6 @@
       @toggle-status="toggleStatusCollapsed"
       @open-map="openMapFromHeader"
       @open-greeting-index="openGreetingIndex"
-      @open-creator="openOpeningCreator"
       @open-preset="openPresetPanel"
       @open-settings="openReadingSettings"
       @open-editor="openCurrentEditor"
@@ -52,23 +51,32 @@
           :initial-position="reloadedReading"
           :immersive="isImmersive"
           :mobile-layout="isMobileViewport"
+          :creator-open-nonce="creatorOpenNonce"
           @active-entry="timelineActiveMessageId = $event"
           @edit-message="openTimelineEditor"
+          @opening-applied="handleOpeningApplied"
+          @open-preset="openPresetPanel"
         />
         <PseudoStoryReader
           v-if="activeView === 'story'"
           :immersive="isImmersive"
           :mobile-layout="isMobileViewport"
           :initial-position="reloadedReading"
+          :creator-open-nonce="creatorOpenNonce"
           @open-editor="openCurrentEditor"
-          @open-creator="openOpeningCreator"
+          @opening-applied="handleOpeningApplied"
+          @open-preset="openPresetPanel"
         />
-        <PresetPanel
-          v-else-if="activeView === 'preset'"
-          :requested-tab="requestedPresetTab"
-          :tab-request-nonce="presetTabRequestNonce"
-          @applied="handleOpeningApplied"
-        />
+        <div v-else-if="activeView === 'creator' && isDetachedMode" class="panel detached-creator-panel">
+          <OpeningCreatorWorkbench
+            :can-return-to-story="false"
+            :embedded="true"
+            @applied="handleOpeningApplied"
+            @close-to-story="openView('gallery')"
+            @open-expert="openPresetPanel"
+          />
+        </div>
+        <PresetPanel v-else-if="activeView === 'preset'" />
         <CultivationPanel v-else-if="activeView === 'cultivation'" />
         <SkillsPanel v-else-if="activeView === 'skills'" />
         <InventoryPanel v-else-if="activeView === 'inventory'" />
@@ -131,8 +139,9 @@ import GalleryPreviewDialog from './components/GalleryPreviewDialog.vue';
 import InventoryPanel from './components/InventoryPanel.vue';
 import MapPanel, { type MapFocusRequest } from './components/MapPanel.vue';
 import type { OpenMapPayload } from './components/LocalMapCard.vue';
+import OpeningCreatorWorkbench from './components/OpeningCreatorWorkbench.vue';
 import PeacePanel from './components/PeacePanel.vue';
-import PresetPanel, { type PresetPanelTab } from './components/PresetPanel.vue';
+import PresetPanel from './components/PresetPanel.vue';
 import PseudoCommandDock from './components/PseudoCommandDock.vue';
 import PseudoStoryReader from './components/PseudoStoryReader.vue';
 import RawMessageEditor from './components/RawMessageEditor.vue';
@@ -153,6 +162,7 @@ import { isGreetingIndexMessage, OPEN_CUSTOM_CREATOR_STORAGE_KEY } from '../å¼€å
 import { openStandaloneGreetingIndex } from './greeting-index-bridge';
 import { resolveMortalMartialProfile } from './mortal-profile';
 import { createMovingPanelFit } from './moving-panel-fit';
+import { findCustomOpeningSwipeId, isCustomOpeningMessage } from './opening-creator';
 import { loadReadingPosition, saveReadingPosition } from './reading-position';
 import { inferLayerFromTrack } from './region-utils';
 import { getDangerColor } from './schema';
@@ -165,6 +175,7 @@ import { useAffairsStore } from './stores/affairs-store';
 export type StageView =
   | 'timeline'
   | 'story'
+  | 'creator'
   | 'preset'
   | 'cultivation'
   | 'skills'
@@ -197,6 +208,7 @@ const readingMode = computed<ReadingMode>(() => themeStore.readingModes[viewport
 const VALID_STAGE_VIEWS = new Set<StageView>([
   'timeline',
   'story',
+  'creator',
   'preset',
   'cultivation',
   'skills',
@@ -256,8 +268,7 @@ const openReadingSettings = () => {
 const openGreetingIndex = () => {
   void openStandaloneGreetingIndex();
 };
-const requestedPresetTab = ref<PresetPanelTab | undefined>(undefined);
-const presetTabRequestNonce = ref(0);
+const creatorOpenNonce = ref(0);
 const clearCustomCreatorStorageKey = () => {
   try {
     window.parent?.localStorage?.removeItem(OPEN_CUSTOM_CREATOR_STORAGE_KEY);
@@ -270,16 +281,51 @@ const clearCustomCreatorStorageKey = () => {
     // ignore storage errors
   }
 };
-const openOpeningCreator = () => {
+const ensureCustomOpeningSwipeOnFloorZero = async () => {
+  try {
+    const g = globalThis as Record<string, any>;
+    const lastId = Number(g.getLastMessageId?.());
+    if (!Number.isFinite(lastId) || lastId > 0) return;
+    const list = g.getChatMessages?.(0, { include_swipes: true });
+    const floorZero = Array.isArray(list) ? list[0] : null;
+    if (!floorZero || isCustomOpeningMessage(floorZero.message)) return;
+    const swipes = Array.isArray(floorZero.swipes)
+      ? floorZero.swipes.map((item: unknown) => String(item ?? ''))
+      : [];
+    const customSwipeId = findCustomOpeningSwipeId(swipes);
+    if (customSwipeId < 0 || customSwipeId === floorZero.swipe_id) return;
+    if (typeof g.setChatMessages === 'function') {
+      await g.setChatMessages(
+        [
+          {
+            message_id: 0,
+            message: swipes[customSwipeId],
+            swipe_id: customSwipeId,
+          },
+        ],
+        { refresh: 'affected' },
+      );
+      if (typeof g.eventEmit === 'function' && g.tavern_events?.MESSAGE_SWIPED) {
+        await g.eventEmit(g.tavern_events.MESSAGE_SWIPED, 0);
+      }
+    }
+  } catch {
+    // ignore swipe switch errors
+  }
+};
+const openOpeningCreator = async () => {
   if (isDetachedMode.value && isStatusCollapsed.value) toggleStatusCollapsed();
   clearCustomCreatorStorageKey();
-  requestedPresetTab.value = 'creator';
-  presetTabRequestNonce.value += 1;
-  openView('preset');
+  await ensureCustomOpeningSwipeOnFloorZero();
+  if (isDetachedMode.value) {
+    openView('creator');
+    return;
+  }
+  openView(readingViewForMode(readingMode.value));
+  creatorOpenNonce.value += 1;
 };
 const openPresetPanel = () => {
   if (isDetachedMode.value && isStatusCollapsed.value) toggleStatusCollapsed();
-  requestedPresetTab.value = undefined;
   openView('preset');
 };
 const handleOpeningApplied = () => {
@@ -308,12 +354,12 @@ const consumeCustomCreatorWakeupSignal = () => {
     }
   }
   if (hasSignal) {
-    openOpeningCreator();
+    void openOpeningCreator();
   }
 };
 const handleCreatorMessage = (event: MessageEvent) => {
   if (isGreetingIndexMessage(event.data) && event.data.type === 'enter-custom-creator') {
-    openOpeningCreator();
+    void openOpeningCreator();
   }
 };
 const handleCreatorStorage = (event: StorageEvent) => {
@@ -941,6 +987,10 @@ onBeforeUnmount(() => {
 .stage-viewport > :deep(.map-panel) {
   max-width: 1320px;
   padding: 16px 20px;
+}
+.detached-creator-panel {
+  max-width: 1180px;
+  padding: 12px 14px !important;
 }
 .tribulation-panel {
   max-width: 1180px;

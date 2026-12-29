@@ -82,4 +82,8 @@ export {
   CUSTOM_OPENING_BRACKET_TITLE,
   applyOpeningToFloorZero,
   findCustomOpeningSwipeId,
+  hasCustomOpeningNarrative,
+  isCustomOpeningMessage,
 } from './floor-applier';
+
+export * from './visual-meta';

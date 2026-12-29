@@ -41,26 +41,58 @@ function deepClone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value));
 }
 
-function extractFirstLineBracketTitle(text: string): string {
-  const firstLine = String(text ?? '')
+function extractFirstLineBracketTitle(rawText: unknown): string {
+  if (typeof rawText !== 'string') return '';
+  const firstLine = rawText
     .replace(/[\u200B-\u200D\uFEFF]/gu, '')
     .split(/\r?\n/u)
     .map(line => line.trim())
     .find(Boolean);
-  const match = firstLine?.match(/^(?:【(.+?)】|\[(.+?)\])/u);
+  if (!firstLine) return '';
+  const unwrapped = firstLine
+    .replace(/^(?:\*{1,3}|_{1,3}|<b>|<strong>)\s*/iu, '')
+    .replace(/\s*(?:\*{1,3}|_{1,3}|<\/b>|<\/strong>)$/iu, '');
+  const match = unwrapped.match(/^(?:【(.+?)】|\[(.+?)\])/u);
   return (match?.[1] ?? match?.[2] ?? '').trim();
+}
+
+export function isCustomOpeningMessage(rawText: unknown): boolean {
+  return extractFirstLineBracketTitle(rawText) === '开局一·自定义';
+}
+
+export function hasCustomOpeningNarrative(rawText: unknown): boolean {
+  if (!isCustomOpeningMessage(rawText) || typeof rawText !== 'string') return false;
+  const cleaned = rawText
+    .replace(/[\u200B-\u200D\uFEFF]/gu, '')
+    .replace(
+      /^\s*(?:\*{1,3}|_{1,3}|<b>|<strong>)?\s*(?:【开局一·自定义】|\[开局一·自定义\])\s*(?:\*{1,3}|_{1,3}|<\/b>|<\/strong>)?/iu,
+      '',
+    )
+    .replace(/<!--[\s\S]*?-->/gu, '')
+    .replace(/<initvar\b[^>]*>[\s\S]*?<\/initvar>/giu, '')
+    .replace(/<UpdateVariable\b[^>]*>[\s\S]*?<\/UpdateVariable>/giu, '')
+    .replace(/<visual_cards\b[^>]*>[\s\S]*?<\/visual_cards>/giu, '')
+    .replace(/<pseudo_layer\b[^>]*>[\s\S]*?<\/pseudo_layer>/giu, '')
+    .replace(/<StatusPlaceHolderImpl\b[^>]*>[\s\S]*?<\/StatusPlaceHolderImpl>/giu, '')
+    .replace(/<StatusPlaceHolderImpl[^>]*\/?>/giu, '')
+    .replace(/<\/?content\b[^>]*>/giu, '')
+    .trim();
+  return cleaned.length > 0;
 }
 
 export function findCustomOpeningSwipeId(swipes: readonly string[]): number {
   if (!Array.isArray(swipes) || swipes.length === 0) return -1;
-  return swipes.findIndex(swipe => extractFirstLineBracketTitle(swipe) === '开局一·自定义');
+  return swipes.findIndex(swipe => isCustomOpeningMessage(swipe));
 }
 
 function cleanNarrativeBody(raw: string): string {
   return String(raw ?? '')
     .replace(/^(?:【开局一·自定义】|\[开局一·自定义\])\s*/u, '')
-    .replace(/<UpdateVariable>[\s\S]*?<\/UpdateVariable>/giu, '')
-    .replace(/<visual_cards>[\s\S]*?<\/visual_cards>/giu, '')
+    .replace(/<UpdateVariable\b[^>]*>[\s\S]*?<\/UpdateVariable>/giu, '')
+    .replace(/<visual_cards\b[^>]*>[\s\S]*?<\/visual_cards>/giu, '')
+    .replace(/<pseudo_layer\b[^>]*>[\s\S]*?<\/pseudo_layer>/giu, '')
+    .replace(/<StatusPlaceHolderImpl\b[^>]*>[\s\S]*?<\/StatusPlaceHolderImpl>/giu, '')
+    .replace(/<StatusPlaceHolderImpl[^>]*\/?>/giu, '')
     .replace(/^\s*<content>\s*/iu, '')
     .replace(/\s*<\/content>\s*$/iu, '')
     .trim();

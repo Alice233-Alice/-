@@ -36,9 +36,20 @@
             :class="{
               latest: entry.representativeMessageId === pseudo.view.latestMessageId,
               rerolling: isRerollTargetEntry(entry),
+              'is-creator-embedded': isEmbeddedCreatorEntry(entry),
             }"
             :data-timeline-id="entry.representativeMessageId"
           >
+            <OpeningCreatorWorkbench
+              v-if="isEmbeddedCreatorEntry(entry)"
+              :can-return-to-story="hasStampedCustomNarrative"
+              :embedded="true"
+              @applied="handleCreatorApplied"
+              @close-to-story="forceReopenCreator = false"
+              @open-expert="emit('open-preset')"
+            />
+
+            <template v-else>
             <header class="entry-heading">
               <span class="entry-ordinal">第 {{ entry.historyIndex }} 回</span>
               <span v-if="entry.turns[0]?.tokenCount !== undefined" class="entry-token-count" title="本层回复 Token">
@@ -53,6 +64,16 @@
                 {{ formatDuration(entry.turns[0].responseDuration) }}
               </span>
               <span class="entry-rule"></span>
+              <button
+                v-if="canReopenCreatorForEntry(entry)"
+                type="button"
+                class="entry-reopen-creator-btn"
+                title="重新展开山海入世命册微调开局一"
+                @click="forceReopenCreator = true"
+              >
+                <span class="reopen-spark" aria-hidden="true">✦</span>
+                <span>重展命册</span>
+              </button>
               <span v-if="isRerollTargetEntry(entry)" class="live-mark">
                 <i class="fa-solid fa-circle-notch fa-spin"></i>
                 {{ liveStatus }}
@@ -167,6 +188,7 @@
                 @toggle-variable="toggleContext(entry.representativeMessageId, 'variable')"
               />
             </template>
+            </template>
           </article>
         </template>
 
@@ -202,7 +224,20 @@
           />
         </article>
 
-        <div v-if="!pseudo.timelineEntries.length && !pseudo.timelineLoading" class="timeline-empty">
+        <div
+          v-if="!pseudo.timelineEntries.length && !pseudo.timelineLoading && isShowingEmbeddedCreator"
+          class="timeline-embedded-creator"
+        >
+          <OpeningCreatorWorkbench
+            :can-return-to-story="hasStampedCustomNarrative"
+            :embedded="true"
+            @applied="handleCreatorApplied"
+            @close-to-story="forceReopenCreator = false"
+            @open-expert="emit('open-preset')"
+          />
+        </div>
+
+        <div v-else-if="!pseudo.timelineEntries.length && !pseudo.timelineLoading" class="timeline-empty">
           <i class="fa-solid fa-scroll"></i>
           <strong>长卷尚未展开</strong>
           <span>完成一次推演后，历程会在这里依次铺陈。</span>
@@ -247,12 +282,16 @@ import {
   type StoryTurnView,
 } from '../composables/use-story-turn-view';
 import { useStreamFollow } from '../composables/use-stream-follow';
+import { hasCustomOpeningNarrative, isCustomOpeningMessage } from '../opening-creator';
 import { restoreReadingPosition, type ReadingPosition } from '../reading-position';
 import type { PseudoLayerTimelineEntry } from '../pseudo-layer-protocol';
 import { useDataStore, usePseudoLayerStore, useThemeStore } from '../store';
 import InlineInputEditor from './InlineInputEditor.vue';
+import OpeningCreatorWorkbench from './OpeningCreatorWorkbench.vue';
 import ScenePortraitRail from './ScenePortraitRail.vue';
 import StoryTurnBody from './StoryTurnBody.vue';
+
+let lastConsumedTimelineCreatorNonce = 0;
 
 const props = defineProps<{
   anchorMessageId: number;
@@ -260,19 +299,99 @@ const props = defineProps<{
   active: boolean;
   immersive?: boolean;
   mobileLayout?: boolean;
+  creatorOpenNonce?: number;
 }>();
 const emit = defineEmits<{
   (event: 'edit-message', messageId: number, label: string): void;
   (event: 'active-entry', messageId: number): void;
+  (event: 'opening-applied'): void;
+  (event: 'open-preset'): void;
 }>();
 const pseudo = usePseudoLayerStore();
 const data = useDataStore();
 const appearance = useThemeStore();
+const floorSyncNonce = ref(0);
+const forceReopenCreator = ref(false);
+
+const readFloorZeroFallback = (): string => {
+  try {
+    const g = globalThis as Record<string, any>;
+    return String(g.getChatMessages?.(0)?.[0]?.message ?? '');
+  } catch {
+    return '';
+  }
+};
+
 const latestStoryMessageId = computed(
   () => pseudo.view.latestStoryMessageId ?? pseudo.view.histories.story.latestMessageId ?? pseudo.view.latestMessageId,
 );
+const latestFloorId = computed(() => {
+  void floorSyncNonce.value;
+  void pseudo.view.revision;
+  if (pseudo.view.latestMessageId >= 0) return pseudo.view.latestMessageId;
+  try {
+    const g = globalThis as Record<string, any>;
+    const id = Number(g.getLastMessageId?.());
+    return Number.isFinite(id) ? id : -1;
+  } catch {
+    return -1;
+  }
+});
+const floorZeroEntry = computed(() => pseudo.timelineEntries.find(entry => entry.representativeMessageId === 0));
+const floorZeroRawMessage = computed(() => {
+  void floorSyncNonce.value;
+  void pseudo.view.revision;
+  void props.creatorOpenNonce;
+  const turnText = floorZeroEntry.value?.turns[0]?.assistantText ?? '';
+  if (turnText) return turnText;
+  if (pseudo.storyFloorMessageId === 0 && pseudo.storyFloorMessage) return pseudo.storyFloorMessage;
+  return readFloorZeroFallback();
+});
+const isOnlyFloorZero = computed(() => latestFloorId.value <= 0);
+const isCustomOpeningFloorZero = computed(() => isCustomOpeningMessage(floorZeroRawMessage.value));
+const hasStampedCustomNarrative = computed(
+  () => isCustomOpeningFloorZero.value && hasCustomOpeningNarrative(floorZeroRawMessage.value),
+);
+const isEmbeddedCreatorEntry = (entry: PseudoLayerTimelineEntry): boolean => {
+  if (entry.representativeMessageId !== 0) return false;
+  if (pseudo.isGenerating) return false;
+  const raw = entry.turns[0]?.assistantText || floorZeroRawMessage.value;
+  if (!isCustomOpeningMessage(raw)) return false;
+  if (!hasCustomOpeningNarrative(raw)) return true;
+  return forceReopenCreator.value && isOnlyFloorZero.value;
+};
+const canReopenCreatorForEntry = (entry: PseudoLayerTimelineEntry): boolean => {
+  if (entry.representativeMessageId !== 0) return false;
+  if (pseudo.isGenerating || isEmbeddedCreatorEntry(entry)) return false;
+  if (!isOnlyFloorZero.value) return false;
+  const raw = entry.turns[0]?.assistantText || floorZeroRawMessage.value;
+  return isCustomOpeningMessage(raw) && hasCustomOpeningNarrative(raw);
+};
+const isShowingEmbeddedCreator = computed(() => {
+  if (pseudo.isGenerating) return false;
+  if (floorZeroEntry.value) return isEmbeddedCreatorEntry(floorZeroEntry.value);
+  return (
+    pseudo.timelineEntries.length === 0 &&
+    isOnlyFloorZero.value &&
+    isCustomOpeningFloorZero.value &&
+    (!hasStampedCustomNarrative.value || forceReopenCreator.value)
+  );
+});
+const handleCreatorApplied = () => {
+  forceReopenCreator.value = false;
+  floorSyncNonce.value += 1;
+  if (pseudo.controllerReady && !pseudo.timelineLoading) {
+    pseudo.resetTimeline(0);
+  }
+  emit('opening-applied');
+};
 const showPortrait = computed(
-  () => !props.immersive && !props.mobileLayout && appearance.preferences.showPortraitRail && data.hasGalleryCards,
+  () =>
+    !isShowingEmbeddedCreator.value &&
+    !props.immersive &&
+    !props.mobileLayout &&
+    appearance.preferences.showPortraitRail &&
+    data.hasGalleryCards,
 );
 const scrollRef = ref<HTMLElement>();
 const {
@@ -336,7 +455,9 @@ const liveStatus = computed(() => pseudo.generationLabel);
 const isRerollTargetEntry = (entry: PseudoLayerTimelineEntry) =>
   pseudo.isRerolling && entry.messageIds.includes(pseudo.rerollTargetMessageId);
 const showReturnLatest = computed(
-  () => pseudo.timelineHasNewer || (!isFollowing.value && (pseudo.isGenerating || pseudo.timelineEntries.length > 0)),
+  () =>
+    !isShowingEmbeddedCreator.value &&
+    (pseudo.timelineHasNewer || (!isFollowing.value && (pseudo.isGenerating || pseudo.timelineEntries.length > 0))),
 );
 
 const cleanUserText = (text: string) => cleanUserActionPreview(text);
@@ -427,11 +548,35 @@ const requestInitialPage = () => {
   pseudo.resetTimeline(positionTarget);
 };
 
+const clearInitialSettleTimers = () => {
+  initialSettleTimers.splice(0).forEach(timer => window.clearTimeout(timer));
+};
+
+const alignEmbeddedCreatorToTop = () => {
+  clearInitialSettleTimers();
+  pauseFollowing();
+  void nextTick(() => {
+    if (!props.active || !isShowingEmbeddedCreator.value) return;
+    pauseFollowing();
+    if (scrollRef.value) {
+      scrollRef.value.scrollTop = 0;
+    }
+  });
+};
+
 const positionInitialAnchor = () => {
   if (!props.active || initialPositioned || pseudo.timelineLoading || pseudo.timelineEntries.length === 0) return;
   void nextTick(() => {
     const element = scrollRef.value;
     if (!props.active || !element || initialPositioned) return;
+    if (isShowingEmbeddedCreator.value) {
+      pendingInitialPosition = null;
+      clearInitialSettleTimers();
+      pauseFollowing();
+      element.scrollTop = 0;
+      initialPositioned = true;
+      return;
+    }
     const saved = pendingInitialPosition;
     pendingInitialPosition = null;
     if (saved) {
@@ -451,7 +596,7 @@ const positionInitialAnchor = () => {
       [80, 260].forEach(delay => {
         initialSettleTimers.push(
           window.setTimeout(() => {
-            if (props.active && isFollowing.value) resumeFollowing(false);
+            if (props.active && isFollowing.value && !isShowingEmbeddedCreator.value) resumeFollowing(false);
           }, delay),
         );
       });
@@ -636,6 +781,11 @@ watch(
     }
     void nextTick(() => {
       if (!props.active) return;
+      if (isShowingEmbeddedCreator.value) {
+        savedViewport = null;
+        alignEmbeddedCreatorToTop();
+        return;
+      }
       if (!initialPositioned) {
         if (pseudo.timelineEntries.length > 0) positionInitialAnchor();
         else requestInitialPage();
@@ -686,8 +836,17 @@ watch(
   () => pseudo.timelineEntries.length,
   () => {
     positionInitialAnchor();
-    if (props.active && initialPositioned && isFollowing.value) queueFollow();
+    if (props.active && initialPositioned && isFollowing.value && !isShowingEmbeddedCreator.value) queueFollow();
   },
+);
+watch(
+  isShowingEmbeddedCreator,
+  showing => {
+    if (showing) {
+      alignEmbeddedCreatorToTop();
+    }
+  },
+  { immediate: true },
 );
 watch([() => pseudo.streamText, () => pseudo.liveReasoning], () => {
   if (props.active) queueFollow();
@@ -727,6 +886,50 @@ watch(
   },
 );
 
+watch(
+  () => [isCustomOpeningFloorZero.value, isOnlyFloorZero.value] as const,
+  ([isCustom, isFloorZero]) => {
+    if (!isCustom || !isFloorZero) {
+      forceReopenCreator.value = false;
+    }
+  },
+);
+watch(
+  () => props.creatorOpenNonce,
+  next => {
+    if (!next || next === lastConsumedTimelineCreatorNonce) return;
+    lastConsumedTimelineCreatorNonce = next;
+    floorSyncNonce.value += 1;
+    if (isCustomOpeningFloorZero.value && isOnlyFloorZero.value) {
+      forceReopenCreator.value = true;
+      return;
+    }
+    void nextTick(() => {
+      floorSyncNonce.value += 1;
+      if (isCustomOpeningFloorZero.value && isOnlyFloorZero.value) {
+        forceReopenCreator.value = true;
+      }
+    });
+  },
+  { immediate: true },
+);
+
+const floorSyncStops: Array<() => void> = [];
+if (typeof eventOn === 'function' && typeof tavern_events !== 'undefined') {
+  const bumpFloorSync = () => {
+    floorSyncNonce.value += 1;
+  };
+  for (const ev of [
+    tavern_events.MESSAGE_SWIPED,
+    tavern_events.MESSAGE_UPDATED,
+    tavern_events.MESSAGE_DELETED,
+    tavern_events.MESSAGE_RECEIVED,
+    tavern_events.CHAT_CHANGED,
+  ]) {
+    if (ev) floorSyncStops.push(eventOn(ev, bumpFloorSync).stop);
+  }
+}
+
 onMounted(() => {
   document.addEventListener('pointerdown', handleDocumentPointer);
   document.addEventListener('keydown', handleDocumentKeydown);
@@ -735,6 +938,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', handleDocumentPointer);
   document.removeEventListener('keydown', handleDocumentKeydown);
+  floorSyncStops.splice(0).forEach(stop => stop());
   if (activeEntryFrame !== null) window.cancelAnimationFrame(activeEntryFrame);
   if (settleAnchorFrame !== null) window.cancelAnimationFrame(settleAnchorFrame);
   initialSettleTimers.splice(0).forEach(timer => window.clearTimeout(timer));
@@ -814,6 +1018,51 @@ onBeforeUnmount(() => {
 
 .story-entry.latest {
   border-color: color-mix(in srgb, var(--gold) 44%, var(--paper-border));
+}
+
+.story-entry.is-creator-embedded {
+  width: min(100%, 1180px);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.timeline-embedded-creator {
+  width: min(100%, 1180px);
+  margin: 0 auto;
+}
+
+.entry-reopen-creator-btn {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid color-mix(in srgb, var(--gold) 52%, var(--line-strong));
+  border-radius: var(--radius-pill, 999px);
+  color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 13%, var(--surface-raised));
+  font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', STSong, serif;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  .reopen-spark {
+    color: var(--gold);
+    font-size: 11px;
+    line-height: 1;
+  }
+
+  &:hover {
+    border-color: var(--gold);
+    background: var(--button-hover);
+  }
 }
 
 .entry-heading {
@@ -1233,6 +1482,10 @@ onBeforeUnmount(() => {
     border-left: 0;
     border-radius: 0;
     box-shadow: none;
+  }
+
+  .story-entry.is-creator-embedded {
+    padding: 0;
   }
 
   .entry-heading {

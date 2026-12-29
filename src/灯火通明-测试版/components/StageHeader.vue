@@ -149,16 +149,6 @@
       </button>
 
       <button
-        v-if="isOpeningFloor"
-        class="utility-pill opening-creator-pill"
-        type="button"
-        title="开启山海入世命册，自定义出身道途与开局一"
-        @click="$emit('open-creator')"
-      >
-        <i class="fa-solid fa-scroll"></i><span class="pill-label">入世命册</span>
-      </button>
-
-      <button
         v-if="!isStatusSummary"
         class="utility-pill appearance-pill"
         type="button"
@@ -212,11 +202,6 @@
             <button type="button" role="menuitem" class="popover-item" @click="runMenu(() => $emit('open-greeting-index'))">
               <span class="item-icon"><i class="fa-solid fa-book-bookmark"></i></span>
               <span class="item-copy"><strong>开场白索引</strong><small>红颜画卷与切换开局</small></span>
-            </button>
-
-            <button type="button" role="menuitem" class="popover-item" @click="runMenu(() => $emit('open-creator'))">
-              <span class="item-icon"><i class="fa-solid fa-scroll"></i></span>
-              <span class="item-copy"><strong>山海入世命册</strong><small>四折择命与司命生成开局一</small></span>
             </button>
 
             <button type="button" role="menuitem" class="popover-item" @click="runMenu(() => $emit('open-preset'))">
@@ -337,7 +322,6 @@ const props = defineProps<{
 defineEmits<{
   (event: 'open-map'): void;
   (event: 'open-greeting-index'): void;
-  (event: 'open-creator'): void;
   (event: 'open-preset'): void;
   (event: 'open-settings'): void;
   (event: 'open-editor'): void;
@@ -888,19 +872,6 @@ onUnmounted(() => {
   }
 }
 
-.opening-creator-pill {
-  border-color: color-mix(in srgb, var(--jade) 52%, var(--line-strong));
-  color: var(--jade);
-  background: color-mix(in srgb, var(--jade) 13%, var(--surface-inset));
-  i {
-    color: var(--jade);
-  }
-  &:hover:not(:disabled) {
-    border-color: var(--jade);
-    background: var(--button-hover);
-  }
-}
-
 .icon-only-pill {
   width: 29px;
   padding: 0;
@@ -1296,8 +1267,7 @@ onUnmounted(() => {
   .stage-header.native-status-header {
     gap: 4px;
     padding: 5px 6px;
-    .opening-pick-pill,
-    .opening-creator-pill {
+    .opening-pick-pill {
       display: none;
     }
     .stage-utilities {
